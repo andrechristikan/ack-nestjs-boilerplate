@@ -55,9 +55,9 @@ OpenAPI rides on the decorators a route already needs, so a route has no separat
 - `@Doc` is the one decorator a controller method adds for documentation. Its options are `summary`, `description`, `operation` (the operation id), `deprecated`, and `errors`. It also sets the three optional inbound headers (`x-custom-lang`, `x-request-id`, and `x-correlation-id`) and the global kit errors.
 - `DocErrors` takes `IDocResponseEntry` entries and emits the error responses they describe. Kit decorators call it with their own constants, and a controller calls it for none.
 - `@Response`, `@ResponsePagination`, and `@ResponseFile` publish the success response and the errors of their own interceptor.
-- Each `*Protected` decorator publishes the errors of the guard it mounts, and a decorator that reads a credential also publishes its security scheme.
+- Each `*Protected` decorator publishes the errors of the guard it mounts, and a decorator that reads a credential also publishes its security scheme. `@RequestThrottleProtected` publishes no entry of its own: its 429 is part of the global errors of `@Doc`.
 
-An entry holds the `httpStatus`, the application `statusCode`, the message path, and an optional `schema` for `data` and an optional `baseSchema` for the envelope (`src/common/doc/interfaces/doc.interface.ts`). Every set of entries is a data constant named `<Decorator>DocErrors`, in the `constants/` folder of its owner.
+An entry holds the `httpStatus`, the application `statusCode`, the message path, and an optional `schema` for `data` and an optional `baseSchema` for the envelope (`src/common/doc/interfaces/doc.interface.ts`). Every set of entries is a data constant in the `constants/` folder of its owner, named `<Decorator>DocErrors`, the `@Doc` set being `DocGlobalErrors`.
 
 This is the entry shape (`src/common/doc/interfaces/doc.interface.ts`):
 

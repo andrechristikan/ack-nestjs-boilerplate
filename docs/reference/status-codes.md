@@ -40,10 +40,10 @@ Each owner holds one block of a hundred codes, and the codes inside a block neve
 | `50900` | `country`          | `country`         | `50900`         | 1       |
 | `51000` | `user`             | `user`            | `51000`–`51036` | 37      |
 | `51100` | `policy`           | `policy`          | `51100`–`51104` | 5       |
-| `51200` | `notification`     | `notification`    | `51200`–`51204` | 5       |
+| `51200` | `notification`     | `notification`    | `51200`–`51203` | 4       |
 | `51300` | `device`           | `device`          | `51300`         | 1       |
-| `51400` | `aws`              | `aws`             | `51400`–`51401` | 2       |
-| `51500` | `term-policy`      | `termPolicy`      | `51500`–`51513` | 14      |
+| `51400` | `aws`              | `aws`             | `51400`         | 1       |
+| `51500` | `term-policy`      | `termPolicy`      | `51500`–`51512` | 13      |
 | `51600` | `workspace`        | `workspace`       | `51600`–`51626` | 27      |
 | `51700` | `project`          | `project`         | `51700`–`51707` | 8       |
 | `51800` | `storage`          | `storage`         | `51800`–`51806` | 7       |
@@ -69,7 +69,7 @@ A hundred from `50000` up that no block's range touches is free: `52300`, `52500
 - The `request` block holds the rejections of the request kit. `envNotAllowed` answers 404 like an unknown route, `contextMissing` marks a route whose guard or middleware did not write the value a reader asked for, and `payloadTooLarge` and `unsupportedMediaType` come from the body parser.
 - The exception column names the class that carries the member.
 - A 503 member is the unavailable exception of one kit or of the auth providers: `aws`, `database`, `firebase`, `redis`, `storage`, and `auth.providerUnavailable`. The `database` block is MongoDB. The `redis` block is the cache Redis, the instance the cache service and the rate limiter use, and a queue Redis outage throws no exception because the outbox row stays `pending`. A 501 member is a request that needs an optional integration whose credentials are unset: `auth.socialGoogleNotConfigured` and `auth.socialGithubNotConfigured` ([Dependencies][ref-doc-dependencies]).
-- An exception that fails the boot or a decorator, and a job failure, carry no status code.
+- An exception that extends `AppUnknownException`, such as a boot or decorator error, has no member of its own and carries `50000`. A job failure carries no status code.
 
 ## Module tables
 
@@ -248,9 +248,8 @@ The `module` field is `apiKey`.
 | --- | --- | --- | --- | --- | --- |
 | `notFound` | `51200` | `NotificationNotFoundException` | 404 (`NOT_FOUND`) | `notification.error.notFound` | That notification couldn't be found. |
 | `alreadyRead` | `51201` | `NotificationAlreadyReadException` | 409 (`CONFLICT`) | `notification.error.alreadyRead` | This notification is already marked as read. |
-| `invalidType` | `51202` | `NotificationInvalidTypeException` | 400 (`BAD_REQUEST`) | `notification.error.invalidType` | That notification type isn't valid. |
-| `invalidChannel` | `51203` | `NotificationInvalidChannelException` | 400 (`BAD_REQUEST`) | `notification.error.invalidChannel` | That notification channel isn't valid. |
-| `settingInvalid` | `51204` | `NotificationSettingInvalidException` | 400 (`BAD_REQUEST`) | `notification.error.settingInvalid` | That notification setting couldn't be updated. Check it and try again. |
+| `invalidChannel` | `51202` | `NotificationInvalidChannelException` | 400 (`BAD_REQUEST`) | `notification.error.invalidChannel` | That notification channel isn't valid. |
+| `settingInvalid` | `51203` | `NotificationSettingInvalidException` | 400 (`BAD_REQUEST`) | `notification.error.settingInvalid` | That notification setting couldn't be updated. Check it and try again. |
 
 ### `device`
 
@@ -262,8 +261,7 @@ The `module` field is `apiKey`.
 
 | Member | Code | Exception | HTTP status | Message path | Message |
 | --- | --- | --- | --- | --- | --- |
-| `sesTemplateBodyRequired` | `51400` | `AwsSesTemplateBodyRequiredException` | 500 (`INTERNAL_SERVER_ERROR`) | `aws.error.sesTemplateBodyRequired` | Something went wrong with an email. Please try again later. |
-| `unavailable` | `51401` | `AwsUnavailableException` | 503 (`SERVICE_UNAVAILABLE`) | `aws.error.unavailable` | Something went wrong. Please try again later. |
+| `unavailable` | `51400` | `AwsUnavailableException` | 503 (`SERVICE_UNAVAILABLE`) | `aws.error.unavailable` | Something went wrong. Please try again later. |
 
 ### `term-policy`
 
@@ -273,18 +271,17 @@ The `module` field is `termPolicy`.
 | --- | --- | --- | --- | --- | --- |
 | `notFound` | `51500` | `TermPolicyNotFoundException` | 404 (`NOT_FOUND`) | `termPolicy.error.notFound` | That term policy couldn't be found. |
 | `exist` | `51501` | `TermPolicyExistException` | 409 (`CONFLICT`) | `termPolicy.error.exist` | A term policy with this name already exists. Choose another name. |
-| `languageDuplicate` | `51502` | `TermPolicyLanguageDuplicateException` | 400 (`BAD_REQUEST`) | `termPolicy.error.contentsLanguageMustBeUnique` | Each language can be used only once in the term policy content. |
-| `alreadyAccepted` | `51503` | `TermPolicyAlreadyAcceptedException` | 400 (`BAD_REQUEST`) | `termPolicy.error.alreadyAccepted` | You've already accepted this term policy. |
-| `requiredInvalid` | `51504` | `TermPolicyRequiredInvalidException` | 403 (`FORBIDDEN`) | `termPolicy.error.requiredInvalid` | Accept the latest terms and policies to continue. |
-| `statusInvalid` | `51505` | `TermPolicyStatusInvalidException` | 400 (`BAD_REQUEST`) | `termPolicy.error.statusInvalid` | This term policy's status doesn't allow this action. |
-| `contentNotFound` | `51506` | `TermPolicyContentNotFoundException` | 404 (`NOT_FOUND`) | `termPolicy.error.contentNotFound` | That term policy content couldn't be found. |
-| `contentExist` | `51507` | `TermPolicyContentExistException` | 409 (`CONFLICT`) | `termPolicy.error.contentExist` | This content is already in the term policy. |
-| `contentEmpty` | `51508` | `TermPolicyContentEmptyException` | 400 (`BAD_REQUEST`) | `termPolicy.error.contentEmpty` | Add content to the term policy first. |
-| `contentInvalid` | `51509` | `TermPolicyContentInvalidException` | 500 (`INTERNAL_SERVER_ERROR`) | `termPolicy.error.contentInvalid` | Something went wrong with the term policy. Please try again later. |
-| `requiredNotPublished` | `51510` | `TermPolicyRequiredNotPublishedException` | 500 (`INTERNAL_SERVER_ERROR`) | `termPolicy.error.requiredNotPublished` | A required term policy isn't published yet. Please try again later. |
-| `contentSizeExceeded` | `51511` | `TermPolicyContentSizeExceededException` | 400 (`BAD_REQUEST`) | `termPolicy.error.contentSizeExceeded` | The term policy content is too large. Upload a smaller file. |
-| `contentKeyInvalid` | `51512` | `TermPolicyContentKeyInvalidException` | 400 (`BAD_REQUEST`) | `termPolicy.error.contentKeyInvalid` | The uploaded file isn't in the right place or wasn't uploaded. Upload it again and try once more. |
-| `contentTypeInvalid` | `51513` | `TermPolicyContentTypeInvalidException` | 415 (`UNSUPPORTED_MEDIA_TYPE`) | `termPolicy.error.contentTypeInvalid` | The term policy content must be a text template. |
+| `alreadyAccepted` | `51502` | `TermPolicyAlreadyAcceptedException` | 400 (`BAD_REQUEST`) | `termPolicy.error.alreadyAccepted` | You've already accepted this term policy. |
+| `requiredInvalid` | `51503` | `TermPolicyRequiredInvalidException` | 403 (`FORBIDDEN`) | `termPolicy.error.requiredInvalid` | Accept the latest terms and policies to continue. |
+| `statusInvalid` | `51504` | `TermPolicyStatusInvalidException` | 400 (`BAD_REQUEST`) | `termPolicy.error.statusInvalid` | This term policy's status doesn't allow this action. |
+| `contentNotFound` | `51505` | `TermPolicyContentNotFoundException` | 404 (`NOT_FOUND`) | `termPolicy.error.contentNotFound` | That term policy content couldn't be found. |
+| `contentExist` | `51506` | `TermPolicyContentExistException` | 409 (`CONFLICT`) | `termPolicy.error.contentExist` | This content is already in the term policy. |
+| `contentEmpty` | `51507` | `TermPolicyContentEmptyException` | 400 (`BAD_REQUEST`) | `termPolicy.error.contentEmpty` | Add content to the term policy first. |
+| `contentInvalid` | `51508` | `TermPolicyContentInvalidException` | 500 (`INTERNAL_SERVER_ERROR`) | `termPolicy.error.contentInvalid` | Something went wrong with the term policy. Please try again later. |
+| `requiredNotPublished` | `51509` | `TermPolicyRequiredNotPublishedException` | 500 (`INTERNAL_SERVER_ERROR`) | `termPolicy.error.requiredNotPublished` | A required term policy isn't published yet. Please try again later. |
+| `contentSizeExceeded` | `51510` | `TermPolicyContentSizeExceededException` | 400 (`BAD_REQUEST`) | `termPolicy.error.contentSizeExceeded` | The term policy content is too large. Upload a smaller file. |
+| `contentKeyInvalid` | `51511` | `TermPolicyContentKeyInvalidException` | 400 (`BAD_REQUEST`) | `termPolicy.error.contentKeyInvalid` | The uploaded file isn't in the right place or wasn't uploaded. Upload it again and try once more. |
+| `contentTypeInvalid` | `51512` | `TermPolicyContentTypeInvalidException` | 415 (`UNSUPPORTED_MEDIA_TYPE`) | `termPolicy.error.contentTypeInvalid` | The term policy content must be a text template. |
 
 ### `workspace`
 

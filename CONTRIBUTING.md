@@ -66,10 +66,10 @@ ESLint (`eslint.config.mjs`):
 - `any`, a missing explicit return type, a missing explicit module boundary type, `.forEach`, a literal `undefined` as a return value, a `?? undefined` operand or a ternary branch, a module-level function, and a relative import (use a path alias) are errors.
 - `new Date()` is refused in favor of `HelperDateService`, and `process.env` in favor of `ConfigService`. Only `src/configs/`, `src/bootstrap.ts`, and `src/instrument.ts` read `process.env`.
 - The global `parseInt`, `parseFloat`, `isNaN`, and `isFinite` are refused in favor of their `Number` forms. A bare `throw new Error` is refused in favor of a typed exception, and a `forwardRef` import and a bare `crypto` import (use `node:crypto`) are errors.
-- Layer syntax rules refuse `databaseService.client` outside repositories, seeds, and health indicators, `$transaction` in favor of `DatabaseService.withTransaction`, `withTransaction` outside use cases in `src/modules/`, BullMQ `Queue` method calls outside queue classes, and `request.user` reads.
+- Layer syntax rules refuse `databaseService.client` outside repositories, seeds, and health indicators, `$transaction` in favor of `DatabaseService.withTransaction`, `withTransaction` outside use cases in `src/modules/`, BullMQ `Queue` method calls outside queue classes, queue bases, and queue health indicators, and `request.user` reads.
 - A naming convention applies to every identifier kind: an `I` prefix on interfaces, an `Enum` prefix on enums, and PascalCase types.
 - Constructor parameter properties are `private readonly` or `protected readonly` (`@typescript-eslint/parameter-properties`), and a private member that is never reassigned is `readonly` (`@typescript-eslint/prefer-readonly`). A file under `src/**/*.exception.ts` allows a bare `readonly` parameter property.
-- `test/` carries its own restrictions: no `fn.mock.*` access, no class declaration, and no `@ts-expect-error`, `@ts-ignore`, or `@ts-nocheck`.
+- `test/` allows `any` and carries its own restrictions: no `fn.mock.*` access, no class declaration, and no `@ts-expect-error`, `@ts-ignore`, or `@ts-nocheck`.
 
 Vitest (`vitest.config.ts`):
 
@@ -88,8 +88,8 @@ TypeScript (`tsconfig.json`):
 Other files:
 
 - `knip.json` lists `src/main.ts`, `src/migration.ts`, `src/instrument.ts`, and `scripts/*.ts` as entries and sets every rule to `error`.
-- `.npmrc` sets `engine-strict = true`, so the `engines` versions are enforced on install.
-- `pnpm-workspace.yaml` lists the packages allowed to run install scripts (`allowBuilds`), the packages exempt from the minimum release-age hold (`minimumReleaseAgeExclude`), and the dependency version overrides (`overrides`).
+- `engineStrict` in `pnpm-workspace.yaml` makes pnpm refuse an install on a Node.js or pnpm version below `engines`, and `engine-strict` in `.npmrc` makes npm refuse the install.
+- `pnpm-workspace.yaml` lists the packages allowed to run install scripts (`allowBuilds`) and the dependency version overrides (`overrides`).
 - `cspell.json`, `.prettierrc`, `.commitlintrc`, `.swcrc`, and `nest-cli.json` configure the tools their names give.
 
 ## Coding Standards
@@ -99,7 +99,7 @@ This project uses TypeScript with `strict`, `exactOptionalPropertyTypes`, and `n
 - The code follows the SOLID principles and the Repository Design Pattern already established in this codebase.
 - All database interactions go through Prisma ORM and the repository layer.
 - Every new module has the existing modular structure in `src/`: [Architecture][ref-doc-architecture].
-- Run the checks CI runs before submitting. Run them first, then fix what they report:
+- Run the checks CI runs before submitting, then fix what they report:
     ```bash
     pnpm lint
     pnpm typecheck
@@ -186,7 +186,7 @@ docs: update docker setup instructions
     git add <files>
     git commit -m "feat: short description"
     ```
-    - `pre-commit` runs `pnpm lint:staged`, then `pnpm typecheck`. `lint-staged` formats and lints staged TypeScript, runs `stop-only` and the related unit specs, formats staged JSON, YAML, and markdown, and runs markdownlint, remark, and Vale on staged documentation.
+    - `pre-commit` runs `pnpm lint:staged`, then `pnpm typecheck`. `lint-staged` formats and lints staged TypeScript, runs `stop-only` and the related unit specs, formats staged JSON, YAML, `.mjs`, and markdown files, and runs markdownlint, remark, and Vale on staged documentation.
     - `commit-msg` runs commitlint against `.commitlintrc`.
 4. Push the branch to your fork:
     ```bash
@@ -219,7 +219,7 @@ The Checklist and the gates:
 - A pull request to `main` or `development` merges only when `static`, `typecheck`, `build`, `test-unit / unit`, and `dependency-review` pass.
 - `audit.yml` runs `pnpm audit --prod --audit-level high` every Monday.
 - Dependabot opens weekly update pull requests against `development` for npm, GitHub Actions, the `ci/` Docker image, and the `ci/` Compose file.
-- `stale.yml` runs daily in `debug-only` mode: it logs the issues it would mark stale after 14 days without activity and close 7 days later, and changes none.
+- `stale.yml` runs daily: it marks an issue stale after 14 days without activity and closes it 7 days later. It skips pull requests and any issue labeled `pinned` or `bug`.
 
 Code owners:
 

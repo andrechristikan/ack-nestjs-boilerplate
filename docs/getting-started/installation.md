@@ -50,7 +50,7 @@ pnpm generate
 ```
 
 - Every command in this tutorial runs from the repository root.
-- If `pnpm install` stops with an engines error: `.npmrc` sets `engine-strict`, so a Node.js or pnpm version below the ones in Prerequisites stops the install. Install those versions and run it again.
+- If `pnpm install` stops with an engines error: `engineStrict` in `pnpm-workspace.yaml` stops the install on a Node.js or pnpm version below the ones in Prerequisites. Install those versions and run it again.
 
 Result: `pnpm generate` ends without an error and `src/generated/prisma-client` exists.
 
@@ -154,7 +154,7 @@ pnpm start:dev
 
 The command stays in the foreground and prints the log, so leave it running and open a second terminal for the next step.
 
-- The `TypeCheck` lines come from `tsc` in watch mode. They end with `Found 0 errors. Watching for file changes.` after each change, or list each type error. A type error does not stop the application: the build runs without type checking, so the application keeps running.
+- The `TypeCheck` lines come from `tsc` in watch mode. They end with `Found 0 errors. Watching for file changes.` after each change, or list each type error. A type error does not stop the application, because the build runs without type checking.
 - If the log shows `EADDRINUSE` for port 3000: another process holds the port. Stop it, or set `APP_HTTP_PORT` in `.env` and use that port in step 7.
 - If the log shows `NOAUTH Authentication required`: a Redis password is set and the URL carries none. Write the `DOCKER_REDIS_CACHE_PASSWORD` value into `REDIS_CACHE_URL` (port `6380`) as `redis://:<password>@localhost:6380/0`, and the `DOCKER_REDIS_QUEUE_PASSWORD` value into `REDIS_QUEUE_URL` (port `6379`) as `redis://:<password>@localhost:6379/0`.
 

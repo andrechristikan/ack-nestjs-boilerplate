@@ -201,7 +201,7 @@ Either way, a seed that finds its row keeps it and writes `updatedBy` only, so a
     ```
 
 4. Set `createdBy` on every row and `updatedBy` where the model has it, including the `update` branch of an upsert, to `MigrationUserSuperAdminId` from `src/migration/data/migration.user.data.ts`.
-5. Wrap a failed write in `throw new AppUnknownException(error, 'Seeding <things> failed')`. Log a warning and return when a prerequisite row is missing.
+5. Catch a failed write: rethrow an `AppBaseException` as it is, and wrap any other error in `throw new AppUnknownException(error, 'Seeding <things> failed')`. Log a warning and return when a prerequisite row is missing.
 6. Make `remove()` delete the rows the seed owns, children before parents: a relation with `onDelete: Restrict` refuses to delete a parent while a child row holds it.
 7. Add the class to `providers` of `src/migration/migration.module.ts`, and a feature module it injects from, such as `NotificationModule`, to `imports`. `CommonModule` already provides the kit, `StorageObjectService` included.
 8. Add `node dist/migration.js <name> --type seed` to the `migration:seed` script in `package.json`, after the seeds it needs. Add the `--type remove` form to `migration:remove`, which runs dependents first: place it after every seed that depends on its rows and before the seeds whose rows it depends on. A seed that writes to SES alone, with no database row, stays outside both scripts and runs by its command.

@@ -30,17 +30,32 @@ This guide shows how to add background work to a feature module, for a developer
 - The feature module exists ([Module Guide][ref-doc-guide-module]).
 - The work is a side effect of a write, a recurring job, or a job a route hands its whole action to. A flow never leaves part of its own writes to a queued job.
 - The job's handler is idempotent, because a retry or an operator re-run repeats it.
-- The `workspace` queue (two scheduled jobs and one effect, `softDelete`) and the `notificationEmail` queue (many jobs, encrypted fields, a rate limiter) are the examples to read. An effect builder is named `<action>Effect` (`WorkspaceQueue.softDeleteEffect`).
+- The `workspace` queue (two scheduled jobs and one effect, `softDelete`) and the `notificationEmail` queue (three effects, encrypted fields, a rate limiter) are the examples to read. An effect builder is named `<action>Effect` (`WorkspaceQueue.softDeleteEffect`).
 
 ## Steps
 
 ### Add a queue
 
-1. Name the queue. Add a member to `Enum<Module>Queue` in `src/modules/<module>/enums/<module>.enum.ts`. Its value is the Redis queue name. This is `EnumWorkspaceQueue` in `src/modules/workspace/enums/workspace.enum.ts`:
+1. Name the queue. Add a member to `EnumQueueName` in `prisma/schema.prisma`, then run `pnpm db:generate`. The member is the Redis queue name, and the job names stay in the module's `Enum<Module>Process` enum. This is `EnumQueueName`:
 
-    ```typescript
-    export enum EnumWorkspaceQueue {
-        workspace = 'workspace',
+    ```prisma
+    enum EnumQueueName {
+      outbox
+      cache
+      activityLog
+      analytic
+      health
+      mfa
+      notification
+      notificationEmail
+      notificationPush
+      notificationSms
+      passwordHistory
+      session
+      termPolicy
+      user
+      userAuth
+      workspace
     }
     ```
 
@@ -66,26 +81,26 @@ This guide shows how to add background work to a feature module, for a developer
     };
     ```
 
-4. Register the queue and provide its queue class in `<module>.module.ts`. Provide the class again under the queue's enum value, and export the class (`src/modules/workspace/workspace.module.ts`):
+4. Register the queue and provide its queue class in `<module>.module.ts`. Provide the class again under the queue's `EnumQueueName` member, and export the class (`src/modules/workspace/workspace.module.ts`):
 
     ```typescript
     WorkspaceQueue,
     {
-        provide: EnumWorkspaceQueue.workspace,
+        provide: EnumQueueName.workspace,
         useExisting: WorkspaceQueue,
     },
     ```
 
     ```typescript
     BullModule.registerQueueAsync({
-        name: EnumWorkspaceQueue.workspace,
+        name: EnumQueueName.workspace,
         useClass: WorkspaceQueueFactory,
     }),
     ```
 
     The first block goes in `providers`, the second in `imports`. The `useExisting` provider is the token the outbox uses to find the queue class.
 
-5. Write the queue class in `queues/<module>[.<concern>].queue.ts`. It is `@Injectable()`, extends `QueueBase`, and injects the BullMQ queue with `@InjectQueue(Enum<Module>Queue.<member>) protected override readonly queue: Queue`, then calls `super(queue)`. Inject `ConfigService` only when it reads a key. This is the head of `WorkspaceQueue` in `src/modules/workspace/queues/workspace.queue.ts`:
+5. Write the queue class in `queues/<module>[.<concern>].queue.ts`. It is `@Injectable()`, extends `QueueBase`, and injects the BullMQ queue with `@InjectQueue(EnumQueueName.<member>) protected override readonly queue: Queue`, then calls `super(queue)`. Inject `ConfigService` only when it reads a key. This is the head of `WorkspaceQueue` in `src/modules/workspace/queues/workspace.queue.ts`:
 
     ```typescript
     @Injectable()
@@ -94,7 +109,7 @@ This guide shows how to add background work to a feature module, for a developer
         private readonly expirySweepCron: string;
 
         constructor(
-            @InjectQueue(EnumWorkspaceQueue.workspace)
+            @InjectQueue(EnumQueueName.workspace)
             protected override readonly queue: Queue,
             private readonly configService: ConfigService
         ) {
@@ -106,7 +121,7 @@ This guide shows how to add background work to a feature module, for a developer
         }
     ```
 
-6. Write the processor in `processors/<module>[.<concern>].processor.ts`. It carries `@QueueProcessor(Enum<Module>Queue.<member>)`, extends `QueueProcessorBase`, takes its feature's use cases in the constructor, and calls `super()`. `handle(job, data, outboxId)` switches on `job.name`, awaits one use case's `execute` per case, and ends with the `default` case that calls `throwUnknownProcess`. A worker option such as a limiter goes in the decorator's second argument (`src/modules/notification/processors/notification.email.processor.ts`). `data` is the `data` of the job's outbox row, or `job.data` for a scheduler tick. This is `src/modules/workspace/processors/workspace.processor.ts`:
+6. Write the processor in `processors/<module>[.<concern>].processor.ts`. It carries `@QueueProcessor(EnumQueueName.<member>)`, extends `OutboxProcessorBase`, takes its feature's use cases in the constructor, and calls `super()`. `handle(job, data, outboxId)` switches on `job.name`, awaits one use case's `execute` per case, and ends with the `default` case that calls `throwUnknownProcess`. A worker option such as a limiter goes in the decorator's second argument (`src/modules/notification/processors/notification.email.processor.ts`). `data` is the `data` of the job's outbox row, or `job.data` for a scheduler tick. This is `src/modules/workspace/processors/workspace.processor.ts`:
 
     ```typescript
     protected async handle(
@@ -131,7 +146,7 @@ This guide shows how to add background work to a feature module, for a developer
     }
     ```
 
-7. Write one use case per job in `use-cases/<module>[.<concern>].process-<action>.use-case.ts`. The class is `<Module>[<Concern>]Process<Action>UseCase`, implements `IAppUseCase<[...], IQueueResponse>`, runs the whole job as one flow, and returns an `IQueueResponse` whose `message` is `setMessage('<module>.queue.<process>', { properties })`. `properties` fills the placeholders of the message. A failure no retry can fix throws `QueueUnrecoverableException`, and any other failure throws `QueueException`. `isFatal` decides only the Sentry report: `true` reports the failure, and `false` keeps it out of Sentry. Retries run either way. `QueueUnrecoverableException` defaults to `true` and `QueueException` to `false`. This is `src/modules/workspace/use-cases/workspace.process-expire-stale-invites.use-case.ts`:
+7. Write one use case per job in `use-cases/<module>[.<concern>].process-<action>.use-case.ts`. The class is `<Module>[<Concern>]Process<Action>UseCase`, implements `IAppUseCase<[...], IQueueResponse>`, runs the whole job as one flow, and returns an `IQueueResponse` whose `message` is `setMessage('<module>.queue.<process>', { properties })`. `properties` fills the placeholders of the message. A failure no retry can fix throws `QueueUnrecoverableException`. Any other failure is retried: throw a `QueueException`, or let a typed exception (`AppBaseException`) through. `isFatal` decides only the Sentry report: `true` reports the failure, and `false` keeps it out of Sentry. Retries run either way. `QueueUnrecoverableException` defaults to `true` and `QueueException` to `false`. This is `src/modules/workspace/use-cases/workspace.process-expire-stale-invites.use-case.ts`:
 
     ```typescript
     @Injectable()
@@ -163,10 +178,7 @@ This guide shows how to add background work to a feature module, for a developer
     The unrecoverable throw in `src/modules/user/use-cases/user.process-revoke-social-token.use-case.ts` fails the job with no further attempt:
 
     ```typescript
-    if (
-        error instanceof AuthSocialGoogleNotConfiguredException ||
-        error instanceof AuthSocialGithubNotConfiguredException
-    ) {
+    if (error instanceof AuthSocialGithubNotConfiguredException) {
         const failure = this.messageService.setMessage(
             'user.queue.error.revokeSocialTokenNotConfigured',
             { properties: { provider } }
@@ -194,7 +206,7 @@ This guide shows how to add background work to a feature module, for a developer
 
 2. Declare the payload in `interfaces/<module>.interface.ts` with camelCase fields, as `I<Module><Action>Payload`. The effect's `data` is that payload itself (`IWorkspaceSoftDeletePayload`). Only a job that fans out to a batch of recipients wraps its payload in an envelope, `I<Module>[<Channel>][Bulk]QueuePayload<T>`, where `<Channel>` is the notification channel and `Bulk` marks a batch (`INotificationEmailBulkQueuePayload<T>` holds `data`, `batchId`, `proceedBy`, and `recipients`).
 3. Write the producer:
-    - A side effect of a write is an outbox effect. Declare `I<Module><Action>Effect extends IOutboxEffect` in the interface file, with literal `queue` and `name` and the payload as `data`, and add an `<action>Effect` method to the queue class that returns it with its `priority` and `idempotencyKey`. An `idempotencyKey` of `null` makes every effect its own job. This is `WorkspaceQueue.softDeleteEffect` in `src/modules/workspace/queues/workspace.queue.ts`:
+    - A side effect of a write is an outbox effect. Declare `I<Module><Action>Effect extends IOutboxEffect` in the interface file, with literal `queue` (`typeof EnumQueueName.<member>`) and `name` and the payload as `data`, and add an `<action>Effect` method to the queue class that returns it with its `priority` and `idempotencyKey`. An `idempotencyKey` of `null` makes every effect its own job. This is `WorkspaceQueue.softDeleteEffect` in `src/modules/workspace/queues/workspace.queue.ts`:
 
         ```typescript
         softDeleteEffect(
@@ -203,7 +215,7 @@ This guide shows how to add background work to a feature module, for a developer
             activityLog: IActivityLogActorPayload
         ): IWorkspaceSoftDeleteEffect {
             return {
-                queue: EnumWorkspaceQueue.workspace,
+                queue: EnumQueueName.workspace,
                 name: EnumWorkspaceProcess.softDelete,
                 data: { workspaceId, deletedBy, activityLog },
                 priority: EnumQueuePriority.high,

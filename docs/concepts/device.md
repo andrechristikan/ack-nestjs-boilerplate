@@ -63,7 +63,7 @@ sequenceDiagram
 - `lastActiveAt`, stamped by a login, a device refresh, a token refresh, and a logout.
 - `notificationToken` and `notificationProvider`, the push token and its provider: `fcm` for `android`, `apns` for `ios`, and `null` when no token is stored. A web ownership stores its token with provider `null`.
 
-The device list answers the ownership: `isRevoked`, `revokedAt`, `revokedBy`, `notificationProvider`, `activeSessionCount`, `isCurrentDevice`, and the nested device's `name`, `platform`, and `lastActiveAt`. Only the fingerprint and `notificationToken` never reach a response. The nested `user` and `revokedBy` answer their photo as an asset view (`key`, `contentType`, `size`, `url`), built on read by `DeviceService.toOwnershipView`, and `null` when the user has none.
+The device list answers the ownership: `isRevoked`, `revokedAt`, `revokedBy`, `notificationProvider`, `activeSessionCount`, `isCurrentDevice`, and the nested device's `name`, `platform`, and `lastActiveAt`. Only the fingerprint and `notificationToken` never reach a response. The nested `revokedBy` answers its photo as an asset view (`key`, `contentType`, `size`, `url`), built on read by `DeviceService.toOwnershipView`, and `null` when that user has none.
 
 A login on a revoked ownership reactivates the same row. A login that creates an ownership or reactivates one counts as a new device and queues the `newDeviceLogin` notification. In the steps below, "new" means created or reactivated, and a reactivated ownership holds no unrevoked session to revoke.
 
@@ -132,8 +132,8 @@ A user removes one of their own ownerships after a reauthentication. An admin re
 2. It marks the ownership revoked with the acting user as `revokedById`, and clears its push token and provider. The row stays for the audit trail, with `lastActiveAt` at its last real activity.
 3. It adds the activity entries. A self removal writes `userDeviceRemoved`. An admin removal of another user's device writes `adminDeviceRemoved` for the admin and `userDeviceRemovedByAdmin` for the owner, and an admin removal of the admin's own device writes the first only. Each carries the count of revoked sessions.
 
-- An ownership that does not exist, belongs to another user than the one the route names, or is already revoked answers `DeviceNotFoundException` (404, `51300`), and the transaction aborts with no change.
-- An admin removal refuses an unknown user with `UserNotFoundException` (404, `51000`), a target the admin does not outrank with `RoleRankForbiddenException` (403, `50504`), and a blocked target with `UserBlockedInvalidException` (400, `51006`).
+- An ownership that does not exist, belongs to another user than the one the route names, or is already revoked answers `DeviceNotFoundException` (404, `51300`) before the transaction opens, and on a self removal before the reauthentication proof. The revoking write matches only an unrevoked ownership of that user.
+- An admin removal checks the target user and the ownership together, and whichever check fails first answers. An unknown user therefore answers `UserNotFoundException` (404, `51000`) or `DeviceNotFoundException` (404, `51300`). After those checks, it refuses a target the admin does not outrank with `RoleRankForbiddenException` (403, `50504`), and a blocked target with `UserBlockedInvalidException` (400, `51006`).
 - The shared `Device` row is untouched, and other users' ownerships of the device keep their tokens and sessions.
 - The purge job ends the access tokens of the revoked sessions when it runs.
 

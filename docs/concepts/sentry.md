@@ -32,7 +32,7 @@ The diagram shows what reaches Sentry and the scrubbing hook each path passes.
 
 ```mermaid
 flowchart TB
-    ER["Exception reporters<br/>HTTP filters, QueueProcessorBase,<br/>MfaTotpService"] --> SS["SentryService"]
+    ER["Exception reporters<br/>HTTP filters, OutboxProcessorBase,<br/>MfaTotpService"] --> SS["SentryService"]
     BF["Boot failure handler"]
     LG["Pino log line"] --> PI["Pino integration"]
     TR["Sampled span"] --> BT["beforeSendSpan<br/>scrub"]
@@ -67,10 +67,10 @@ The id ties an issue, a span, or a log to the account it failed for. The JWT acc
 
 `SentryService` has four methods: `captureException(exception, captureContext | null)`, `captureMessage(message, level)`, `log(level, message, attributes | null)`, and `setUser(userId)`. Each one catches a failure of Sentry itself and logs it as an error, so a Sentry outage never fails a request.
 
-`setUser` has two callers, the JWT access and refresh guards ([Sentry user](#sentry-user)). These are every caller of the reporting methods; no file calls `SentryService.captureMessage` or `SentryService.log`, so every caller below uses `captureException`:
+`setUser` has two callers, the JWT access and refresh guards ([Sentry user](#sentry-user)). No file calls `SentryService.captureMessage` or `SentryService.log`, so every report below is a `captureException` call:
 
-- `AppGeneralFilter` and `AppHttpFilter` report an exception whose HTTP status is 500 or higher. A 4xx answer is not reported. A 401, 403, 413, 415, 422, or 429 leaves one `warn` log ([Error Handling][ref-doc-concept-error-handling]).
-- `QueueProcessorBase.onFailed` reports a failed job once, on its last attempt (an `UnrecoverableError` counts as one), tagged with `job.name` and carrying the job id, name, attempts made, and the attempt limit as context. It skips a `QueueException` whose `isFatal` is `false`. A failure that carries no job is reported with no tag or context.
+- `AppGeneralFilter` and `AppHttpFilter` report an exception whose HTTP status is 500 or higher. A 4xx answer is not reported, and some 4xx refusals leave a `warn` log ([Error Handling][ref-doc-concept-error-handling]).
+- `OutboxProcessorBase.onFailed` reports a failed job once, on its last attempt (an `UnrecoverableError` counts as one), tagged with `job.name` and carrying the job id, name, attempts made, and the attempt limit as context. It skips a `QueueException` whose `isFatal` is `false`. A failure that carries no job is reported with no tag or context.
 - `MfaTotpService.readSecret` reports a TOTP secret that fails to decrypt, an operator fault the client sees as a non-5xx answer.
 - `bootstrapFailed` calls `Sentry.captureException` and `Sentry.flush` itself, because it runs outside the NestJS container ([Logging][ref-doc-concept-logging-boot]).
 

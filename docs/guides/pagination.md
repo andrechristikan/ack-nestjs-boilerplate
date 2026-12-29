@@ -54,6 +54,7 @@ The first task builds a cursor route end to end, the cursor list of roles for th
         Prisma.RoleScalarFieldEnum.name,
     ] as const satisfies ReadonlyArray<Prisma.RoleScalarFieldEnum>;
 
+    // ...
     export const RoleOrderBy = {
         [EnumRoleOrderBy.latest]: [
             {
@@ -72,8 +73,10 @@ The first task builds a cursor route end to end, the cursor list of roles for th
         EnumRoleOrderBy
     >;
 
+    // ...
     export const RoleDefaultType = Object.values(EnumRoleType);
 
+    // ...
     export const RoleSystemListCursorScope = 'RoleSystemListCursorScope';
     ```
 
@@ -275,9 +278,9 @@ An offset route under `/admin` follows the ten steps of the cursor route with th
             {
                 "id": "676a0a1b8b3c2a5d4e6f7003",
                 "createdAt": "2026-12-23T07:00:00.000Z",
-                "createdBy": null,
+                "createdBy": "6aac171205d6fc2f45c6d616",
                 "updatedAt": "2026-12-23T07:00:00.000Z",
-                "updatedBy": null,
+                "updatedBy": "6aac171205d6fc2f45c6d616",
                 "name": "user",
                 "type": "user",
                 "policies": 0

@@ -29,6 +29,7 @@ This page lists the facts of the notification module, for a developer who looks 
 - [Email Template Guide][ref-doc-guide-email-template]: the steps that edit a template listed under Email templates and sync it to SES
 - [Queue Reference][ref-doc-reference-queue]: the queues, jobs, job ids, and priorities that carry each kind
 - [Configuration Reference][ref-doc-reference-configuration-notification]: the `notification` and `email` keys behind the settings named here
+- [Pagination][ref-doc-concept-pagination]: the cursor paging that the settings list follows
 - [Status Codes Reference][ref-doc-reference-status-codes-notification]: the code and message of each request exception named here; the queue-side exceptions carry none
 
 ## Types
@@ -61,7 +62,7 @@ The queue priority of a job is a separate value, the `queuePriority` of the kind
 
 | Channel | Delivery | `processedAt` and `sentAt` |
 | --- | --- | --- |
-| `email` | SES, through the `notificationEmail` queue | `processedAt` before the send, `sentAt` after it |
+| `email` | SES, through the `notificationEmail` queue | `processedAt` before the send, `sentAt` after it. A term-policy publication stamps both after the bulk send |
 | `push` | Firebase, through the `notificationPush` queue | `processedAt` before the first send, `sentAt` once no token awaits a retry. `failureTokenCount` stores the number of tokens Firebase rejected as invalid; the email and sms stamps write 0 |
 | `sms` | A stub adapter with no provider, through the `notificationSms` queue: it logs the kind and the masked number and sends nothing | `processedAt` before the adapter call, `sentAt` after it, as for email |
 | `inApp` | The in-app list of the user | Both stamped at creation |
@@ -146,7 +147,8 @@ A user holds one `NotificationUserSetting` row for every channel and type pair (
 | `marketing`    | `email`, `push`          |
 
 - The settings list returns only the pairs the contract lists.
-- An update names a type and a channel and sets `isActive`. A type outside the contract answers `NotificationInvalidTypeException`, a channel outside its type `NotificationInvalidChannelException`, and a pair with no stored row `NotificationSettingInvalidException`.
+- The settings list is cursor-paginated: `data` is the array of setting rows. Its one `orderBy` preset, `latest` (`createdAt` descending), is the default.
+- An update names a type (`userActivity` or `marketing`) and a channel (`email`, `push`, or `inApp`) and sets `isActive`. Any other value fails request validation (422, `50300`). `marketing` with `inApp` answers `NotificationInvalidChannelException`, and a pair with no stored row `NotificationSettingInvalidException`.
 - Disabling `inApp` for a type gives later notifications of that type no `inApp` delivery row and hides the type's earlier notifications from the list.
 - A notification whose channels are all disabled, or only `silent` after the disabled ones are dropped, is not created: the job completes with the `notification.queue.error.noChannel` message, with no exception and no retry.
 - A mandatory kind, and a kind whose type the contract does not list, ignore the settings. A pair the contract does not list is not switchable: every `sms` pair, `marketing` with `inApp`, every `securityAlert` and `transactional` pair, and `silent`.
@@ -200,7 +202,7 @@ A value that fails to open throws `HelperDecryptFailedException`, which the proc
 
 ## Job payloads
 
-A job carries `{ outboxId }` and the outbox row keeps the payload. Every field named `encrypted<Field>` is sealed ([Payload encryption][ref-doc-concept-notification-encryption]). A queue's jobs, job ids, and options are in the [Queue Reference][ref-doc-reference-queue].
+A job added from an outbox row carries `{ outboxId }` and the row keeps the payload. The `cleanupStaleTokens` scheduler job carries `{}` and has no outbox row. Every field named `encrypted<Field>` is sealed ([Payload encryption][ref-doc-concept-notification-encryption]). A queue's jobs, job ids, and options are in the [Queue Reference][ref-doc-reference-queue].
 
 - `notify` on the `notification` queue: `kind`, `context` (the kind's fields with its secrets sealed, plus `userId`, `proceedBy`, `snapshot`, and `verificationId`), `recipient` (`null` until the use case records it), and `notificationId` (`null` until then).
 - `send` on the `notificationEmail` queue: `kind`, `notificationId`, `userId`, `username`, `encryptedEmail`, `context`, and `completedSteps`.
@@ -214,6 +216,7 @@ A job carries `{ outboxId }` and the outbox row keeps the payload. Every field n
 [ref-doc-concept-notification]: ../concepts/notification.md
 [ref-doc-concept-notification-encryption]: ../concepts/notification.md#payload-encryption
 [ref-doc-concept-user-sign-up]: ../concepts/user.md#sign-up-and-personal-workspace
+[ref-doc-concept-pagination]: ../concepts/pagination.md
 [ref-doc-guide-notification]: ../guides/notification.md
 [ref-doc-guide-email-template]: ../guides/email-template.md
 [ref-doc-reference-queue]: queue.md

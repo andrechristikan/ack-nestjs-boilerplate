@@ -69,7 +69,7 @@ The byte values come from `bytes('<n>mb')`, which counts 1024 × 1024 bytes per 
 | Size of a user import file | 10 MiB | `user.importMaxSizeInBytes` | config key | the import presign and the import confirm |
 | Rows in a user export | 5000 | `user.maxDataExport` | config key | the user export job: `UserImportService.assertExportByAdminWithinCap` for the request and `UserImportService.exportByAdmin` for the rows it reads |
 | Size of a profile photo | 2 MiB | `user.photoMaxSizeInBytes` | config key | `UserProfileService` presign and confirm |
-| Size of a term-policy content file | 10 MiB | `termPolicy.content.maxSizeInBytes` | config key | `TermPolicyUtil.isContentSizeAllowed` and the content confirm |
+| Size of a term-policy content file | 10 MiB | `termPolicy.content.maxSizeInBytes` | config key | `TermPolicyContentService` presign and confirm |
 
 ## Link lifetimes and key patterns
 

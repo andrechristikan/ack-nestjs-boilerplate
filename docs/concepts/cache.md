@@ -73,7 +73,7 @@ createCache(): Redis {
 
 A cache entry has three parts that live in different places:
 
-- A cache class (`ApiKeyCache`, `FeatureFlagCache`, `SessionCache`, `AnalyticCache`) holds the key patterns and TTLs it reads from config, and one `build<Subject>Key` method per key. A leased cache adds `build<Subject>Lease` and `build<Subject>Keys`, which return the entry key and the lease key. It holds no read, no delete, no loader, and no repository.
+- A cache class (`ApiKeyCache`, `FeatureFlagCache`, `SessionCache`, `AnalyticCache`) holds the key patterns and TTLs it reads from config, and one `build<Subject>Key` method per key. A leased cache adds `build<Subject>Lease`, which returns the lease key with its TTL, and `build<Subject>Keys`, which returns the entry key and the lease key. It holds no read, no delete, no loader, and no repository.
 - The service calls `CacheService.readThrough(key, schema, ttlInMs, loader, options?)` with the cache's key and TTL, a zod schema for the value, and a loader. The loader is a repository read, or a private method of the service that shapes what it caches.
 - `CacheService` stores the value as JSON with `PX` and the TTL. Its schema revives what JSON drops, such as dates.
 
@@ -115,7 +115,7 @@ The API key and feature flag caches are invalidated through the outbox. They are
 
 1. The use case opens a transaction over the `*InTx` write.
 2. The service adds `CacheQueue.invalidateEffect(keys)` to that transaction as an outbox row. `ApiKeyCache.buildApiKeyKeys` and `FeatureFlagCache.buildFeatureFlagKeys` both return the entry key and the lease key, and the service passes both to `invalidateEffect`. `ApiKeyService` is the reference caller.
-3. After the commit the outbox dispatches an `invalidate` job on the `cache` queue, at high priority, with a `null` idempotency key, the business key that would dedupe a repeated row ([Queue][ref-doc-concept-queue-outbox]).
+3. After the commit the outbox dispatches an `invalidate` job on the `cache` queue, at high priority. The effect's `idempotencyKey` is `null`, so every invalidation is its own job ([Queue][ref-doc-concept-queue-outbox]).
 4. `CacheProcessor` awaits `CacheService.invalidate(keys)`, which unlinks the keys.
 5. The next read after the job misses, and `readThrough` sets the entry again.
 
@@ -135,7 +135,7 @@ private async addInvalidateEffectInTx(
 - A create adds no invalidation, because no entry exists yet.
 - A Redis error in the job throws `RedisUnavailableException`, which extends `AppBaseException`, and the processor base rethrows it unchanged, so BullMQ retries the job with the `cache.queue.backoffDelayInMs` backoff.
 - `CacheService.invalidate` has two other callers, covered in [Session login entry](#session-login-entry): `SessionService.isLoginActive` and `SessionService.deleteLogins`.
-- `CacheService.flush` empties the whole Redis database of the cache connection, so it also empties the rate-limit counters. `MigrationSeedBase` is its one caller, after every seed run, so a seed run resets the rate-limit counters.
+- `CacheService.flush` empties the whole Redis database of the cache connection, so it also empties the rate-limit counters. `MigrationSeedBase` is its one caller, after every `seed` and `remove` run, so either run resets the rate-limit counters.
 
 The outbox row, the dispatch after the commit, and the retries are [Queue][ref-doc-concept-queue-outbox].
 

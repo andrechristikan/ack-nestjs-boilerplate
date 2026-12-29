@@ -92,7 +92,7 @@ See [package.json][ref-package-json] for the full list.
 
 - Modular, component-based folder structure
 - Modular monolith: one deployable split by domain, running as several instances
-- Stateful authentication and authorization: every JWT is checked against its session row ([Session][ref-doc-session])
+- Stateful authentication and authorization: every JWT is checked against its session row through a session cache ([Session][ref-doc-session])
 - Repository Design Pattern
 - Twelve-Factor App practices
 - Native ESM

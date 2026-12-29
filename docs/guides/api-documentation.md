@@ -76,13 +76,13 @@ This guide shows how to document a route, publish the errors of a decorator, des
     A `@Post` whose action creates no row adds `@HttpCode(HttpStatus.OK)` above the method decorator; one that creates the row its path names keeps the default 201.
 
 3. On a list route, add a `description` that names each sort preset with its sort field and direction, and the default one, as the excerpt above does.
-4. Add each guard or credential as its own `*Protected` decorator. Each one publishes the errors of its guard ([Publish the errors of a decorator](#publish-the-errors-of-a-decorator)).
+4. Add each guard or credential as its own `*Protected` decorator, which publishes the errors of its guard ([Publish the errors of a decorator](#publish-the-errors-of-a-decorator)).
 5. Write no `@ApiOperation`, `@ApiResponse`, or separate documentation file.
 6. A route's error responses come only from the global list `@Doc` emits and from its decorators. A controller passes no `errors` option to `@Doc` and calls no `DocErrors`. An error only the route's use case throws, such as a not-found or a conflict, is not in the document; its code is listed in the [Status Codes Reference][ref-doc-reference-status-codes].
 
 ### Publish the errors of a decorator
 
-1. Each `*Protected` decorator publishes the errors of its guard, and each kit decorator (`@Response*`, `@RequestEnvProtected`) those of its interceptor or guard, through `DocErrors` (`src/common/doc/decorators/doc.decorator.ts`, where `Doc` lives too). Declare an `IDocResponseEntry[]` constant named `<Decorator>DocErrors`: a kit decorator's in `src/common/{doc,response,request}/constants/`, a `*Protected` decorator's in its module's `constants/<module>.constant.ts`. Spread it into `DocErrors` inside the decorator. A decorator whose error set depends on its arguments takes one constant per branch. This is the role decorator (`src/modules/role/decorators/role.decorator.ts`):
+1. Each `*Protected` decorator publishes the errors of its guard (`@RequestThrottleProtected` adds none, because its 429 is in `DocGlobalErrors`), and each kit decorator (`@Response*`, `@RequestEnvProtected`) those of its interceptor or guard, through `DocErrors` (`src/common/doc/decorators/doc.decorator.ts`, where `Doc` lives too). Declare an `IDocResponseEntry[]` constant named `<Decorator>DocErrors`: a kit decorator's in `src/common/{doc,response,request}/constants/`, a `*Protected` decorator's in its module's `constants/<module>.constant.ts`. Spread it into `DocErrors` inside the decorator. A decorator whose error set depends on its arguments takes one constant per branch. This is the role decorator (`src/modules/role/decorators/role.decorator.ts`):
 
     ```typescript
     return applyDecorators(

@@ -81,13 +81,14 @@ A paginated response adds these fields to the base [metadata][ref-doc-http-contr
 | `previousPage` | offset | number | Present when `hasPrevious` is `true` |
 | `nextCursor` | cursor | string | Present when `hasNext` is `true` |
 | `search` | both | string | The applied search term. Present only when the route has search fields and the term is not blank |
-| `filters` | both | object | The applied filters, by field name |
+| `filters` | both | object | The applied filters, by field name. Present only when the use case records filters, and empty when none applies |
 | `orderBy` | both | string | The name of the preset applied |
 | `availableSearch` | both | string array | The search fields of the route. Empty when the route has none |
 | `availableOrderBy` | both | string array | The preset names of the route |
 | `computedAt` | analytic lists | date | When the stored snapshot behind an analytic list was computed. Absent on a list with no snapshot |
 
 - `previousCursor` is declared on the schema and never populated.
+- A list that drops rows after the read can answer a short or empty page with `hasNext` `true` ([Offset and cursor][ref-doc-concept-pagination-strategies]).
 - `data` is the array of rows, validated against the route's item schema.
 
 ## PaginationModule
@@ -103,8 +104,8 @@ A paginated response adds these fields to the base [metadata][ref-doc-http-contr
 
 | Method | Arguments | Returns |
 | --- | --- | --- |
-| `offset(delegate, args)` | `args` is `IPaginationOffsetArgs`: `limit`, `skip`, `orderBy`, an optional `where`, and one of `select` or `include` | `IPaginationOffsetReturn`: `type`, `count`, `perPage`, `page`, `totalPage`, `hasNext`, `hasPrevious`, optional `nextPage` and `previousPage`, and `data` |
-| `cursor(delegate, args)` | `args` is `IPaginationCursorArgs`: `limit`, `orderBy`, `fingerprint`, an optional `where` and `cursor`, one of `select` or `include`, and an optional `includeCount` | `IPaginationCursorReturn`: `type`, `perPage`, `hasNext`, an optional `cursor` and `count`, and `data` |
+| `offset(delegate, args)` | `args` is `IPaginationOffsetArgs`: `limit`, `skip`, `orderBy`, an optional `where`, and an optional `select` or `include`, never both | `IPaginationOffsetReturn`: `type`, `count`, `perPage`, `page`, `totalPage`, `hasNext`, `hasPrevious`, optional `nextPage` and `previousPage`, and `data` |
+| `cursor(delegate, args)` | `args` is `IPaginationCursorArgs`: `limit`, `orderBy`, `fingerprint`, an optional `where` and `cursor`, an optional `select` or `include`, never both, and an optional `includeCount` | `IPaginationCursorReturn`: `type`, `perPage`, `hasNext`, an optional `cursor` and `count`, and `data` |
 
 - `offset` runs the count and the page query together. The count ignores `select`, so a narrow projection never changes the total.
 - `cursor` reads `limit + 1` rows through a keyset filter and seals the last row into `cursor` when a next page exists.
@@ -194,11 +195,13 @@ All answer HTTP status 422 and live in the `pagination` block ([Status Codes][re
 | `PaginationFilterInvalidValueException`, `PaginationFilterInvalidValueEnumException` | `PaginationFilterUtil` gets a filter value that is a malformed boolean, number, or date, or is outside the enum. Both carry the one status code `50200` |
 
 - The list schema validates the `orderBy` preset name, so an unknown preset answers HTTP status 422 with `50300`, the request validation status code.
+- The list schema also rejects a `page` or `perPage` that is not an integer with `50300`, before `PaginationQueryUtil` reads it.
 
 <!-- REFERENCES -->
 
 [ref-doc-concept-pagination]: ../concepts/pagination.md
 [ref-doc-guide-pagination]: ../guides/pagination.md
+[ref-doc-concept-pagination-strategies]: ../concepts/pagination.md#offset-and-cursor
 [ref-doc-http-contract]: http-contract.md
 [ref-doc-http-contract-metadata]: http-contract.md#metadata
 [ref-doc-reference-status-codes]: status-codes.md

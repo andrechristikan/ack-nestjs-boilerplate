@@ -56,7 +56,7 @@ flowchart TB
 
 The caller builds an effect through the queue class of the module that owns the job, and adds it to the transaction it already holds.
 
-- An effect (`IOutboxEffect`) has a `queue`, a `name`, a `data` payload, a `priority`, and an `idempotencyKey` that is a string or `null`.
+- An effect (`IOutboxEffect`) has a `queue` (an `EnumQueueName` member from `prisma/schema.prisma`, also the type of the `Outbox.queue` column), a `name`, a `data` payload, a `priority`, and an `idempotencyKey` that is a string or `null`.
 - `OutboxService.addInTx(tx, effect)` and `addManyInTx(tx, effects)` buffer the rows per `tx` and return their ids. They open no transaction. A `DatabaseService.beforeCommit` callback writes the whole buffer with one `createMany` on that `tx` ([Transactions][ref-doc-concept-database-transactions]).
 - An action whose only write is a side effect still opens a transaction for the row.
 - A rolled-back transaction writes no row and runs no dispatch: the `beforeCommit` insert rolls back with the transaction, and the `afterCommit` dispatch runs only after a commit.
@@ -81,7 +81,7 @@ The caller builds an effect through the queue class of the module that owns the 
 
 `OutboxService` registers an `afterCommit` callback on the transaction that dispatches the rows buffered in this transaction from memory, with no re-read. A stored `pending` row that a keyed add answered is dispatched from the stored row.
 
-- `dispatch` groups the rows by queue and resolves each queue class through `ModuleRef` from the row's `queue` name. Every queue class is provided under its queue's enum value, so the outbox imports no module's queue class.
+- `dispatch` groups the rows by queue and resolves each queue class through `ModuleRef` from the row's `queue` name. Every queue class that builds an effect is provided under its queue's `EnumQueueName` member, so the outbox imports no module's queue class.
 - `QueueBase.enqueue(rows)` adds one job per row in a single `addBulk`. The job carries `{ outboxId }` only, its `jobId` is the row's `idempotencyKey`, and its priority is the row's.
 - A successful enqueue stamps the rows `enqueued`.
 - Dispatch never throws and never changes the response. A failed enqueue leaves the row `pending` and logs one `warn` with the `OutboxDispatchWarnKey` key, a connection error included, and nothing goes to Sentry. The `warn` is enough because the sweep re-dispatches the row. The request answers as if the enqueue had worked ([Required: MongoDB and Redis][ref-doc-dependencies-required]).
@@ -110,7 +110,7 @@ The sweep recovers what dispatch missed. `OutboxQueue` declares it as a job sche
 
 The module that owns a job owns its queue and its queue class.
 
-- The feature names each queue in an `Enum<Module>Queue` whose value is the Redis queue name, and registers it in its module with `BullModule.registerQueueAsync` and its own queue factory. The `cache` and `outbox` queues belong to the kit.
+- Every queue name is a member of `EnumQueueName` in `prisma/schema.prisma`, and the member is also the Redis queue name. The owning module registers its queue with `BullModule.registerQueueAsync` and its own queue factory, and keeps its job names in its own process enum (`Enum<Module>Process`). The `cache` and `outbox` queues belong to the kit.
 - A queue factory returns the `defaultJobOptions` of its queue from its module's `<namespace>.queue.*` keys (`notification.queue.*`, `session.queue.*`, `outbox.queue.*`): `maxAttempts`, `keepLogs`, the two removal ages, and `backoffDelayInMs` as an exponential backoff. A module with several queues has one `<concern>BackoffDelayInMs` per further queue (`notification.queue.emailBackoffDelayInMs`). `queue.job.*` holds only the shared defaults `QueueModule.forRoot()` sets.
 - The queue class (`queues/<module>.queue.ts`) extends `QueueBase`. It is the module's side-effect entry: it builds the module's effects (`<action>Effect`), inherits `enqueue` and `getJobState`, and declares the module's recurring jobs.
 - `WorkspaceQueue.softDeleteEffect` in `src/modules/workspace/queues/workspace.queue.ts` is an effect builder: it returns the row's queue, name, payload, priority, and key.
@@ -122,7 +122,7 @@ The module that owns a job owns its queue and its queue class.
         activityLog: IActivityLogActorPayload
     ): IWorkspaceSoftDeleteEffect {
         return {
-            queue: EnumWorkspaceQueue.workspace,
+            queue: EnumQueueName.workspace,
             name: EnumWorkspaceProcess.softDelete,
             data: { workspaceId, deletedBy, activityLog },
             priority: EnumQueuePriority.high,
@@ -147,13 +147,13 @@ The module that owns a job owns its queue and its queue class.
 
 A processor is the entry of a job and holds no logic.
 
-- `@QueueProcessor(Enum<Module>Queue.<member>, options?)` marks the class, which extends `QueueProcessorBase`. Each worker runs one job at a time, and the email and push processors add a limiter that matches their provider's rate.
-- `QueueProcessorBase.process(job)` writes job log lines (never `job.data`), loads the `Outbox` row of a job that carries an `outboxId`, and calls `handle(job, data, outboxId)` with the row's data. A job scheduler tick carries no `outboxId` and passes `job.data` and `null`. A failed job stamps its row `failed` with `lastError`, and writes the `Job failed` job-log line with the same string: the error's identifier chain, each `cause` level's `name` with its `statusCode` or its own `code`, joined by `>`, never a message (`AppUnknownException 50000 > MessageRejected`). A row the sweep reconciles holds BullMQ's `failedReason`.
+- `@QueueProcessor(EnumQueueName.<member>, options?)` marks the class, which extends `OutboxProcessorBase`. Each worker runs one job at a time, and the email and push processors add a limiter that matches their provider's rate.
+- `OutboxProcessorBase.process(job)` writes job log lines (never `job.data`), loads the `Outbox` row of a job that carries an `outboxId`, and calls `handle(job, data, outboxId)` with the row's data. A job scheduler tick carries no `outboxId` and passes `job.data` and `null`. A failed job stamps its row `failed` with `lastError`, and writes the `Job failed` job-log line with the same string: the error's identifier chain, each `cause` level's `name` with its `statusCode` or its own `code`, joined by `>`, never a message (`AppUnknownException 50000 > MessageRejected`). A row the sweep reconciles holds BullMQ's `failedReason`.
 - A subclass switches on `job.name` against the module's process enum and awaits one use case's `execute`. The use case runs the whole job as one flow, calling each module's services itself, and returns an `IQueueResponse` with a message built from `<module>.queue.*`.
 - An unknown job name throws a fatal `QueueException` from `throwUnknownProcess`. A payload the processor rejects throws `UnrecoverableError` from `throwUnrecoverable`.
 - A kit processor (`CacheProcessor`, `OutboxProcessor`) awaits its kit service, not a use case.
 - A job whose `outboxId` has no row throws `UnrecoverableError` with the `outbox.queue.error.rowMissing` message, and a handler that needs an `outboxId` and receives `null` throws through `throwUnrecoverable`.
-- A feature processor's constructor takes its own feature's use cases only. The base injects `SentryService`, `MessageService`, `CacheService`, `OutboxService`, and `ConfigService` by property.
+- A feature processor's constructor takes its own feature's use cases only. The base injects `SentryService`, `MessageService`, `OutboxService`, and `ConfigService` by property.
 
 `NotificationProcessor` in `src/modules/notification/processors/notification.processor.ts` is a processor with one case:
 
@@ -202,7 +202,7 @@ A job may run again after a retry, a BullBoard re-run, or an operator action, so
 - A job runs up to `<namespace>.queue.maxAttempts` times with an exponential backoff from its queue factory. A completed job is kept for `<namespace>.queue.removeOnCompleteAgeInSeconds` and a failed one for `<namespace>.queue.removeOnFailAgeInSeconds`.
 - The processor base catches every failure. It logs the failure and one error line, and stamps the row `failed` on the last attempt or on an unrecoverable error. A retrying job stays `enqueued`. A stamp that fails logs one `warn` and leaves the job's outcome as it is, and the sweep reconciles the row later.
 - A `QueueUnrecoverableException` or a `HelperDecryptFailedException` becomes BullMQ's `UnrecoverableError` with the original as `cause`, so the job fails with no further attempt. A use case throws the first when no retry can fix the failure.
-- The base converts the two unrecoverable kinds in `src/common/queue/bases/queue.processor.base.ts`:
+- The base converts the two unrecoverable kinds in `src/common/outbox/bases/outbox.processor.base.ts`:
 
     ```typescript
     let thrown = error;

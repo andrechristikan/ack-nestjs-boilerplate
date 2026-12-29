@@ -1,14 +1,15 @@
 ---
 title: Documentation
-description: The index of every page under docs, by folder and at the root.
+description: The index of the pages under docs outside docs/adr and docs/agents, by folder and at the root.
 ---
 
 # Documentation
 
-This page lists every documentation page by folder, for a developer who looks up the page that covers a topic. Four folders group the pages by type, and the features page, the production page, and the contributors page sit at the root of `docs/`.
+This page lists the pages under `docs/` outside `docs/adr/` and `docs/agents/` by folder, for a developer who looks up the page that covers a topic. Four folders group the pages by type, and the features page, the production page, and the contributors page sit at the root of `docs/`. The `docs/adr/` folder holds the decision records. The `docs/agents/` folder tells the engineering skills where specs, plans, and tickets live and how to read the decision records.
 
 ## Table of Contents
 
+- [Features](#features)
 - [Getting started](#getting-started)
 - [Concepts](#concepts)
 - [Guides](#guides)
@@ -16,10 +17,13 @@ This page lists every documentation page by folder, for a developer who looks up
 - [Production](#production)
 - [Contributors](#contributors)
 
+## Features
+
+- [Features][ref-doc-features]: every feature in a few sentences, grouped by domain, with when you need it and its pages
+
 ## Getting started
 
 - [Installation][ref-doc-installation]: clone, start the Compose dependencies, seed, and run the API
-- [Features][ref-doc-features]: every feature in a few sentences, grouped by domain, with when you need it and its pages
 
 ## Concepts
 
@@ -32,7 +36,7 @@ This page lists every documentation page by folder, for a developer who looks up
 - [Logging][ref-doc-concept-logging]: the Pino logger, request logs, redaction, and boot failures
 - [Sentry][ref-doc-concept-sentry]: what reaches Sentry and how events are scrubbed
 - [File Upload][ref-doc-concept-file-upload]: presigned upload, CSV import and export, profile photo removal, and object cleanup
-- [Vault][ref-doc-concept-vault]: the bundled Vault containers, key-value layout, and helpers
+- [Vault][ref-doc-concept-vault]: the bundled Vault containers, key-value layout, helpers, and Vault as a network service
 - [Request Pipeline][ref-doc-concept-request-pipeline]: the path of a request through middleware, guards, the pipe, interceptors, and filters
 - [Security][ref-doc-concept-security]: security headers, rate limiting, CORS, environment protection, the request timeout, and the cryptography used
 - [Request Validation][ref-doc-concept-request-validation]: the global pipe, strict schemas, and the issue-to-message mapping
@@ -61,7 +65,7 @@ This page lists every documentation page by folder, for a developer who looks up
 
 - [Docker][ref-doc-guide-docker]: run the API in the `apis` container beside the Compose dependencies
 - [Hosted Dependencies][ref-doc-guide-hosted-dependencies]: run the application against hosted MongoDB and Redis
-- [Vault][ref-doc-guide-vault]: start Vault, push, pull, reset, and prepare Vault as a network service
+- [Vault][ref-doc-guide-vault]: start Vault, push and pull an env file, and reset it
 - [TLS][ref-doc-guide-tls]: put TLS in front of the application, on the dependency connections, and on a Compose host's dependencies for a local client
 - [Module][ref-doc-guide-module]: add a feature module
 - [Seed][ref-doc-guide-seed]: push the schema, run, add, and remove seeds

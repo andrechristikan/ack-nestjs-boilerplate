@@ -69,7 +69,7 @@ flowchart TB
     - With roles listed, a role outside the list answers `WorkspaceRoleForbiddenException` (403). An `owner` passes every role list. A route that lists `owner` alone (the ownership transfer and the delete) admits the owner only.
 3. The guard stores the workspace, the member, and the id under `WorkspaceContextStoreKey`. The controller reads them with `@WorkspaceContext()`, and a use case takes the row from the context and never reads it again, because the guard read it on this request ([Decorators and Guards Reference][ref-doc-reference-decorators-and-guards-workspace]).
 
-`WorkspaceMemberService.validateWorkspaceGuard` in `src/modules/workspace/services/workspace.member.service.ts` holds the checks of step 2 in this order:
+`WorkspaceMemberService.validateWorkspaceGuard` in `src/modules/workspace/services/workspace.member.service.ts` holds the checks of step 2 that follow the user context, in this order:
 
 ```typescript
 if (!workspaceId) {
@@ -122,7 +122,7 @@ A member has the role `owner`, `admin`, or `member` (`EnumWorkspaceMemberRole`).
 | `admin` | Everything a `member` may, and update the workspace, its visibility, and its slug, manage members, and manage invites and join requests |
 | `owner` | Everything an `admin` may except leave, and transfer ownership and soft-delete the workspace |
 
-- A member list answers each member's email whole to an `owner` or `admin` (`WorkspaceUtil.managesMembers`) and censored to a `member`, whose own row is censored too. The `/admin` member list answers it whole. The project member list follows the project role too ([Project][ref-doc-concept-project-membership]).
+- A member list answers each member's email whole to an `owner` or `admin` (`WorkspaceMemberService.managesMembers`) and censored to a `member`, whose own row is censored too. The `/admin` member list answers it whole. The project member list follows the project role too ([Project][ref-doc-concept-project-membership]).
 - A member's nested user answers its photo as an asset view (`key`, `contentType`, `size`, `url`), built on read by `WorkspaceMemberService.toMemberView`, and `null` when the user has none.
 - A workspace update is a full replace. The body carries the `name` and a `description` that is `null` to clear it.
 - A role update and a member removal load the target through `getPeerTarget`. A member id that is not in the workspace answers `WorkspaceMemberNotFoundException` (404). Every other refusal is `WorkspaceMemberPeerForbiddenException` (403): the target is the caller (use leave), the target is an `owner`, or the caller and the target are both `admin`. The check reads the target's current role only, never the new role.
@@ -149,7 +149,7 @@ Creating an invite (`WorkspaceCreateInviteUseCase`) queues the invite email as a
 - Before the transaction one parallel batch looks up the project and the active user of the email, and draws the invite id, the nonce, and the lifetime.
 - The token is a random value of `workspace.invite.tokenLength` characters, and only its SHA-256 hash is stored. The plain token exists only in the links of the message.
 - The `reference` is `workspace.invite.referencePrefix` (`WIN`), a dash, and `workspace.invite.referenceRandomLength` random characters. A collision on it retries up to `workspace.invite.referenceMaxAttempts` times, each attempt with a fresh token and reference in its own transaction, and running out answers `AppUnknownException` ([Generated unique values][ref-doc-concept-database-generated]). A resend retries the same way.
-- The `nonce` keeps one pending invite per address in a workspace: a pending invite holds the SHA-256 hash of the `workspace.invite.noncePattern` value (`{workspaceId}:{email}`), so a second one collides (`WorkspaceInviteDuplicateException`). An invite that leaves `pending` takes the hash of its own id, which frees the pair.
+- The `nonce` keeps one pending invite per address in a workspace: a pending invite holds the SHA-256 hash of the `workspace.invite.noncePattern` value (`{workspaceId}:{email}`), so a second one collides (`WorkspaceInviteDuplicateException`). An invite that leaves `pending` takes the hash of its own id, which frees the pair. A create first flips a `pending` invite of that pair that is past `expiredAt` to `expired`, so it does not block the new one.
 - The response shows the email whole. The route is for a workspace `owner` or `admin`, and the address is the one the caller typed.
 
 Each invite delivers one token as two links: the claim link from `workspace.invite.linkPattern` and the sign-up link from `workspace.invite.signUpLinkPattern`, both filled from `frontend.baseUrl`.
@@ -172,7 +172,7 @@ Claiming an invite (`WorkspaceClaimInviteUseCase`) is for a logged-in user.
 - A caller who is already a member answers `WorkspaceMemberAlreadyExistsException`.
 - One transaction accepts the invite, creates the member with the invite's role, creates the project membership when the invite carries one, cancels the caller's pending join request to that workspace, writes `lastWorkspaceId` and `lastWorkspaceChangedAt` as a switch does, and adds the entries: `workspaceInviteAccepted` for the caller and, when the inviter is another user, `workspaceInviteAcceptedByInvitee` for the inviter.
 
-Previewing an invite is a public route that takes the token and shows the workspace name, the inviter name, the offered role, and the expiry. An unknown, expired, or non-pending token answers the same `WorkspaceInviteInvalidException`, and an invite whose workspace is soft-deleted answers `WorkspaceNotFoundException`.
+Previewing an invite is a public route that takes the token and shows the workspace name, the inviter name (the workspace name when the inviter's account is deleted), the offered role, and the expiry. An unknown, expired, or non-pending token answers the same `WorkspaceInviteInvalidException`, and an invite whose workspace is soft-deleted answers `WorkspaceNotFoundException`.
 
 The `workspace` queue declares two schedulers, `expireStaleInvites` and `expireStaleJoinRequests`, on the cron `workspace.invite.expirySweepCron`, and they also run at once when a boot creates or changes them. Each flips every `pending` row past its `expiredAt` to `expired`, in chunks of `workspace.invite.expireChunkSize` and `workspace.joinRequest.expireChunkSize` ([Queue Reference][ref-doc-reference-queue]).
 
@@ -180,7 +180,7 @@ The `workspace` queue declares two schedulers, `expireStaleInvites` and `expireS
 
 A user asks to join a public workspace (`isPublic`), and an `owner` or `admin` decides. The routes are behind the `joinRequestAllowed` sub-key, and so is the public preview route, which shows a public workspace by its slug. A private, soft-deleted, or unknown slug answers the same `WorkspaceNotFoundException`.
 
-- Create (`WorkspaceCreateJoinRequestUseCase`) takes the workspace id and an optional `message` of up to 500 characters in the body. An unknown or deleted workspace answers `WorkspaceNotFoundException`. A private one answers `WorkspaceNotPublicException`. A caller who is a member answers `WorkspaceJoinRequestAlreadyMemberException`. A second pending request from the same user answers `WorkspaceJoinRequestDuplicateException`, through a nonce built like the invite's from `workspace.joinRequest.noncePattern` (`{workspaceId}:{userId}`).
+- Create (`WorkspaceCreateJoinRequestUseCase`) takes the workspace id and an optional `message` of up to 500 characters in the body. An unknown or deleted workspace answers `WorkspaceNotFoundException`. A private one answers `WorkspaceNotPublicException`. A caller who is a member answers `WorkspaceJoinRequestAlreadyMemberException`. A second pending request from the same user answers `WorkspaceJoinRequestDuplicateException`, through a nonce built like the invite's from `workspace.joinRequest.noncePattern` (`{workspaceId}:{userId}`). A create first flips a `pending` request of that pair that is past `expiredAt` to `expired`.
 - A request expires after the `joinRequestExpiresInDays` sub-key, and the sweep above flips it to `expired`.
 - The create transaction adds one `workspaceJoinRequest` notification per reviewer, each carrying the review link from `workspace.joinRequest.reviewLinkPattern`, and the `workspaceJoinRequested` entry. The reviewers are the `owner` and `admin` members of the workspace.
 - Accept always creates a `member`. One transaction marks the request `accepted` with the reviewer and the time, creates the member, revokes the pending invite addressed to the requester's email in that workspace, and adds the `workspaceJoinAccepted` notification and the entry pair. It does not move the requester's `lastWorkspaceId`: the requester switches by choice.
@@ -205,8 +205,7 @@ The delete route (`owner` only) opens one transaction that holds one outbox row,
 const activityLog = this.activityLogQueue.toPayload(
     requestContext,
     apiKeyContext,
-    authContext,
-    workspaceContext
+    authContext
 );
 const effect = this.workspaceQueue.softDeleteEffect(
     workspaceContext.workspace.id,
@@ -222,8 +221,8 @@ return { data: { outboxId } };
 
 `WorkspaceProcessSoftDeleteUseCase` runs the job:
 
-1. One transaction, with the timeout `workspace.delete.timeoutInMs`, sets `deletedAt` and `deletedBy` on the workspace and rewrites its slug, revokes its pending invites (`expired` for one already past its expiry), cancels its pending join requests, and adds the `workspaceDeleted` entry.
-2. Then it soft-deletes the workspace's live projects in chunks of `project.delete.chunkSize`, one `update()` per project that matches `deletedAt: null`, until none is left. A missed write fails the job, and the retry finishes the projects left ([Project][ref-doc-concept-project-soft-delete]).
+1. It reads whether the workspace is live. For a live workspace, one transaction with the timeout `workspace.delete.timeoutInMs` sets `deletedAt` and `deletedBy` on the workspace and rewrites its slug, revokes its pending invites (`expired` for one already past its expiry), cancels its pending join requests, and adds the `workspaceDeleted` entry. A workspace that is already soft-deleted gets no transaction.
+2. In both cases, it then soft-deletes the workspace's live projects in chunks of `project.delete.chunkSize`, one `update()` per project that matches `deletedAt: null`, until none is left. A missed write fails the job, and the retry finishes the projects left ([Project][ref-doc-concept-project-soft-delete]).
 
 Member rows stay. A deleted workspace answers `WorkspaceNotFoundException` to every guard and lookup, and no route restores it. Until the job's first transaction commits, the workspace stays live.
 

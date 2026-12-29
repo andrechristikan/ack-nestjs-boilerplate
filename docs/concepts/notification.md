@@ -74,7 +74,7 @@ Step 1 is one `Promise.all` in `src/modules/notification/use-cases/notification.
 ```typescript
 const [user, settings, tokens] = await Promise.all([
     this.userService.getOneActive(context.userId),
-    this.notificationService.getListUserSetting(context.userId),
+    this.notificationService.getUserSettingPreferences(context.userId),
     this.deviceService.getNotificationTokens(context.userId),
 ]);
 ```
@@ -172,7 +172,7 @@ A push token belongs to a device ownership ([Device][ref-doc-concept-device]). `
 
 The push processor's limiter matches the Firebase quota (`FirebaseMaxRateLimitPerDuration`).
 
-A token is cleared by logout, a device refresh, a removed ownership, self-deletion, a provider rejection, and the stale-token job. `NotificationPushQueue` declares that job as a scheduler on `notification.push.cleanupStaleTokensCron`, in `app.timezone`. It clears the tokens idle past `notification.push.staleTokenThresholdInMs` through `DeviceService.cleanupStaleNotificationTokens`.
+A token is cleared by logout, a device refresh, a removed ownership, self-deletion, a login by another account that carries the same token, a provider rejection, and the stale-token job. `NotificationPushQueue` declares that job as a scheduler on `notification.push.cleanupStaleTokensCron`, in `app.timezone`. It clears the tokens idle past `notification.push.staleTokenThresholdInMs` through `DeviceService.cleanupStaleNotificationTokens`.
 
 ## SMS channel
 
@@ -194,7 +194,7 @@ A retry with `sendSms` recorded skips steps 1 to 3 and the record of step 4: it 
 - The sealed fields are the kind's `secrets` (a password, a link, a one-time code), the recipient address, the device tokens, and the mobile number. A sealed field is named `encrypted<Field>`.
 - `NotificationQueue.notifyEffect` seals the kind's `secrets` against the user id when the producer adds the effect. `NotificationProcessUseCase` seals the address, the tokens, and the number when it records the recipient (`NotificationService.toRecipientRecord`). A snapshot producer seals the address and the tokens with `sealSnapshot`. `notifyUnregisteredInviteEffect` seals against the invite reference.
 - The authenticated data is the id the value belongs to: the recipient's user id, or the invite reference for an invitee with no account. A value sealed for one user fails to open in another user's job.
-- Ciphertext travels unchanged. A channel use case decrypts right before its SES or FCM call, and an email value goes into the template data only.
+- Ciphertext travels unchanged. A channel use case decrypts right before its SES, FCM, or SMS adapter call, and an email value goes into the template data only.
 - A value that fails to open (`HelperDecryptFailedException`) fails the job without a retry, as above.
 - A secret stays sealed in `Notification.metadata` and is censored before a response carries it.
 
@@ -212,7 +212,7 @@ A publication is a broadcast, so it keeps its own pipeline. The `term-policy` mo
 
 - Each page of recipients adds one `publishTermPolicy` batch job on the `notificationEmail` queue, built by `NotificationEmailQueue.emailPublishTermPolicyEffect`. It carries the batch id, the sender, and one entry per recipient with the address sealed against that recipient's user id. The job key is `notification.idempotencyKey.termPolicyBatchPattern`, or `notification.idempotencyKey.termPolicyBatchResendPattern` carrying the fresh nonce of an admin resend.
 - `NotificationEmailProcessPublishTermPolicyUseCase` runs it. It claims the recipients with `claimedAt` and a claim nonce, which keeps delivery to at most once per recipient and marks this job's claim apart from the resend nonce in the job key, and sends one bulk SES call with `NotificationEmailDeliveryService.sendPublishTermPolicy`.
-- One transaction holds `TermPolicyRecipientService.markSentInTx`, which marks each recipient sent, and `NotificationService.markEmailSentInTx`, which stamps `sentAt` on its email delivery row.
+- One transaction holds `TermPolicyRecipientService.markSentInTx`, which marks each recipient sent, and `NotificationService.markEmailSentInTx`, which stamps `processedAt` and `sentAt` on its email delivery row.
 - A definite failure is a recipient SES reports as failed: it is released, and the job throws a retrying `QueueException`. An unknown outcome, such as a thrown send or an outcome count that differs from the recipient count, throws `NotificationEmailDeliveryUnknownException` with the claim kept, which fails without a retry, so no recipient gets a second email. When a failed recipient and an unknown status both happen, the `QueueException` wins. A mark or release that fails is an unknown outcome and wins over both.
 
 `NotificationEmailProcessPublishTermPolicyUseCase` in `src/modules/notification/use-cases/notification.email.process-publish-term-policy.use-case.ts` marks the sent recipients and releases the failed ones together, then `assertSettled` picks the error to throw:

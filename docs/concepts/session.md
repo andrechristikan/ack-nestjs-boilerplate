@@ -98,9 +98,11 @@ These events revoke sessions:
 - Disabling TOTP and deleting a passkey revoke every session but the caller's. An admin MFA reset revokes every session.
 - A replayed refresh token revokes its session.
 - Removing a device ownership revokes the sessions of that ownership.
-- A login on an ownership revokes the user's earlier sessions on it, and a login on a device another user is logged in to revokes that user's unrevoked sessions. Each affected user gets one activity entry under its own action and no notification.
+- A login on an ownership revokes the user's earlier sessions on it, and a login on a device another user is logged in to revokes that user's unrevoked sessions. Each of those other users gets one `userSessionRevokedByDeviceLogin` activity entry and no notification.
 
 Each admin session-revoke route refuses a target the admin does not outrank (`RoleRankForbiddenException`, 403, `50504`) and a blocked target (`UserBlockedInvalidException`, 400, `51006`). The revoke of every session of a user refuses the admin's own account (`UserNotSelfException`, 400, `51001`) and answers `SessionNotFoundException` (404, `50400`) when the user has no unrevoked session. The revoke of one session answers `50400` when no unrevoked session of that user matches.
+
+The three revoke routes, the user's own and the two admin ones, check for an unrevoked session and answer `50400` before the transaction opens. The user's own revoke answers it before any reauthentication proof.
 
 ## Per-request check
 

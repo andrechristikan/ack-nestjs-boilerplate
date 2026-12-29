@@ -94,7 +94,7 @@ Two global guards run before any handler guard. Both come from `RequestMiddlewar
 
 After them, the guards a route mounts through its `*Protected` decorators run: API key, JWT, social login, feature flag, user, role, policy, term-policy acceptance, workspace, and project. Each one that loads a row stores it in the request store, so a later guard and the handler read it from there and never load it a second time.
 
-- `@RequestEnvProtected(...envs)` mounts `RequestEnvGuard`, which answers `RequestEnvNotAllowedException` (404, the answer of an unknown route) when `app.env` is not in the list.
+- `@RequestEnvProtected(...envs)` mounts `RequestEnvGuard`, which answers `RequestEnvNotAllowedException` (HTTP 404, status code `50302`) when `app.env` is not in the list.
 - The user limiter is not global. `@RequestThrottleProtected({ user: true })` mounts `RequestThrottleUserGuard` on the handler, directly above the JWT decorator, so it runs right after the JWT guard. It reads the user id the JWT guard stored in the request store and counts by it.
 - A guard that depends on the store entry of an earlier guard throws a guard-only exception when the entry is empty: the exception its subject's module owns for a missing context, such as `WorkspaceGuardMissingException` (403) or `UserGuardMissingException` (401). The exception marks a route whose guard stack is incomplete or misordered, and it surfaces on the request, because nothing checks the stack when the route is decorated. The user limiter alone answers a missing user id with `RequestContextMissingException` (500).
 - A decorator argument error throws when the decorator is evaluated, so the boot fails.
@@ -157,7 +157,7 @@ async create(
 One interceptor is global, and the rest ride on route decorators.
 
 - `RequestTimeoutInterceptor` is an `APP_INTERCEPTOR` registered by `RequestModule.forRoot()`. It fails a handler that outlasts `request.timeoutInMs` with `RequestTimeoutException`, and `@RequestTimeout` sets another limit for one route.
-- `@Response` mounts `ResponseInterceptor`, `@ResponsePagination` mounts `ResponsePaginationInterceptor`, and `@ResponseFile` mounts `ResponseFileInterceptor`. Each turns the handler's return into the response, validates the data against the route's schema, resolves the message, and sets the metadata headers.
+- `@Response` mounts `ResponseInterceptor`, `@ResponsePagination` mounts `ResponsePaginationInterceptor`, and `@ResponseFile` mounts `ResponseFileInterceptor`. Each turns the handler's return into the response and sets the metadata headers. The first two also validate the data against the route's schema and resolve the message. `ResponseFileInterceptor` checks the file payload and its size caps.
 - How the response interceptors build the envelope: [Response][ref-doc-response].
 
 `@RequestTimeout` only stores two metadata entries, which the global interceptor reads from the handler (`src/common/request/decorators/request.decorator.ts`):
@@ -180,11 +180,11 @@ Four exception filters are registered as `APP_FILTER` providers in `src/app/app.
 
 ## Request store
 
-`RequestStoreService` (`src/common/request/services/request.store.service.ts`) wraps `nestjs-cls`, which keeps one store per request in `AsyncLocalStorage`. Middleware, guards, and interceptors write to it, and guards, filters, interceptors, the kit's services, the logger, and the parameter decorators read from it. A list use case writes to it too, and no feature service, use case, or processor reads it.
+`RequestStoreService` (`src/common/request/services/request.store.service.ts`) wraps `nestjs-cls`, which keeps one store per request in `AsyncLocalStorage`. Middleware and guards write to it, and guards, filters, interceptors, the kit's services, the logger, and the parameter decorators read from it. A list use case writes to it too, and no feature service, use case, or processor reads it.
 
 - The kit's middleware write the request id, the correlation id, the request log (user agent, IP address, and geo-location, resolved once), the resolved language, and the resolved API version.
 - `WorkspaceIdMiddleware` writes the raw `x-workspace-id` header, which the workspace guard reads.
-- The JWT guards write the acting user id, which the per-user limiter, the audit stamping of the database client, and the logger read.
+- The JWT guards write the acting user id, which the per-user limiter, the feature flag guard, the audit stamping of the database client, and the logger read.
 - Each feature module owns its own context: its guard or middleware translates a credential or header into a typed context under a store key the module declares.
 - A parameter decorator such as `@RequestContext()` or `@AuthJwtAccessContext()` reads the store for the handler. The controller passes the contexts down to the use case and its services as typed parameters. A repository receives what it needs as method parameters.
 - A job runs outside any request, so no store is active in a worker. A value a job needs crosses the boundary as data on its payload.

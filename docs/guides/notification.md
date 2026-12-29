@@ -140,6 +140,7 @@ This guide shows how to add a notification kind that a use case or service produ
 
     3. Add the kind to the upsert and delete lists of `src/migration/seeds/migration.template-email-notification.seed.ts`.
     4. Sync the template to SES ([Email Template Guide][ref-doc-guide-email-template]).
+    - A kind that sends no email has no template. Add it to the `Exclude` list of `INotificationTemplateName` in `src/modules/notification/interfaces/notification.interface.ts`, so `getTemplateEmail` needs no case for it and the type check passes.
 
 8. Push and in-app need no code. `NotificationPushProcessSendUseCase` builds the title and body from the contract row, and `inApp` is a delivered channel, recorded when the notification is created.
 

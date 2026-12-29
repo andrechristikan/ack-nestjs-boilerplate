@@ -105,7 +105,7 @@ flowchart TB
 
 A deployment needs these files:
 
-- `.env`, which carries the JWT key pairs, the key ids, and both encryption secrets.
+- `.env`, which carries the JWT private keys, the key ids, and both encryption secrets.
 - `keys/access-jwks.json` and `keys/refresh-jwks.json`, which a JWKS host serves.
 - `keys/mongo-keyfile`, which only the Compose `mongo` service mounts.
 - `.env.docker`, which carries the Compose variables. A deployed host writes it by hand and never pulls it from Vault. `ci/docker-compose.yml` requires eleven of its variables: [Compose variables][ref-doc-reference-configuration-compose].
@@ -145,7 +145,7 @@ The script leaves these for the operator. The list holds the variables every dep
 - `MFA_TOTP_ISSUER`, `MFA_PASSKEY_RP_ID`, and `MFA_PASSKEY_ORIGINS`: the passkey origins list exact origins, `https://*.<domain>` under the RP id, or `android:apk-key-hash:<hash>`. A `*` entry is refused in production.
 - `FRONTEND_NAME`, `FRONTEND_BASE_URL`, `AUTH_JWT_ISSUER`, and `AUTH_JWT_AUDIENCE`: the values of your deployment.
 - `DATABASE_URL`, `REDIS_CACHE_URL`, `REDIS_QUEUE_URL`, and the two JWKS URIs: their values depend on whether the dependencies are your own or the Compose services.
-- `STORAGE_PUBLIC_BASE_URL`, `STORAGE_ENDPOINT`, `STORAGE_REGION`, `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY`, `STORAGE_PUBLIC_BUCKET`, and `STORAGE_PRIVATE_BUCKET`: [Object storage](#object-storage).
+- `STORAGE_PUBLIC_BASE_URL`, `STORAGE_REGION`, `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY`, `STORAGE_PUBLIC_BUCKET`, and `STORAGE_PRIVATE_BUCKET`, plus `STORAGE_ENDPOINT` for a provider other than AWS S3: [Object storage](#object-storage).
 
 The fixed values of the list, for a proxy on the same host:
 
@@ -222,7 +222,7 @@ Facts about the image:
       sh -c 'npm install -g --prefix /tmp corepack && corepack enable --install-directory /tmp/bin && pnpm install --frozen-lockfile --ignore-scripts && pnpm generate && pnpm migration:build && pnpm migration:seed'
     ```
 
-- The order is the schema push, then `pnpm migration:build`, then `pnpm migration:seed`, each its own command. `pnpm migration:fresh` runs the push and the seeds as one command, and it fails in a container whose watcher rebuilds `dist/` (the `apis` container of the local Compose stack): [Seed Guide][ref-doc-guide-seed-reset].
+- The order is the schema push, then `pnpm migration:build`, then `pnpm migration:seed`, each its own command. `pnpm migration:fresh` wipes the database with `prisma db push --force-reset`, then runs the seeds, as one command, and it fails in a container whose watcher rebuilds `dist/` (the `apis` container of the local Compose stack): [Seed Guide][ref-doc-guide-seed-reset].
 - A seed that throws ends `pnpm migration:seed` with exit code 1 and skips the seeds after it.
 - Seed data depends on `APP_ENV`:
     - The `apiKey` seed writes keys for `local` only, and `MigrationApiKeyData` (`src/migration/data/migration.api-key.data.ts`) holds an empty list for every other environment. Every public route but the liveness route needs `x-api-key`, so add the keys for your environment there before seeding. The data shape is in [Add a seed][ref-doc-guide-seed-add].
@@ -375,7 +375,7 @@ flowchart TB
     5. Probe `/api/public/hello` every 2 seconds, 30 times. A probe that gets no answer fails the job with the old container already removed.
     6. Prune images older than 24 hours.
 - The job waits for the SSM invocation and fails unless it ends in `Success`.
-- A failed release leaves no application container, because the old one is removed before the new one starts. Reverting the change in the repository and running the release again restores one.
+- A release that fails before the old container is removed, at an image pull or at `migrate`, leaves that container in place. A release that fails after the removal leaves no new container or one that does not answer, and reverting the change in the repository and running the release again restores a working one.
 - The workflow deploys to one instance per environment: `EC2_INSTANCE_ID` names it, and the job polls that one invocation. Releasing a second instance is the deployment's change to the `deploy` job, which sends the same command list to each instance. Each instance holds its own `.env` and `app-network`. Several instances of one environment share one set of dependencies, so every instance's `.env` points at the same MongoDB and Redis.
 
 ### GitHub variables and secret
@@ -650,7 +650,7 @@ aws s3api put-bucket-lifecycle-configuration --bucket <private bucket> --lifecyc
 
 ### SES identity and templates
 
-- `AWS_SES_REGION` is the SES region.
+- `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, and `AWS_SES_REGION` (the SES region) are required.
 - `AWS_SES_IDENTITY_ARN` is optional. When set, every send passes it as `SourceArn`. `EMAIL_NO_REPLY_ADDRESS` and `EMAIL_SUPPORT_ADDRESS` are the sender addresses.
 - `pnpm migration templateEmailNotification --type seed` upserts every Handlebars template in SES, so it syncs a changed template. It sends one SES request per second: about 20 seconds when SES holds the 22 templates, about 45 seconds when it holds none. It always runs against SES, on the setup key pair: [Setup keys for the seeds](#setup-keys-for-the-seeds).
 

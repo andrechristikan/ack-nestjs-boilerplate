@@ -36,7 +36,7 @@ The lifecycle scripts run on their own, so each sits in the row of the command t
 
 | Script | Runs | When |
 | --- | --- | --- |
-| `pnpm install` | `preinstall` (`npx only-allow pnpm`) first, then the install, then `prepare` (`husky`, which installs the git hooks). `engines` and `.npmrc` reject npm and yarn | After a clone, and after a change to `package.json` or the lockfile |
+| `pnpm install` | `preinstall` (`npx only-allow pnpm`) first, then the install, then `prepare` (`husky`, which installs the git hooks). `engines` and `.npmrc` reject npm and yarn, and `engineStrict` in `pnpm-workspace.yaml` rejects a Node.js or pnpm version below `engines` | After a clone, and after a change to `package.json` or the lockfile |
 | `pnpm generate` | `pnpm db:generate && pnpm generate:package` | After a clone, a `package.json` version bump, or a schema change. It writes `src/generated/prisma-client` and `src/generated/package/package.ts` |
 | `pnpm generate:package` | `node scripts/generate-package.ts` | Writes `src/generated/package/package.ts` alone |
 | `pnpm generate:secret` | `node scripts/generate-secret.ts all` | Writes the JWT keys, the JWKS files, both encryption secrets, and the MongoDB keyfile under `keys/`. `--direct-insert` also writes the JWT and encryption values into `.env` |

@@ -735,7 +735,7 @@ Each optional integration turns on from the variables in the second column, and 
 
 `MFA_PASSKEY_ORIGINS` is a comma-separated list and each entry takes one of four shapes:
 
-- An exact origin: `https://host` or `http://host[:port]`, no path, no trailing slash.
+- An exact origin: `https://host[:port]` or `http://host[:port]`, no path, no trailing slash.
 - `https://*.<domain>`, with `<domain>` the `MFA_PASSKEY_RP_ID` value or a name under it.
 - `android:apk-key-hash:<hash>`.
 - `*`, accepted outside production only, which admits any origin.
@@ -752,7 +752,7 @@ The `DOCKER_*` variables sit in `.env.docker`, a file Docker Compose reads and t
 | `DOCKER_MONGO_PORT` | `27017` | Host port of MongoDB only. The replica set member host is `mongo:27017` whatever the port | not read |
 | `DOCKER_MONGO_ROOT_USERNAME` | `root` | Name of the MongoDB root account | yes |
 | `DOCKER_MONGO_ROOT_PASSWORD` | empty | Empty starts MongoDB without authentication. Set, MongoDB starts with `--keyFile` and `--auth` and the entrypoint creates the root user in `admin` | yes |
-| `DOCKER_MONGO_APP_USERNAME` | empty | With the password and the database set, the entrypoint creates this user with `readWrite` on that database | yes |
+| `DOCKER_MONGO_APP_USERNAME` | empty | With the root password, the application password, and the application database set, the entrypoint creates this user with `readWrite` on that database | yes |
 | `DOCKER_MONGO_APP_PASSWORD` | empty | Password of the application user | yes |
 | `DOCKER_MONGO_APP_DATABASE` | empty | Database of the application user | yes |
 | `DOCKER_REDIS_QUEUE_PASSWORD` | empty | `--requirepass` of `redis-queue`, and the password BullBoard connects with | yes |

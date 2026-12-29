@@ -51,20 +51,20 @@ sequenceDiagram
 - An entry is an outbox row added in the transaction of the write it records. The action and its entry commit together or not at all, and a worker writes the row afterward ([Queue][ref-doc-concept-queue-outbox]).
 - `ActivityLogProcessor` hands the job to `ActivityLogProcessCreateManyUseCase`, which calls `ActivityLogService.createMany`. `ActivityLogRepository.createMany` reads which ids already exist and inserts only the absent ones, so a retried job writes no row twice.
 - The id and the `createdAt` of a row are drawn when the entry is recorded, so every retry carries the same values.
-- A job records entries too. Every row stores the actor's request log and a job runs outside the request, so its payload carries `ActivityLogQueue.toPayload(...)`, the API key id, the actor id, the workspace id, and the request log of the request that queued it, and its use case passes that payload to `recordEffectFromPayload`.
+- A job records entries too. Every row stores the actor's request log and a job runs outside the request, so its payload carries `ActivityLogQueue.toPayload(...)`, the API key id, the actor id, and the request log of the request that queued it, and its use case passes that payload to `recordEffectFromPayload`.
 - Every `EnumActivityLogAction` member has a contract row in `ActivityLogActionContract` and a message under `activityLog.<action>`.
 
 ## Recording an entry in the transaction
 
-`ActivityLogQueue.recordEffect(requestContext, apiKeyContext, authContext, workspaceContext, input)` builds the effect. It takes the request log (IP, user agent, geo location), the API key, and the actor from the four contexts, and `authContext` and `workspaceContext` are `null` where the route has none. Every row stores the `apiKeyId` of the request that caused it, a job's included.
+`ActivityLogQueue.recordEffect(requestContext, apiKeyContext, authContext, input)` builds the effect. It takes the request log (IP, user agent, geo location), the API key, and the actor from the three contexts, and `authContext` is `null` where the flow has no logged-in user. Every row stores the `apiKeyId` of the request that caused it, a job's included.
 
 - One call records one entry: `recordEffect` takes one input and returns a `createMany` effect holding one row. A flow that writes several entries calls it once per entry and adds the effects together with `addManyInTx`.
 - Whoever runs the write adds the entry: a service for its own action, a use case for a flow it sequences. The entry is built after the write, so it carries what the write returned.
-- An action with no write adds its entry in a transaction that holds the add alone, committed before the use case throws. A write that must survive the request's failure, such as a failed-attempt count with its entry, commits in a transaction of its own before the use case throws, so what follows cannot undo it ([Failed logins](#failed-logins)).
+- A flow that writes no row of its own still records its entry in a transaction, because the entry is an outbox row: `adminTermPolicyEmailResent` commits together with the effect that sends the email again. A write that must survive the request's failure, such as a failed-attempt count with its entry, commits in a transaction of its own before the use case throws, so what follows cannot undo it ([Failed logins](#failed-logins)).
 - The contract validates the entry. A missing required field, a field the contract does not take, or metadata that fails the schema throws `ActivityLogContractInvalidException`.
 - The `user` value of the contract decides where the owner comes from, and names no target row of a pair. With `payload`, the owner and `createdBy` are the `userId` of the JWT, taken from the context payload `toPayload` builds, the input carries neither, and a request with no JWT throws `ActivityLogContractInvalidException`. With `target`, the input carries the owner as `userId` and the acting user as `createdBy`.
 - A flow with no logged-in user (a login, a sign-up, a failed attempt, a job) records with `target`, and so do many actions of a logged-in user (`workspaceSwitched`, `userAllSessionsRevoked`). Other self actions use `payload` (`userSessionRevoked`).
-- The `workspace` value is `none` or `target`. The row's workspace is the input's `workspaceId`, never the workspace context's. With `target` the input carries the `workspaceId` and the row stores it, and a missing or empty one throws `ActivityLogContractInvalidException`. With `none` the input carries none and the row stores `null`. Every action with a workspace uses `target`.
+- The `workspace` value is `none` or `target`. The row's workspace is the input's `workspaceId`. With `target` the input carries the `workspaceId` and the row stores it, and a missing or empty one throws `ActivityLogContractInvalidException`. With `none` the input carries none and the row stores `null`. Every action with a workspace uses `target`.
 - Metadata is a strict zod object per action, so a key the schema does not declare fails. It holds no secret and no large object, and it is `null` when empty.
 - The description is rendered when the entry is recorded: `ActivityLogUtil.getDescription` resolves `activityLog.<action>` with the metadata as placeholders in the default language (`message.defaultLanguage`), not the caller's, and the text is stored on the row.
 
@@ -87,7 +87,7 @@ const row = this.buildCreate(
 const createdAtIso = this.helperDateService.formatToIso(createdAt);
 
 return {
-    queue: EnumActivityLogQueue.activityLog,
+    queue: EnumQueueName.activityLog,
     name: EnumActivityLogProcess.createMany,
     data: { rows: [{ ...row, createdAt: createdAtIso }] },
     priority: EnumQueuePriority.low,
@@ -117,14 +117,13 @@ A counted wrong password leaves its entries although the login is refused, becau
 - The three actions take `user` as `target` and `workspace` as `none`, with empty metadata.
 - A wrong password on a reauthentication records `userReauthenticationFailed`, and every wrong MFA proof records `userMfaVerificationFailed`, both in the same way and beside the reach-max entry when the budget is reached.
 
-`UserPasswordService.countFailedPasswordAttemptInTx` in `src/modules/user/services/user.password.service.ts` shows the budget branch: with no JWT yet, both context arguments of `recordEffect` are `null`, and the entry and the `loginLocked` notification join the failed attempt's transaction:
+`UserPasswordService.countFailedPasswordAttemptInTx` in `src/modules/user/services/user.password.service.ts` shows the budget branch: with no JWT yet, the `authContext` argument of `recordEffect` is `null`, and the entry and the `loginLocked` notification join the failed attempt's transaction:
 
 ```typescript
 if (isLocked) {
     const entry = this.activityLogQueue.recordEffect(
         requestContext,
         apiKeyContext,
-        null,
         null,
         {
             action: EnumActivityLogAction.userMaxPasswordAttemptReached,

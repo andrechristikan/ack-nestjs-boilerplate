@@ -54,6 +54,7 @@ sequenceDiagram
 - Two factors exist: TOTP, one per user, and passkeys, up to the `passkeyMaxPerUser` metadata of the `mfa` flag. A biometric such as Face ID or a fingerprint is a passkey. SMS is not a factor.
 - MFA is opt-in per user. A factor is effective when the user enrolled it and the `mfa` flag allows it (`totpAllowed`, `passkeyAllowed`), and MFA is on while one is effective. A user may enroll both and picks one per challenge.
 - Backup codes recover either factor. Every user has one `Mfa` row, created with the user: the attempt counter, the lock, and the backup codes.
+- The request schemas trim surrounding spaces from a typed TOTP code, email code, or backup code.
 - The `mfa` module owns the factors, the challenge, and the attempt budget. The `user` module's use cases call it for login, password reset, and reauthentication.
 - Enrolling a factor (TOTP setup and enable, passkey registration options and register) needs a password on the account (`UserPasswordNotSetException`, 400, `51033`), so MFA on always means a password is set. A social account sets its first password through change password ([Change password][ref-doc-concept-user-password]) or through forgot and reset ([Forgot and reset][ref-doc-concept-user-forgot]).
 - Each factor change (TOTP enabled or disabled, passkey registered or deleted, backup codes regenerated) adds the mandatory `changeMfa` notification beside its activity entry in the action's transaction. It goes by email and push and is recorded in-app, and the owner cannot mute it. The push reaches the devices that hold a live session when the job resolves the recipient, so after a disable or a delete, which revoke the other sessions in the same transaction, it reaches the caller's device alone.
@@ -64,7 +65,7 @@ sequenceDiagram
 `MfaTotp` holds one row per user. `secret` is the confirmed authenticator and `pendingSecret` is a setup that is not confirmed yet.
 
 1. Setup needs a password on the account and no reauthentication, because a pending secret turns nothing on. It draws a secret of `mfa.totp.secretLength` characters, stores it encrypted as `pendingSecret`, and answers the secret with an `otpauth` URL for the authenticator app. Setup is refused while a confirmed secret exists (`MfaTotpAlreadyEnabledException`, 400, `52606`).
-2. Enable needs a password on the account and a reauthentication ([Reauthentication](#reauthentication)). It also takes the code from the new authenticator app and checks it against `pendingSecret`. A user who never ran setup answers `MfaTotpSetupRequiredException` (400, `52608`).
+2. Enable needs a password on the account and a reauthentication ([Reauthentication](#reauthentication)). It also takes the code from the new authenticator app and checks it against `pendingSecret`. A user who never ran setup answers `MfaTotpSetupRequiredException` (400, `52608`). A wrong code counts on the MFA budget ([Attempts and lockout](#attempts-and-lockout)).
 3. A matching code moves `pendingSecret` into `secret`, resets the attempt budget, and applies the backup-code rule below.
 4. Disable needs a confirmed TOTP (`MfaTotpNotEnabledException`, 400, `52607`, checked before any proof) and a reauthentication. It deletes the row, revokes every session but the caller's, and empties the backup codes when TOTP was the last factor.
 
@@ -91,7 +92,7 @@ Registration is two calls:
 
 The origin of an attestation or an assertion is read from its `clientDataJSON` and matched against `MFA_PASSKEY_ORIGINS`: an exact origin, `https://*.<domain>` for a name under the RP id, `android:apk-key-hash:<hash>`, or `*`, accepted outside production only, which admits any origin. The matched origin is passed to the library as the expected origin. `AppEnvSchema` refuses any other shape at boot, and a `*` entry in production. The shapes: [Configuration Reference][ref-doc-reference-configuration-triggers].
 
-An assertion passes only when its counter rose above the stored one: a counter that did not rise marks a cloned authenticator, so the assertion is a mismatch. A stored and an asserted counter of 0, which authenticators that keep no counter send, also passes. Renaming a passkey needs no proof. A rename or a delete that names a passkey the user does not hold answers `MfaPasskeyNotFoundException` (404, `52613`). Deleting one needs a reauthentication, which the passkey being deleted may supply, revokes every session but the caller's, and empties the backup codes when it was the last factor.
+An assertion passes only when its counter rose above the stored one: a counter that did not rise marks a cloned authenticator, so the assertion is a mismatch. A stored and an asserted counter of 0, which authenticators that keep no counter send, also passes. Renaming a passkey needs no proof. A rename or a delete that names a passkey the user does not hold answers `MfaPasskeyNotFoundException` (404, `52613`) before the transaction opens, and a delete answers it before any proof. Deleting one needs a reauthentication, which the passkey being deleted may supply, revokes every session but the caller's, and empties the backup codes when it was the last factor.
 
 A passkey also logs a user in without a password when `loginWithPasskey` is on: [Login methods][ref-doc-concept-authentication-login]. Registration reads the `mfa` flag and never `loginWithPasskey`. A mobile client needs two files served from the RP id domain: [Production][ref-doc-production-variables].
 
@@ -109,7 +110,7 @@ A login whose first factor passes and whose user has an effective factor answers
 1. It reads the live challenge. A missing, expired, used, or wrong-purpose token answers `MfaChallengeInvalidException` (401, `52601`).
 2. It loads the user and the factor state at once. A missing user answers `UserNotFoundException`, an inactive one `UserInactiveForbiddenException` (403, `51007`), and an unverified one `UserEmailNotVerifiedException` (403, `51015`). No effective factor answers `MfaNotEnabledException` (400, `52602`).
 3. `MfaService.check` verifies the chosen method and writes nothing. The login request schema requires `method`; a flow whose schema makes it optional, such as a password reset or a reauthentication, answers `MfaMethodRequiredException` (400, `52604`) when it is missing. A method the flag switches off, the user has not enrolled, or a backup code with none left answers `MfaMethodUnavailableException` (400, `52605`). Neither counts an attempt.
-4. A mismatch is counted in a transaction of its own and answers `MfaInvalidException` (401, `52600`), `MfaPasskeyInvalidException`, and the failure that reaches `mfaMaxAttempts` answers `MfaAttemptMaxException` (403, `52603`).
+4. A mismatch is counted in a transaction of its own and answers `MfaInvalidException` (401, `52600`), or `MfaPasskeyInvalidException` for a passkey. The failure that reaches `mfaMaxAttempts` answers `MfaAttemptMaxException` (403, `52603`).
 5. A match runs one transaction. It claims the challenge with a guarded update, resets the budget, stamps the TOTP step or the passkey counter, or removes the used backup code, adds the `userMfaVerified` entry, and creates the session as any login does.
 
 A password reset follows the same shape with a `resetPassword` challenge when the account has MFA on: it proves one effective factor (a TOTP code or a passkey) or a backup code.
@@ -169,7 +170,7 @@ await this.databaseService.withTransaction(async tx => {
 
 ## Attempts and lockout
 
-One budget covers every MFA method in every flow (login, password reset, reauthentication), so switching methods earns no extra tries. Only `MfaService` counts.
+One budget covers every MFA method in every flow (login, password reset, TOTP enable, reauthentication), so switching methods earns no extra tries. Only `MfaService` counts.
 
 1. A flow first asserts that no lock is running. It checks the credential without writing, so a mismatch is the one path that writes.
 2. A mismatch is counted in a transaction of its own that adds the `userMfaVerificationFailed` entry. It commits on its own because the request then throws, so the count survives the failed request.

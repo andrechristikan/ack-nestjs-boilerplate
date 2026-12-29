@@ -182,8 +182,8 @@ The handler reads the results of the guards through the param decorators and pas
     ```
 
 4. Log in as a seeded user with `POST /api/v1/public/user/login/credential` ([Seeded rows][ref-doc-reference-database-user]) and call the route with the key and the access token. A misordered stack boots and answers the guard-only exception of the missing entry on every such call, such as `UserGuardMissingException` (401, `51022`) or `PolicyGuardMissingException` (403, `51103`): [Missing entries][ref-doc-reference-decorators-missing]. A flag decorator below the JWT decorator boots and evaluates the flag for an anonymous caller with no exception, so check the order against the [Decorators and Guards Reference][ref-doc-reference-decorators-and-guards].
-5. Call the route with the token of a user the gates should refuse: a `user` role on an admin route answers `RoleForbiddenException` (403, `50502`), a missing policy answers `PolicyForbiddenException` (403, `51100`), and a user with a pending document answers `TermPolicyRequiredInvalidException` (403, `51504`).
-6. Open Swagger at `http://localhost:3000/docs`. Each guard decorator adds its security scheme and its error kit to the operation.
+5. Call the route with the token of a user the gates should refuse: a `user` role on an admin route answers `RoleForbiddenException` (403, `50502`), a missing policy answers `PolicyForbiddenException` (403, `51100`), and a user with a pending document answers `TermPolicyRequiredInvalidException` (403, `51503`).
+6. Open Swagger at `http://localhost:3000/docs`. The operation lists the security scheme of the key and JWT decorators, and the error kit of every `*Protected` decorator except `@RequestThrottleProtected`.
 
 ## Related tasks
 

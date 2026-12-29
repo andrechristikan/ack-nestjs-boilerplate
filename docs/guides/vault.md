@@ -35,6 +35,8 @@ This guide shows how to run the bundled HashiCorp Vault, and move an env file th
 
 ## Steps
 
+Start Vault before you push, pull, or reset.
+
 ### Start Vault
 
 1. Start Vault and the bootstrap job. The command starts only the two services of the `vault` profile:

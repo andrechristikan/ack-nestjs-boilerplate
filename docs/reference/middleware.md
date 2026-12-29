@@ -46,8 +46,8 @@ Every entry has the same fields: its class, where it is mounted, the order, the 
 
 - Class: the HTTP middleware of `nestjs-pino`, mounted by the logger module.
 - Order: before the chain, after the request store.
-- Config keys: `logger.accessLogEnabled`.
-- Behavior: it writes the access log of every route when the key is on.
+- Config keys: `logger.accessLogEnabled` and `logger.excludedRoutes`.
+- Behavior: when `logger.accessLogEnabled` is on, it writes the access log of every route that `logger.excludedRoutes` does not match.
 
 ## Request ID
 
@@ -128,10 +128,11 @@ Every entry has the same fields: its class, where it is mounted, the order, the 
 ## Request timeout
 
 - Class: `RequestTimeoutInterceptor`, an `APP_INTERCEPTOR` provided by `RequestModule.forRoot()`.
-- Order: the outermost interceptor. A global interceptor runs before the interceptors of a route and, on the way out, after them, so the limit covers the other interceptors, the handler, and the response interceptor.
+- Order: the outermost interceptor. A global interceptor runs before the interceptors of a route and, on the way out, after them, so it wraps every other interceptor.
 - Config keys: `request.timeoutInMs`.
 - Behavior:
     - It fails a handler that runs past the limit with `RequestTimeoutException` (HTTP 408).
+    - The limit covers the route's interceptors on the way in, the validation pipe, and the handler. It ends when the handler's result reaches the response interceptor, so that interceptor's own work is not counted.
     - `@RequestTimeout('1m')` sets another limit for one handler, in the [ms][ref-ms] format.
 
 ## Response interceptors

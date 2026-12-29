@@ -263,7 +263,7 @@ An export of many rows is a job the route queues, so the response carries no fil
         }
     ```
 
-3. In the route's use case, call the check before the transaction opens, then add the module queue's export effect inside a transaction and answer the `outboxId`. The effect, the job name `EnumUserProcess.exportByAdmin`, and the processor wiring are in the [Queue Guide][ref-doc-guide-queue]. This is the end of `UserExportByAdminUseCase.execute` (`src/modules/user/use-cases/user.export-by-admin.use-case.ts`):
+3. In the route's use case, call the check before the transaction opens, then add the module queue's export effect inside a transaction and answer the `outboxId`. The effect, the queue name `EnumQueueName.user` (`prisma/schema.prisma`), the job name `EnumUserProcess.exportByAdmin` (`src/modules/user/enums/user.enum.ts`), and the processor wiring are in the [Queue Guide][ref-doc-guide-queue]. This is the end of `UserExportByAdminUseCase.execute` (`src/modules/user/use-cases/user.export-by-admin.use-case.ts`):
 
     ```typescript
     // Sequential by design: a write after its checks
@@ -276,8 +276,7 @@ An export of many rows is a job the route queues, so the response carries no fil
     const activityLog = this.activityLogQueue.toPayload(
         requestContext,
         apiKeyContext,
-        authContext,
-        null
+        authContext
     );
     const effect = this.userQueue.exportByAdminEffect(
         status,
@@ -358,7 +357,6 @@ A small export a route answers inline returns an `IResponseFileReturn` under `@R
             requestContext,
             apiKeyContext,
             authContext,
-            null,
             {
                 action: EnumActivityLogAction.userPhotoProfileDeleted,
             }

@@ -246,8 +246,11 @@ Every schema follows these conventions.
 - Response:
     - `NotificationResponseSchema`: `userId`, `type`, `priority`, `title`, `body`, `metadata`, `isRead`, `readAt`, and the audit fields without the delete pair.
     - `metadata` has each field censored that the kind's `NotificationKindContract` row lists in `secrets`.
-    - The settings answer `NotificationUserSettingResponseSchema`: `settings`, a list of rows with `userId`, `type`, `channel`, `isActive`, and the audit fields without the delete pair.
-- Request: the account holder updates a setting with `NotificationUserSettingRequestSchema`: `channel`, `type`, and `isActive`. Marking one notification or all as read takes no body.
+    - The setting list is cursor-paginated: `data` is an array of `NotificationUserSettingSchema` rows with `userId`, `type`, `channel`, `isActive`, and the audit fields without the delete pair. It holds only the pairs `NotificationSettingContract` lists.
+- Request:
+    - The account holder lists the settings with `NotificationUserSettingListRequestSchema`: the cursor query with no `search`, sorted by the `latest` preset.
+    - The account holder updates a setting with `NotificationUserSettingRequestSchema`: `channel`, `type`, and `isActive`.
+    - Marking one notification or all as read takes no body.
 - Attribute:
     - A setting row exists for each pair `NotificationSettingContract` lists: `userActivity` with `email`, `inApp`, and `push`, and `marketing` with `email` and `push`. An update to any other pair answers `NotificationSettingInvalidException`.
     - A channel switched off applies to the kinds of that type that are not mandatory.

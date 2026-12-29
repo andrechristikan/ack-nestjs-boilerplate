@@ -131,7 +131,7 @@ The seed (`src/migration/data/migration.feature-flag.data.ts`) writes the same e
 - The metadata update replaces the values of the stored keys and runs two checks in order:
     - The request schema checks the metadata rules above, a numeric sub-key's bounds, and its number type. A value that fails answers `RequestValidationException` (422).
     - The service compares the keys and the value types with the stored metadata: the request carries the same keys and the same value types, and an array cannot change its element type. A request that breaks that match, or targets a flag with no stored metadata, answers `FeatureFlagInvalidMetadataException` (400).
-- A flag id no row holds answers `FeatureFlagNotFoundException` (404).
+- On both updates, a flag id no row holds answers `FeatureFlagNotFoundException` (404) before the transaction opens.
 - Each update commits with an invalidation row for the flag's cache entry and lease ([Caching][ref-doc-concept-feature-flag-caching]).
 - The admin routes need the `featureFlag` policy: `read` for the list, and `read` and `update` for both updates. Both lists take `search` on `key` and an `orderBy` of `latest` or `key`. The admin list pages by offset. The system list pages by cursor and takes a system API key and no JWT.
 

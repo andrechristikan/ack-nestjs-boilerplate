@@ -61,7 +61,7 @@ flowchart TB
 
 ## Headers
 
-`RequestHelmetMiddleware` runs on every route and sets the headers below. The API answers JSON and file downloads, never a browsing document, so the options hold the headers that still apply to those bodies and turn off the ones that govern how a browser renders a page (`src/common/request/middlewares/request.helmet.middleware.ts`).
+`RequestHelmetMiddleware` runs on every route and sets the headers below. The API answers JSON and file downloads, never a browsing document, so the options hold the headers that still apply to those bodies and turn off the ones that govern how a browser renders a page.
 
 This method from `src/common/request/middlewares/request.helmet.middleware.ts` sets `Cache-Control` and passes the Helmet options that produce the headers below:
 
@@ -130,12 +130,12 @@ The client IP is `req.ip` under Express `trust proxy`, which `configure(app)` se
 
 - The value is a list of trusted networks: the presets `loopback`, `linklocal`, and `uniquelocal`, IP addresses, or CIDRs. It is never a hop count and never `true`.
 - Unset, it trusts no proxy, so `req.ip` is the direct peer and a client cannot forge it through `X-Forwarded-For`. Production requires it.
-- Behind a CDN or edge proxy, the proxy's networks must be listed. Without them every client shares the proxy's address and one rate-limit bucket.
+- Behind a CDN or edge proxy, the list names the proxy's networks. Without them every client shares the proxy's address and one rate-limit bucket.
 
 `RequestThrottleStorageService` implements the Throttler storage with one Lua script per check against the cache Redis connection. The algorithm is an exact sliding window log, which counts the requests of the last window and so allows no double burst across a window boundary:
 
 - Each allowed request is appended to a sorted set scored by the Redis clock.
-- Entries older than the window are trimmed on every check.
+- Entries older than the window are trimmed on every check of a key that is not blocked.
 - A rejected request is not recorded, so a client that keeps hitting a blocked route cannot extend its own window.
 - A breach sets a block key for the limiter's block duration. While it exists every request is rejected with the remaining time, and nothing is counted.
 
@@ -150,7 +150,7 @@ sequenceKeyPattern: 'Request:Throttle:Seq:{name}:{tracker}',
 - The `@nestjs/throttler` guard behind the default limiter writes `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset`. `RequestThrottleService.evaluate` writes the same three with a `-route` or `-user` suffix.
 - `Retry-After` is unsuffixed, in seconds, and set when any limiter blocks. A blocked request carries `Retry-After` and no `X-RateLimit-*` headers of the limiter that blocked it; a limiter that already admitted the request leaves its headers on the response.
 - All of them are in `request.cors.exposedHeaders`, so a browser client can read them across origins.
-- A Redis error in the storage throws `RedisUnavailableException`, which answers 503 ([Dependencies][ref-doc-dependencies-required]): the cache Redis is a required dependency and it is down. A script reply in an unexpected shape means Redis answered, so the limiter logs a warning and lets the request through and refuses no traffic over a counting fault.
+- A Redis error in the storage throws `RedisUnavailableException`, which answers 503 ([Dependencies][ref-doc-dependencies-required]): the cache Redis is a required dependency and it is down. A script reply in an unexpected shape means Redis answered, so the limiter logs a warning and lets the request through: a counting fault refuses no traffic.
 
 ## CORS
 
@@ -166,7 +166,7 @@ sequenceKeyPattern: 'Request:Throttle:Seq:{name}:{tracker}',
 
 ## Environment protection
 
-`@RequestEnvProtected(...environments)` limits a route to the listed `EnumAppEnvironment` values. `RequestEnvGuard` compares them with `app.env`, and a request in any other environment throws `RequestEnvNotAllowedException`. It answers 404 with the generic not-found message, the same as an unknown route, so a client in another environment cannot tell the route exists.
+`@RequestEnvProtected(...environments)` limits a route to the listed `EnumAppEnvironment` values. `RequestEnvGuard` compares them with `app.env`, and a request in any other environment throws `RequestEnvNotAllowedException`. It answers HTTP 404 with the generic not-found message, which an unknown route also answers. The body carries `statusCode` `50302`, `statusCodeKey` `envNotAllowed`, and the module `request`, where an unknown route carries `statusCode` `404` and the module `http`.
 
 - The decorator throws `RequestEnvProtectedEmptyException` when it is called with no environment, so the boot fails.
 - The decorator is available to any route. No route uses it.
@@ -176,7 +176,7 @@ sequenceKeyPattern: 'Request:Throttle:Seq:{name}:{tracker}',
 `RequestTimeoutInterceptor` fails a handler that runs longer than `request.timeoutInMs` (30 seconds) with `RequestTimeoutException`, which answers 408.
 
 - `@RequestTimeout('1m')` sets another limit for one handler, in the [ms][ref-ms] format.
-- The limit covers the other interceptors, the validation pipe, and the handler. The middleware and the guards run before it and are not counted.
+- The limit covers the route's interceptors on the way in, the validation pipe, and the handler. It ends when the handler's result reaches the response interceptor, so that interceptor's own work is not counted. The middleware and the guards run before the limit starts.
 
 ## Cryptography used
 
@@ -187,9 +187,9 @@ Every use of `node:crypto` goes through the `Helper*` services in `src/common/he
 - Passwords and backup codes are hashed with argon2id: 19 MiB of memory, 2 passes, 1 lane, a 16-byte salt, and a 32-byte tag.
 - Authenticator codes are TOTP with SHA-1, 6 digits, a 30-second period, and one step of drift ([RFC 6238][ref-rfc-6238]).
 - Verification tokens, reset tokens, session `jti` digests, challenge tokens, and API key hashes are stored as SHA-256 digests, and a digest is compared with `timingSafeEqual`.
-- Every generated token, code, and secret draws from `randomBytes` or `randomInt` of `node:crypto`.
+- Every generated token, code, and secret draws from `randomBytes` or `randomInt` of `node:crypto`, except the authenticator (TOTP) secret, which `generateSecret` of `otplib` draws through its own crypto plugin.
 - A value that must be read back is encrypted with AES-256-GCM, described below. A value that is only compared is stored as its digest.
-- `MFA_TOTP_ENCRYPTION_SECRET` seals the authenticator (TOTP) secrets. `APP_ENCRYPTION_SECRET` seals everything else that is encrypted: pagination cursors, notification payloads (the recipient email address, mobile number, and device tokens), the push token of an MFA challenge, the social provider token, and the email address of an admin import row.
+- `MFA_TOTP_ENCRYPTION_SECRET` seals the authenticator (TOTP) secrets. `APP_ENCRYPTION_SECRET` seals everything else that is encrypted: pagination cursors, notification payloads (the recipient email address, mobile number, device tokens, temporary passwords, links, and one-time codes), the push token of an MFA challenge, the social provider token, and the email address of an admin import row.
 - An encrypted value gets its own key. `HelperEncryptionService.aes256Encrypt` derives a 32-byte key with HKDF-SHA-256 from the root secret, a random 16-byte salt, and a purpose string. It uses a random 12-byte IV and a 16-byte authentication tag, and it binds a context string as authenticated data.
 - The purpose names one use, such as `PaginationCursor`. The context is the owning id, or a fixed string where the value has no owner: a cursor token has none.
 - A root secret is 48 random bytes written as 64 base64url characters. `pnpm generate:secret:encryption` creates both.

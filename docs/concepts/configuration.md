@@ -102,7 +102,7 @@ export default registerAs('database', (): IConfigDatabase => {
     - A number is `Number(process.env.KEY!)`.
     - A list is `split(',')`, trimmed, with empty entries filtered out.
     - An optional key is `process.env.KEY === '' ? null : (process.env.KEY ?? null)`, so its interface field is `T | null`.
-- An environment key is its config path in upper snake case: `mfa.totp.encryptionSecret` is `MFA_TOTP_ENCRYPTION_SECRET`. One key has one owning path.
+- An environment key is its config path in upper snake case: `mfa.totp.encryptionSecret` is `MFA_TOTP_ENCRYPTION_SECRET`. One key has one owning path, and another config key may derive from it: `doc.name` and `mfa.passkey.rpName` read `APP_NAME`, which `app.name` owns.
 - A key ending in `InMs`, `InSeconds`, `InMinutes`, `InDays`, or `InBytes` names the unit its consumer reads, and the factory builds it from `ms('...')` or `bytes('...')`.
 - A new environment variable is the factory field, its interface member, the `AppEnvSchema` key, a line in `.env.example`, and its row in the [Configuration Reference][ref-doc-reference-configuration].
 - `src/main.ts` and `src/migration.ts` import `@instrument` first, then import `@bootstrap` dynamically. `bootstrapApplication` writes `process.env.NODE_ENV` from `app.env` and `process.env.TZ` from `app.timezone` once the config is loaded.
@@ -121,7 +121,7 @@ this.keyPattern = this.configService.get<string>('featureFlag.keyPattern')!;
 
 ## Pattern placeholders
 
-A config value ending in `Pattern` is a template with `{token}` placeholders: cache and Redis keys, job idempotency keys, object key prefixes and paths, email links, and the export file name. The consumer fills it where it uses it.
+A config value ending in `Pattern` is a template with `{token}` placeholders: cache and Redis keys, job idempotency keys, object key prefixes and paths, email links, export file names, the OpenAPI JSON URL, the personal workspace name, nonces, and the values a deletion writes over a slug, an email, a username, or a mobile number. The consumer fills it where it uses it.
 
 - One placeholder: `String.prototype.replace('{name}', () => value)`. The function form stops a value containing `$&` or `$1` from being read as a replacement pattern.
 - Two or more placeholders: `HelperStringService.fillPattern(pattern, values)`. It scans the pattern once, so a substituted value is never read as a token again.
@@ -137,7 +137,7 @@ private buildFeatureFlagLeaseKey(key: string): string {
 
 ## Optional integrations
 
-- Object storage (`STORAGE_*`) and AWS SES (`AWS_SES_*`, with the two sender addresses) are required: their keys must be set for the application to boot. Firebase, GitHub login, Google login, and Sentry are optional, and a blank or absent line leaves one unset.
+- Object storage (`STORAGE_*`) and AWS SES (`AWS_SES_*`, with the two sender addresses) are required: the application boots only with their keys set, `STORAGE_ENDPOINT`, `AWS_SES_IDENTITY_ARN`, and `AWS_SES_ENDPOINT` aside. Firebase, GitHub login, Google login, and Sentry are optional, and a blank or absent line leaves one unset.
 - The trigger table, and the keys a triggered integration then requires, is in [Integration triggers][ref-doc-reference-configuration-triggers].
 - What an unset integration does at runtime is in [Optional adapters][ref-doc-dependencies-optional-adapters].
 

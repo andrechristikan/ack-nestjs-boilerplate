@@ -60,9 +60,10 @@ The route scope decides the strategy: every `/admin` list pages by offset, and e
 
 - A client never asks for a count. A count on a cursor page is a repository-side argument.
 - Offset pages reach at most row 2000. The page number is capped at 20 and `perPage` at 100: a `page` of 21 answers 422 with `PaginationPageExceedsMaximumException` and is never clamped to 20. `totalPage` reports at most 20 while `count` stays the real count. An offset list narrows and browses, and it never scans a whole collection.
-- A route that returns a bounded whole set, such as the policies of one role, takes no pagination.
+- A response that carries a bounded whole set, such as the policies inside one role's detail response, takes no pagination.
 - Both strategies append an `id` tiebreaker to the sort, so rows that share a sort value keep one order from page to page.
 - Both strategies search with a case-insensitive `contains` across the route's search fields, for a `search` of at most 100 characters.
+- A service can drop rows from a page after the read. The shared pending term-policy list drops the policies the user has accepted, so a page holds fewer rows than `perPage`, or none, while `hasNext` is `true`. The client keeps sending `nextCursor` until `hasNext` is `false`.
 
 A list route binds its strict list schema, returns one use case's page, and names the schema of one item in `@ResponsePagination`. This is the cursor list of roles for the system scope (`src/modules/role/controllers/role.system.controller.ts`):
 
@@ -133,7 +134,7 @@ Every field of every preset on a cursor route is immutable and never null on a r
 
 A client never names a field or a direction. It names one preset that the backend defines.
 
-- A list module defines one `<Module>OrderBy` constant that maps each member of a string enum to an array of sort terms, and each term is one field with one direction. A preset can hold several terms, and its name says what the order means: `latest`, `name`, `recentlyJoined`.
+- A list module defines a `<Module>OrderBy` constant that maps each member of a string enum to an array of sort terms (a cursor list whose presets differ from the offset list has its own `<Module>CursorOrderBy`), and each term is one field with one direction. A preset can hold several terms, and its name says what the order means: `latest`, `name`, `recentlyJoined`.
 - The list schema accepts one of the preset names or an empty string. Any other value, and a repeated parameter, answers 422 from zod.
 - The use case passes the constant and a required default preset to `PaginationQueryUtil`. An empty or absent `orderBy` takes the default. A read that skips `PaginationQueryUtil` and passes no sort gets `createdAt` descending.
 - The constant is checked at compile time against the model's scalar fields, so a term cannot name a field the model lacks.
@@ -189,7 +190,7 @@ this.requestStoreService.merge(PaginationStoreKey, {
 - `PaginationFilterUtil` builds the typed filters: `equalBoolean`, `equalString`, `equalNumber`, `notEqual`, `inEnum`, `ninEnum`, and `dateBetween`. Each returns a `where` fragment and a `storeFilter`, or `null` when the query value is blank. A value outside an enum or a malformed number, boolean, or date throws `PaginationFilterInvalidValueException` or `PaginationFilterInvalidValueEnumException`, and the fragments join the route's own `where`.
 - The use case merges the `storePatch` and the `storeFilter` fragments into the request store, which holds the search term, the filters, the preset name, and the allow-lists for the response.
 - The store never reaches a service or a repository, and a filter is never a raw string or an object a client builds.
-- The repository calls `paginationService.offset` or `.cursor` with its delegate, the params, and the model's `select` constant. The select keeps credential columns out of a paginated read, and the count query ignores it, so a narrow projection never changes the total.
+- The repository calls `paginationService.offset` or `.cursor` with its delegate, the params, and, where the read narrows or extends the row, a `select` or an `include`. A `select` keeps credential columns out of a paginated read, and the count query ignores it, so a narrow projection never changes the total.
 - `ResponsePaginationInterceptor` merges the page and the store state into the metadata. A paginated route that stored no state answers 500 with `RequestContextMissingException`.
 - The pagination metadata appears on success only.
 

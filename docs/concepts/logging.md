@@ -69,7 +69,7 @@ The access log is one completion line per request, written only when `logger.acc
 - The request serializer logs the method, the user agent, the content type, the client IP, the referer, and redacted headers. The completion line also carries a top-level `route`, the matched route template or else the unmatched path, and `url`, the request URL with the value of a sensitive route param or query key replaced by `[REDACTED]` and the fragment dropped ([URL redaction][ref-doc-reference-logging-url]). The `req` object holds no URL, query, or params. The `X-Amz-Signature`, `X-Amz-Credential`, and `X-Amz-Security-Token` keys of a presigned storage URL are in `LoggerSensitiveFields`, so their query values read `[REDACTED]`. A request or response body is never logged.
 - The response serializer logs the status code, the content length, the response time, and redacted headers.
 
-The exception filters add the failures. `AppGeneralFilter` and `AppHttpFilter` log one `error` line for every 5xx and report it to Sentry. `AppGeneralFilter`, `AppHttpFilter`, and `AppValidationFilter` log one `warn` line for a 401, 403, 413, 415, 422, or 429 refusal, and no filter logs any other 4xx ([Error Handling][ref-doc-concept-error-handling]).
+The exception filters add the failures. `AppGeneralFilter` and `AppHttpFilter` log one `error` line for every 5xx and report it to Sentry. `AppGeneralFilter`, `AppHttpFilter`, and `AppValidationFilter` log one `warn` line for a 401, 403, 413, 415, 422, or 429 refusal, and no filter logs any other 4xx. `AppValidationImportFilter` logs nothing, so a rejected CSV import (422) leaves no `warn` line ([Error Handling][ref-doc-concept-error-handling]).
 
 ## Redaction
 
@@ -88,9 +88,9 @@ this.sensitivePaths = LoggerSensitivePaths.map(path =>
 ).flat();
 ```
 
-`LoggerUtil.sanitizeMessage` is a separate step that uses no key list. It cleans a message string: it removes ANSI sequences, the decoration characters `~` and `→`, line numbers at the start of a line, and runs of whitespace. It runs on the record's message, on the error message, and on each string value inside `redactValue`.
+`LoggerUtil.sanitizeMessage` is a separate step that uses no key list. It cleans a message string: it removes ANSI sequences, the decoration characters `~` and `→`, line numbers at the start of a line, and runs of whitespace. It runs on the record's message, on the error message, and on each string held by an object key inside `redactValue`; a string that is an array item stays as it is.
 
-An error is serialized once, by the `err` serializer (`LoggerUtil.serializeError`), to `type`, `message`, `httpStatus`, `statusCode` (an `AppBaseException`'s five-digit code), `errorCode` (a foreign error's own `code`), and `stack`, plus its `cause` chain. Each level leaves out a field the error does not carry, and no `code` key is written. The chain stops at five levels, with the same config key and its own counter, and a deeper cause is left out. A cause that is not an `Error` goes through `redactValue`.
+An error is serialized once, by the `err` serializer (`LoggerUtil.serializeError`), to `type`, `message`, `httpStatus`, `statusCode` (an `AppBaseException`'s five-digit code), `errorCode` (a foreign error's own `code`), and `stack`, plus its `cause` chain. Each level leaves out a field the error does not carry, and no `code` key is written. The chain follows at most five causes (`logger.redactMaxDepth`, counted from the error by its own counter), and a deeper cause is left out. A cause that is not an `Error` goes through `redactValue`.
 
 The same constants feed the Sentry scrub, so a key added once is redacted in both places ([Sentry][ref-doc-concept-sentry-scrubbing]).
 

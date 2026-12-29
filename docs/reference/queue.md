@@ -28,7 +28,7 @@ This page lists the facts of the queues, for a developer who looks up a job, its
 
 ## Queues
 
-Every queue name is the value of an `Enum<Module>Queue` member and is also the Redis queue name under the prefix `Queue` (`redis.queue.namespace`). The `Backoff key` column names the key that sets the exponential backoff delay of the queue, under the `queue` object of the owner's config namespace (`notification.queue.emailBackoffDelayInMs`).
+Every queue name is a member of `EnumQueueName` in `prisma/schema.prisma`, the type of the `Outbox.queue` column, and is also the Redis queue name under the prefix `Queue` (`redis.queue.namespace`). The `Backoff key` column names the key that sets the exponential backoff delay of the queue, under the `queue` object of the owner's config namespace (`notification.queue.emailBackoffDelayInMs`).
 
 | Queue | Owner | Queue class | Processor | Backoff key |
 | --- | --- | --- | --- | --- |

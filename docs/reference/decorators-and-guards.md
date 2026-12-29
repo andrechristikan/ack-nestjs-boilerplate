@@ -176,7 +176,7 @@ Every `*Protected` decorator returns `applyDecorators(...)` and checks only its 
 - Arguments: the optional required types. With none it checks `termsOfService` and `privacy`, and no route passes arguments.
 - Reads: the user context, then the latest published policy of each required type with the user's acceptances.
 - Writes: nothing.
-- Rejects: `TermPolicyRequiredInvalidException` (403, `51504`).
+- Rejects: `TermPolicyRequiredInvalidException` (403, `51503`).
 - Empty entry: `UserGuardMissingException` (401, `51022`).
 
 ### `@RequestEnvProtected(...envs)`
@@ -185,7 +185,7 @@ Every `*Protected` decorator returns `applyDecorators(...)` and checks only its 
 - Arguments: one or more environments. An empty call throws `RequestEnvProtectedEmptyException` when the route is decorated.
 - Reads: the application environment.
 - Writes: nothing.
-- Rejects: `RequestEnvNotAllowedException` (404, `50302`), which looks like an unknown route.
+- Rejects: `RequestEnvNotAllowedException` (404, `50302`), with the message of an unknown route. The body carries the key `envNotAllowed` and the module `request`.
 - Empty entry: none.
 
 ## Param decorators
@@ -220,7 +220,7 @@ Each guard checks, at request time, the entry a guard running earlier wrote. An 
 
 ## Request store
 
-`RequestStoreService` keeps one store per request, keyed by `*StoreKey` constants: add a key, never a second store. Guards and middlewares write the contexts and the ids. A list use case writes `PaginationStoreKey`, which `ResponsePaginationInterceptor` reads. Each guard reads the contexts earlier guards wrote, the kit reads the ids and the actor id, and a param decorator reads a context for the controller. The store offers `set` to write a value, `get` to read it (`null` when absent), and `merge` to add fields to a stored object, which the workspace and project guards use. A feature service, use case, or processor never reads the store: the controller passes the contexts down. A job runs with no store.
+`RequestStoreService` keeps one store per request, keyed by `*StoreKey` constants: add a key, never a second store. Guards and middlewares write the contexts and the ids. A list use case writes `PaginationStoreKey`, which `ResponsePaginationInterceptor` reads. Each guard reads the contexts earlier guards wrote, the kit reads the ids and the actor id, and a param decorator reads a context for the controller. The store offers `set` to write a value, `get` to read it (`null` when absent), and `merge` to add fields to a stored object, which the workspace guard, the project guard, and the list use cases use. A feature service, use case, or processor never reads the store: the controller passes the contexts down. A job runs with no store.
 
 | Key | Value | Written by |
 | --- | --- | --- |

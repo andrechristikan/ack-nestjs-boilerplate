@@ -32,7 +32,7 @@ Every model has an `id` and `createdAt`, `createdBy`. A model whose rows are upd
 
 | Model | Collection | Holds |
 | --- | --- | --- |
-| `ActivityLog` | `ActivityLogs` | The audit trail of user actions, with the `apiKeyId` of the request that caused each entry |
+| `ActivityLog` | `ActivityLogs` | The audit trail of user actions, each entry with the `apiKeyId` of the request that caused it, or `null` |
 | `AnalyticSnapshot` | `AnalyticSnapshots` | The last computed snapshot of each analytic signal |
 | `AnalyticSnapshotItem` | `AnalyticSnapshotItems` | The ranked items of one snapshot run |
 | `ApiKey` | `ApiKeys` | API key credentials: key, hash, type, active flag, and an optional start and end |
@@ -169,6 +169,7 @@ The table lists the enums of `prisma/schema.prisma` alphabetically with the mode
 | `EnumPolicyAction` | `manage`, `read`, `create`, `update`, `delete` | `Policy.action` |
 | `EnumPolicySubject` | `all`, `apiKey`, `role`, `user`, `session`, `activityLog`, `passwordHistory`, `termPolicy`, `featureFlag`, `device`, `workspace`, `project`, `analytic` | `Policy.subject` |
 | `EnumProjectMemberRole` | `admin`, `member`, `viewer` | `ProjectMember.role`, `WorkspaceInvite.projectRole` |
+| `EnumQueueName` | `outbox`, `cache`, `activityLog`, `analytic`, `health`, `mfa`, `notification`, `notificationEmail`, `notificationPush`, `notificationSms`, `passwordHistory`, `session`, `termPolicy`, `user`, `userAuth`, `workspace` | `Outbox.queue` |
 | `EnumRoleType` | `superAdmin`, `admin`, `user` | `Role.type` |
 | `EnumStorageDisk` | `public`, `private` | `disk` of the `UserPhoto` and `TermPolicyContent` composite types |
 | `EnumTermPolicyStatus` | `draft`, `published`, `archived` | `TermPolicy.status` |
