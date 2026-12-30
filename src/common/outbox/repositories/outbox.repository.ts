@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { EnumOutboxStatus } from '@generated/prisma-client/client';
-import type { Outbox, Prisma } from '@generated/prisma-client/client';
+import { EnumOutboxStatus, Prisma } from '@generated/prisma-client/client';
+import type { Outbox } from '@generated/prisma-client/client';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { EnumPaginationOrderDirectionType } from '@common/pagination/enums/pagination.enum';
@@ -29,7 +29,12 @@ export class OutboxRepository implements IOutboxRepository {
                 createdAt: { lt: createdBefore },
             },
             orderBy: [
-                { sweptAt: EnumPaginationOrderDirectionType.asc },
+                {
+                    sweptAt: {
+                        sort: EnumPaginationOrderDirectionType.asc,
+                        nulls: Prisma.NullsOrder.first,
+                    },
+                },
                 { createdAt: EnumPaginationOrderDirectionType.asc },
             ],
             take,
@@ -46,7 +51,12 @@ export class OutboxRepository implements IOutboxRepository {
                 enqueuedAt: { lt: enqueuedBefore },
             },
             orderBy: [
-                { sweptAt: EnumPaginationOrderDirectionType.asc },
+                {
+                    sweptAt: {
+                        sort: EnumPaginationOrderDirectionType.asc,
+                        nulls: Prisma.NullsOrder.first,
+                    },
+                },
                 { enqueuedAt: EnumPaginationOrderDirectionType.asc },
             ],
             take,
