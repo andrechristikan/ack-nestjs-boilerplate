@@ -82,7 +82,7 @@ const SentryRows: IEnvKeyRow[] = [
 const DatabaseRows: IEnvKeyRow[] = [
     {
         key: 'DATABASE_URL',
-        alternateValue: 'mongodb://localhost:27017/other',
+        alternateValue: 'postgresql://localhost:5432/other',
         derivedPaths: [],
     },
     {

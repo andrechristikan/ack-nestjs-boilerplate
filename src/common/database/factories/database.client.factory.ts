@@ -11,7 +11,7 @@ import { DatabaseUtil } from '@common/database/utils/database.util';
 @Injectable()
 export class DatabaseClientFactory extends PrismaClient<
     IDatabaseClientOptions,
-    'query' | 'error' | 'warn' | 'info'
+    'error' | 'warn' | 'info'
 > {
     constructor(
         protected readonly configService: ConfigService,
@@ -23,7 +23,6 @@ export class DatabaseClientFactory extends PrismaClient<
                 configService.get<string>('database.url')!
             ),
             log: [
-                { emit: 'event', level: 'query' },
                 { emit: 'event', level: 'error' },
                 { emit: 'event', level: 'warn' },
                 { emit: 'event', level: 'info' },
@@ -35,9 +34,10 @@ export class DatabaseClientFactory extends PrismaClient<
     create(): IDatabaseClient {
         const audit = this.databaseExtensionFactory.build();
         const unavailable = this.databaseExtensionFactory.buildUnavailable();
+        const queryLog = this.databaseExtensionFactory.buildQueryLog();
 
         const audited = this.$extends(audit);
 
-        return audited.$extends(unavailable);
+        return audited.$extends(unavailable).$extends(queryLog);
     }
 }

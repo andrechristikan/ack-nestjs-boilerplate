@@ -35,7 +35,7 @@ export type IDatabaseExtension = (client: unknown) => {
     $extends: { extArgs: IDatabaseExtensionArgs };
 };
 
-export type IDatabaseUnavailableExtension = (client: unknown) => {
+export type IDatabaseOperationExtension = (client: unknown) => {
     $extends: {
         extArgs: runtime.Types.Extensions.InternalArgs<
             Record<never, never>,
@@ -75,7 +75,7 @@ export interface IDatabaseTransactionCallbacks {
 
 export interface IDatabaseQueryLog {
     model: string | null;
-    action: string | null;
+    action: string;
     duration: number;
     isSlow: boolean;
 }

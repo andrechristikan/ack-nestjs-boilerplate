@@ -54,13 +54,20 @@ describe('DatabaseClientFactory', () => {
     });
 
     describe('create', () => {
-        it('applies the audit extension, then the unavailable extension on its result, and returns that client', () => {
+        it('applies the audit, unavailable, and query log extensions in turn, each on the previous result, and returns the last client', () => {
             const auditExtension = Symbol('audit-extension');
             const unavailableExtension = Symbol('unavailable-extension');
+            const queryLogExtension = Symbol('query-log-extension');
             const finalClient = Symbol('final-client');
-            const auditedClient = {
+            const guardedClient = {
                 $extends: vi.fn().mockReturnValue(finalClient),
             };
+            const auditedClient = {
+                $extends: vi.fn().mockReturnValue(guardedClient),
+            };
+            databaseExtensionFactory.buildQueryLog.mockReturnValue(
+                queryLogExtension as never
+            );
             databaseExtensionFactory.build.mockReturnValue(
                 auditExtension as never
             );
@@ -76,6 +83,9 @@ describe('DatabaseClientFactory', () => {
             expect(extendSpy).toHaveBeenCalledWith(auditExtension);
             expect(auditedClient.$extends).toHaveBeenCalledWith(
                 unavailableExtension
+            );
+            expect(guardedClient.$extends).toHaveBeenCalledWith(
+                queryLogExtension
             );
             expect(result).toBe(finalClient);
         });

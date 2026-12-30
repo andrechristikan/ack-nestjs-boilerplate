@@ -1,24 +1,19 @@
-import { ConfigService } from '@nestjs/config';
-import { Test } from '@nestjs/testing';
-import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { Prisma } from '@generated/prisma-client/client';
 import { DatabaseExtensionFactory } from '@common/database/factories/database.extension.factory';
 import type { IDatabaseData } from '@common/database/interfaces/database.extension.interface';
-import { HelperDateService } from '@common/helper/services/helper.date.service';
 import { RequestStoreService } from '@common/request/services/request.store.service';
 import { RequestActorStoreKey } from '@common/request/constants/request.constant';
-import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
-import { TestUnitKitConfigValues } from '@test/unit/helpers/test.unit.kit.helper';
 import {
+    createDatabaseExtensionFactory,
     extractDatabaseExtension,
+    extractDatabaseQueryLogExtension,
     extractDatabaseUnavailableExtension,
 } from '@test/unit/helpers/test.unit.database.helper';
 import { EnumDatabaseAuditField } from '@common/database/enums/database.enum';
 import { DatabaseUnavailableException } from '@common/database/exceptions/database.unavailable.exception';
 import { EnumDatabaseStatusCodeError } from '@common/database/enums/database.status-code.enum';
-import { DatabaseUtil } from '@common/database/utils/database.util';
 
 describe('DatabaseExtensionFactory', () => {
     const requestStoreService: MockProxy<RequestStoreService> =
@@ -35,23 +30,13 @@ describe('DatabaseExtensionFactory', () => {
     });
 
     beforeEach(async () => {
-        const module: TestingModule = await Test.createTestingModule({
-            providers: [
-                DatabaseExtensionFactory,
-                {
-                    provide: RequestStoreService,
-                    useValue: requestStoreService,
-                },
-                HelperDateService,
-                DatabaseUtil,
-                {
-                    provide: ConfigService,
-                    useValue: buildConfigService(TestUnitKitConfigValues),
-                },
-            ],
-        }).compile();
-
-        factory = module.get(DatabaseExtensionFactory);
+        factory = await createDatabaseExtensionFactory(
+            {
+                'database.debugEnabled': true,
+                'database.slowQueryThresholdInMs': 500,
+            },
+            requestStoreService
+        );
     });
 
     describe('build', () => {
@@ -465,6 +450,135 @@ describe('DatabaseExtensionFactory', () => {
                     query,
                 })
             ).rejects.toBe(error);
+        });
+    });
+
+    describe('buildQueryLog', () => {
+        const args = { where: { email: 'jane@example.com' } };
+
+        it('returns the resolved query value', async () => {
+            const ext = extractDatabaseQueryLogExtension(factory);
+            const query = vi.fn().mockResolvedValue('rows');
+
+            const result = await ext.query.$allOperations({
+                model: 'User',
+                operation: 'findMany',
+                args,
+                query,
+            });
+
+            expect(result).toBe('rows');
+            expect(query).toHaveBeenCalledWith(args);
+        });
+
+        it.each([
+            [500, true],
+            [501, true],
+            [499, false],
+        ])(
+            'logs an operation of %i ms by its model and action with isSlow %s',
+            async (duration, isSlow) => {
+                const warn = vi.spyOn(factory['logger'], 'warn');
+                const verbose = vi.spyOn(factory['logger'], 'verbose');
+                const ext = extractDatabaseQueryLogExtension(factory);
+                const query = vi.fn().mockImplementation(async () => {
+                    vi.advanceTimersByTime(duration);
+                });
+
+                await ext.query.$allOperations({
+                    model: 'User',
+                    operation: 'findMany',
+                    args,
+                    query,
+                });
+
+                const [logged, silent] = isSlow
+                    ? [warn, verbose]
+                    : [verbose, warn];
+                expect(logged).toHaveBeenCalledExactlyOnceWith(
+                    { model: 'User', action: 'findMany', duration, isSlow },
+                    expect.any(String)
+                );
+                expect(silent).not.toHaveBeenCalled();
+            }
+        );
+
+        it('logs a null model for a raw query', async () => {
+            const verbose = vi.spyOn(factory['logger'], 'verbose');
+            const ext = extractDatabaseQueryLogExtension(factory);
+
+            await ext.query.$allOperations({
+                operation: '$queryRaw',
+                args: {},
+                query: vi.fn().mockResolvedValue([]),
+            });
+
+            expect(verbose).toHaveBeenCalledWith(
+                expect.objectContaining({ model: null, action: '$queryRaw' }),
+                expect.any(String)
+            );
+        });
+
+        it('logs a slow operation that fails and rethrows the same instance', async () => {
+            const warn = vi.spyOn(factory['logger'], 'warn');
+            const error = new Error('query failed');
+            const ext = extractDatabaseQueryLogExtension(factory);
+            const query = vi.fn().mockImplementation(async () => {
+                vi.advanceTimersByTime(600);
+                throw error;
+            });
+
+            await expect(
+                ext.query.$allOperations({
+                    model: 'User',
+                    operation: 'create',
+                    args: {},
+                    query,
+                })
+            ).rejects.toBe(error);
+            expect(warn).toHaveBeenCalledWith(
+                {
+                    model: 'User',
+                    action: 'create',
+                    duration: 600,
+                    isSlow: true,
+                },
+                expect.any(String)
+            );
+        });
+
+        it('logs only a slow operation when debug mode is off', async () => {
+            const offFactory = await createDatabaseExtensionFactory(
+                {
+                    'database.debugEnabled': false,
+                    'database.slowQueryThresholdInMs': 500,
+                },
+                requestStoreService
+            );
+            const warn = vi.spyOn(offFactory['logger'], 'warn');
+            const verbose = vi.spyOn(offFactory['logger'], 'verbose');
+            const ext = extractDatabaseQueryLogExtension(offFactory);
+            const query = vi
+                .fn()
+                .mockResolvedValueOnce('fast')
+                .mockImplementationOnce(async () => {
+                    vi.advanceTimersByTime(500);
+                });
+            const input = {
+                model: 'User',
+                operation: 'findMany',
+                args,
+                query,
+            };
+
+            await ext.query.$allOperations(input);
+
+            expect(warn).not.toHaveBeenCalled();
+
+            await ext.query.$allOperations(input);
+
+            expect(warn).toHaveBeenCalledTimes(1);
+            expect(verbose).not.toHaveBeenCalled();
         });
     });
 

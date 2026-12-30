@@ -4,9 +4,6 @@ import { EnumDatabasePrismaErrorCode } from '@common/database/enums/database.enu
 export const DatabaseClient = Symbol('DatabaseClient');
 
 /** @public */
-export const DatabaseQueryTargetRegex = /^db\.(\w+)\.(\w+)\(/;
-
-/** @public */
 export const DatabaseUnavailableCodes: ReadonlySet<string> = new Set<string>([
     EnumDatabasePrismaErrorCode.serverUnreachable,
     EnumDatabasePrismaErrorCode.serverTimeout,

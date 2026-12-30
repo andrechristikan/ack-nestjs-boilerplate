@@ -78,48 +78,46 @@ describe('DatabaseUtil', () => {
     describe('censorUrl', () => {
         it('masks the password and keeps the first letter of the username', () => {
             expect(
-                util.censorUrl('mongodb://admin:hunter2@localhost:27017/ack')
-            ).toBe('mongodb://a***@localhost:27017/ack');
+                util.censorUrl('postgresql://admin:hunter2@localhost:5432/ack')
+            ).toBe('postgresql://a***@localhost:5432/ack');
         });
 
-        it('keeps every host of a replica-set url and drops the query', () => {
+        it('keeps every host of a multi-host url and drops the query', () => {
             expect(
                 util.censorUrl(
-                    'mongodb://admin:hunter2@h1:27017,h2:27017,h3:27017/ack?replicaSet=rs0&authSource=admin'
+                    'postgresql://admin:hunter2@h1:5432,h2:5432,h3:5432/ack?target_session_attrs=read-write'
                 )
-            ).toBe('mongodb://a***@h1:27017,h2:27017,h3:27017/ack');
+            ).toBe('postgresql://a***@h1:5432,h2:5432,h3:5432/ack');
         });
 
         it('keeps a url without credentials as is, minus the query', () => {
             expect(
-                util.censorUrl('mongodb://localhost:27017/ack?tls=true')
-            ).toBe('mongodb://localhost:27017/ack');
+                util.censorUrl('postgresql://localhost:5432/ack?schema=public')
+            ).toBe('postgresql://localhost:5432/ack');
         });
 
         it('masks the password of a url that has no path', () => {
             expect(
-                util.censorUrl('mongodb://admin:hunter2@localhost:27017')
-            ).toBe('mongodb://a***@localhost:27017');
+                util.censorUrl('postgresql://admin:hunter2@localhost:5432')
+            ).toBe('postgresql://a***@localhost:5432');
         });
 
         it('keeps a url without credentials and without a path as is', () => {
-            expect(util.censorUrl('mongodb://localhost:27017')).toBe(
-                'mongodb://localhost:27017'
+            expect(util.censorUrl('postgresql://localhost:5432')).toBe(
+                'postgresql://localhost:5432'
             );
         });
 
         it('drops an empty username together with the password', () => {
             expect(
-                util.censorUrl('mongodb://:hunter2@localhost:27017/ack')
-            ).toBe('mongodb://localhost:27017/ack');
+                util.censorUrl('postgresql://:hunter2@localhost:5432/ack')
+            ).toBe('postgresql://localhost:5432/ack');
         });
 
-        it('handles the srv scheme', () => {
+        it('handles the postgres scheme', () => {
             expect(
-                util.censorUrl(
-                    'mongodb+srv://admin:hunter2@cluster0.example.com/ack'
-                )
-            ).toBe('mongodb+srv://a***@cluster0.example.com/ack');
+                util.censorUrl('postgres://admin:hunter2@db.example.com/ack')
+            ).toBe('postgres://a***@db.example.com/ack');
         });
 
         it('returns the censored value for a string that is not a url', () => {

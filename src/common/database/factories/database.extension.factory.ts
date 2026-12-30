@@ -1,10 +1,12 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@generated/prisma-client/client';
 import { EnumDatabaseAuditField } from '@common/database/enums/database.enum';
 import { DatabaseUnavailableException } from '@common/database/exceptions/database.unavailable.exception';
 import type {
     IDatabaseExtension,
-    IDatabaseUnavailableExtension,
+    IDatabaseOperationExtension,
+    IDatabaseQueryLog,
 } from '@common/database/interfaces/database.client.interface';
 import type {
     IDatabaseData,
@@ -21,13 +23,23 @@ import { RequestStoreService } from '@common/request/services/request.store.serv
 
 @Injectable()
 export class DatabaseExtensionFactory {
+    private readonly logger: Logger = new Logger(DatabaseExtensionFactory.name);
+    private readonly debugEnabled: boolean;
+    private readonly slowQueryThresholdInMs: number;
     private readonly modelFields: Map<Prisma.ModelName, Set<string>>;
 
     constructor(
+        private readonly configService: ConfigService,
         private readonly requestStoreService: RequestStoreService,
         private readonly helperDateService: HelperDateService,
         private readonly databaseUtil: DatabaseUtil
     ) {
+        this.debugEnabled = this.configService.get<boolean>(
+            'database.debugEnabled'
+        )!;
+        this.slowQueryThresholdInMs = this.configService.get<number>(
+            'database.slowQueryThresholdInMs'
+        )!;
         this.modelFields = new Map(
             Object.values(Prisma.ModelName).map(model => [
                 model,
@@ -119,7 +131,29 @@ export class DatabaseExtensionFactory {
         }
     }
 
-    buildUnavailable(): IDatabaseUnavailableExtension {
+    private logQuery(
+        model: string | null,
+        action: string,
+        startedAt: Date
+    ): void {
+        const endedAt = this.helperDateService.now();
+        const elapsed = this.helperDateService.diff(endedAt, startedAt);
+        const duration = elapsed.toMillis();
+        const queryLog: IDatabaseQueryLog = {
+            model,
+            action,
+            duration,
+            isSlow: duration >= this.slowQueryThresholdInMs,
+        };
+
+        if (queryLog.isSlow) {
+            this.logger.warn(queryLog, 'A slow Prisma query was executed');
+        } else if (this.debugEnabled) {
+            this.logger.verbose(queryLog, 'A Prisma query was executed');
+        }
+    }
+
+    buildUnavailable(): IDatabaseOperationExtension {
         return Prisma.defineExtension({
             name: 'unavailable',
             query: {
@@ -128,6 +162,23 @@ export class DatabaseExtensionFactory {
                         return await query(args);
                     } catch (error: unknown) {
                         throw this.toException(error);
+                    }
+                },
+            },
+        });
+    }
+
+    buildQueryLog(): IDatabaseOperationExtension {
+        return Prisma.defineExtension({
+            name: 'query-log',
+            query: {
+                $allOperations: async ({ model, operation, args, query }) => {
+                    const startedAt = this.helperDateService.now();
+
+                    try {
+                        return await query(args);
+                    } finally {
+                        this.logQuery(model ?? null, operation, startedAt);
                     }
                 },
             },

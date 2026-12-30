@@ -167,7 +167,7 @@ describe('QueueProcessorBase', () => {
             });
             const error = new QueueException('send failed', true);
             outboxService.load.mockResolvedValue(row);
-            outboxService.fail.mockRejectedValue(new Error('mongo down'));
+            outboxService.fail.mockRejectedValue(new Error('database down'));
             handle.mockRejectedValue(error);
 
             await expect(processor.process(job)).rejects.toBe(error);
@@ -182,7 +182,9 @@ describe('QueueProcessorBase', () => {
         it('completes the job and leaves the row for the reconcile when stamping the row completed throws', async () => {
             const job = buildProcessorJob({ data: { outboxId } });
             outboxService.load.mockResolvedValue(row);
-            outboxService.complete.mockRejectedValue(new Error('mongo down'));
+            outboxService.complete.mockRejectedValue(
+                new Error('database down')
+            );
             handle.mockResolvedValue({ message: 'done' });
 
             await expect(processor.process(job)).resolves.toEqual({

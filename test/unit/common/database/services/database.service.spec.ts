@@ -26,10 +26,7 @@ describe('DatabaseService', () => {
 
     beforeEach(async () => {
         service = await createDatabaseService(
-            {
-                'database.debugEnabled': true,
-                'database.slowQueryThresholdInMs': 500,
-            },
+            { 'database.debugEnabled': true },
             databaseClientFactory,
             client
         );
@@ -41,10 +38,7 @@ describe('DatabaseService', () => {
 
             await service.onModuleInit();
 
-            expect(databaseClientFactory.$on).toHaveBeenCalledWith(
-                'query',
-                expect.any(Function)
-            );
+            expect(databaseClientFactory.$on).toHaveBeenCalledTimes(3);
             expect(databaseClientFactory.$on).toHaveBeenCalledWith(
                 'error',
                 expect.any(Function)
@@ -60,12 +54,9 @@ describe('DatabaseService', () => {
             expect(client.$connect).toHaveBeenCalledTimes(1);
         });
 
-        it('subscribes to the query event only when debug mode is off', async () => {
+        it('subscribes to no Prisma log event when debug mode is off', async () => {
             const offService = await createDatabaseService(
-                {
-                    'database.debugEnabled': false,
-                    'database.slowQueryThresholdInMs': 500,
-                },
+                { 'database.debugEnabled': false },
                 databaseClientFactory,
                 client
             );
@@ -73,11 +64,7 @@ describe('DatabaseService', () => {
 
             await offService.onModuleInit();
 
-            expect(databaseClientFactory.$on).toHaveBeenCalledTimes(1);
-            expect(databaseClientFactory.$on).toHaveBeenCalledWith(
-                'query',
-                expect.any(Function)
-            );
+            expect(databaseClientFactory.$on).not.toHaveBeenCalled();
             expect(client.$connect).toHaveBeenCalledTimes(1);
         });
 
@@ -514,10 +501,7 @@ describe('DatabaseService', () => {
         it('subscribes to every Prisma log event when debug mode is on', async () => {
             await service['setupLogging']();
 
-            expect(databaseClientFactory.$on).toHaveBeenCalledWith(
-                'query',
-                expect.any(Function)
-            );
+            expect(databaseClientFactory.$on).toHaveBeenCalledTimes(3);
             expect(databaseClientFactory.$on).toHaveBeenCalledWith(
                 'error',
                 expect.any(Function)
@@ -532,105 +516,16 @@ describe('DatabaseService', () => {
             );
         });
 
-        it('subscribes to the query event only when debug mode is off', async () => {
+        it('subscribes to no Prisma log event when debug mode is off', async () => {
             const offService = await createDatabaseService(
-                {
-                    'database.debugEnabled': false,
-                    'database.slowQueryThresholdInMs': 500,
-                },
+                { 'database.debugEnabled': false },
                 databaseClientFactory,
                 client
             );
 
             await offService['setupLogging']();
 
-            expect(databaseClientFactory.$on).toHaveBeenCalledTimes(1);
-            expect(databaseClientFactory.$on).toHaveBeenCalledWith(
-                'query',
-                expect.any(Function)
-            );
-        });
-    });
-
-    describe('logQuery', () => {
-        const event: Prisma.QueryEvent = {
-            timestamp: new Date('2026-01-01T00:00:00.000Z'),
-            query: 'db.User.find({ email: "jane@example.com" })',
-            params: '["jane@example.com"]',
-            duration: 1500,
-            target: 'quaint::pooled',
-        };
-
-        it('does not throw for a slow event', () => {
-            expect(() => service['logQuery'](event)).not.toThrow();
-        });
-
-        it('does not throw for a fast event when debug mode is on', () => {
-            expect(() =>
-                service['logQuery']({ ...event, duration: 12 })
-            ).not.toThrow();
-        });
-
-        it('does not throw for a fast event when debug mode is off', async () => {
-            const offService = await createDatabaseService(
-                {
-                    'database.debugEnabled': false,
-                    'database.slowQueryThresholdInMs': 500,
-                },
-                databaseClientFactory,
-                client
-            );
-
-            expect(() =>
-                offService['logQuery']({ ...event, duration: 12 })
-            ).not.toThrow();
-        });
-    });
-
-    describe('describeQuery', () => {
-        const baseEvent: Prisma.QueryEvent = {
-            timestamp: new Date('2026-01-01T00:00:00.000Z'),
-            query: 'db.User.aggregate([ { $match: { email: "jane@example.com" } } ])',
-            params: '["jane@example.com"]',
-            duration: 12,
-            target: 'quaint::pooled',
-        };
-
-        it('marks a query at the threshold as slow and returns only the four keys', () => {
-            expect(
-                service['describeQuery']({ ...baseEvent, duration: 500 })
-            ).toEqual({
-                model: 'User',
-                action: 'aggregate',
-                duration: 500,
-                isSlow: true,
-            });
-        });
-
-        it('marks a query above the threshold as slow', () => {
-            expect(
-                service['describeQuery']({ ...baseEvent, duration: 501 }).isSlow
-            ).toBe(true);
-        });
-
-        it('marks a query below the threshold as not slow', () => {
-            expect(
-                service['describeQuery']({ ...baseEvent, duration: 499 }).isSlow
-            ).toBe(false);
-        });
-
-        it('returns a null model and action for a statement that names no collection', () => {
-            expect(
-                service['describeQuery']({
-                    ...baseEvent,
-                    query: 'BEGIN',
-                })
-            ).toEqual({
-                model: null,
-                action: null,
-                duration: 12,
-                isSlow: false,
-            });
+            expect(databaseClientFactory.$on).not.toHaveBeenCalled();
         });
     });
 
