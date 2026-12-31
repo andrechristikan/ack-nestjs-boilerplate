@@ -20,13 +20,13 @@ This guide shows how to add TLS to a production deployment, for an operator who 
 - [Production][ref-doc-production]: the two deployment ways and the recommendations these steps carry out
 - [Sensitive Data Reference][ref-doc-reference-sensitive-data]: the transit level these connections meet
 - [Configuration Reference][ref-doc-reference-configuration]: `APP_HTTP_TRUSTED_PROXIES` and the connection variables the steps set
-- [Dependencies][ref-doc-dependencies]: the database health check that confirms the MongoDB and both Redis connections
+- [Dependencies][ref-doc-dependencies]: the database health check that confirms the PostgreSQL and both Redis connections
 
 ## Prerequisites
 
 - The application runs in Docker or Docker Compose: [Production][ref-doc-production].
 - A domain name for client traffic and a certificate for it. The deployment adds the proxy and the certificates, and the boilerplate ships neither.
-- For step 3, MongoDB, both Redis instances, and the JWKS host of your own dependencies, each with a certificate the provider or the deployment issues.
+- For step 3, PostgreSQL, both Redis instances, and the JWKS host of your own dependencies, each with a certificate the provider or the deployment issues.
 - For step 4, a Docker Compose host and the addresses of the local machines that connect.
 
 ## Steps
@@ -48,31 +48,31 @@ This guide shows how to add TLS to a production deployment, for an operator who 
 
 3. With your own dependencies, set TLS in every connection of `.env`:
     - Use `rediss://` in `REDIS_CACHE_URL` and `REDIS_QUEUE_URL`.
-    - Add `tls=true` to the query string of `DATABASE_URL`, for example `...&replicaSet=<name>&tls=true`. A `mongodb+srv://` URL turns TLS on by default.
+    - Add `sslmode=require&sslaccept=strict` to the query string of `DATABASE_URL`. `sslmode=require` alone encrypts the connection and accepts any certificate, and `sslaccept=strict` makes Prisma check the authority and the host name.
     - Use `https://` in `AUTH_JWT_ACCESS_TOKEN_JWKS_URI` and `AUTH_JWT_REFRESH_TOKEN_JWKS_URI`.
     - Issue the certificates from the provider or the deployment's authority.
-    - For a private authority, mount its certificate read-only into the container and set `NODE_EXTRA_CA_CERTS` to its path in the container environment. Node reads the variable at start, before `.env` loads, and the MongoDB driver, the Redis client, and the JWKS fetch then trust the authority.
+    - For a private authority, mount its certificate read-only into the container and set `NODE_EXTRA_CA_CERTS` to its path in the container environment. Node reads the variable at start, before `.env` loads, and the Redis client and the JWKS fetch then trust the authority. Prisma does not read that variable: add `sslcert=<path in the container>` to `DATABASE_URL`, and mount the same file into the `migrate` container, which reads the same URL.
     - Admit only the application hosts to each dependency.
 
     The connection lines of `.env` then read:
 
     ```bash
-    DATABASE_URL=mongodb://<user>:<password>@<host>:<port>/<database>?authSource=<database>&retryWrites=true&w=majority&replicaSet=<name>&tls=true
+    DATABASE_URL=postgresql://<user>:<password>@<host>:<port>/<database>?schema=public&sslmode=require&sslaccept=strict
     REDIS_CACHE_URL=rediss://:<password>@<cache host>:<port>/0
     REDIS_QUEUE_URL=rediss://:<password>@<queue host>:<port>/0
     AUTH_JWT_ACCESS_TOKEN_JWKS_URI=https://<your host>/.well-known/access-jwks.json
     AUTH_JWT_REFRESH_TOKEN_JWKS_URI=https://<your host>/.well-known/refresh-jwks.json
     ```
 
-4. To open the Docker Compose dependencies to a client on a local machine, publish them over TLS. `ci/docker-compose.yml` publishes no MongoDB or Redis port, so the deployment adds the publication:
-    - Add a TCP TLS proxy (for example nginx `stream`) that joins `app-network` in a Compose override and publishes its ports on the host address the local machine reaches. MongoDB and Redis stay unpublished and keep their plain connections to `apis` on `app-network`.
+4. To open the Docker Compose dependencies to a client on a local machine, publish them over TLS. `ci/docker-compose.yml` publishes no PostgreSQL or Redis port, so the deployment adds the publication:
+    - Add a TCP TLS proxy (for example nginx `stream`) that joins `app-network` in a Compose override and publishes its ports on the host address the local machine reaches. PostgreSQL and Redis stay unpublished and keep their plain connections to `apis` on `app-network`.
     - Admit only that client's addresses in the firewall. Docker publishes ports past host firewall front-ends such as ufw, so a rule for a published port goes in the `DOCKER-USER` iptables chain or in the cloud security group.
-    - Connect the MongoDB client with `directConnection=true&tls=true`. The replica set keeps advertising `mongo:27017` (`ci/docker-compose.yml`), the name `apis` connects to, and a driver reconnects to the advertised member name, so `directConnection=true` keeps the client on the proxy address.
+    - Set the ALPN protocol `postgresql` on the PostgreSQL listener of the proxy (`ssl_alpn postgresql;` in nginx `stream`), and connect the client with `sslnegotiation=direct`, which libpq 17 and later support. By default a PostgreSQL client opens in plain text and asks the server to switch to TLS, and a proxy that expects TLS from the first byte never answers it. Prisma has no such option, so it does not connect through this proxy.
     - Connect the Redis clients with `rediss://`.
     - A published dependency answers every address the firewall admits, so the allowlist is the boundary.
     - The JWKS server stays internal, because only `apis` reads it.
 
-Several `apis` hosts use the Docker way, because a Compose host stays one failure domain with a single-node replica set, and a second `apis` host is no client of step 4.
+Several `apis` hosts use the Docker way, because a Compose host stays one failure domain with one PostgreSQL server, and a second `apis` host is no client of step 4.
 
 ## Check the result
 
@@ -90,16 +90,16 @@ Several `apis` hosts use the Docker way, because a Compose host stays one failur
 
 - With `LOGGER_ACCESS_LOG_ENABLED=true`, the access log records the client's address and not the gateway's.
 - With your own dependencies, the database health check answers 200 once the application connects over TLS: [Health checks][ref-doc-dependencies-health].
-- For step 4, the MongoDB and Redis addresses present their certificates. `<name>` is the certificate's host name, and a private authority takes `-CAfile <ca file>`:
+- For step 4, the PostgreSQL and Redis addresses present their certificates. `<name>` is the certificate's host name, a private authority takes `-CAfile <ca file>`, and the PostgreSQL address also takes `-alpn postgresql`:
 
     ```bash
     openssl s_client -connect <host>:<port> -servername <name> </dev/null
     ```
 
-- The MongoDB client connects and prompts for the password:
+- The PostgreSQL client connects and prompts for the password. `sslrootcert=system` trusts the public authorities of the machine, and a private authority takes the path of its certificate:
 
     ```bash
-    mongosh "mongodb://<user>@<host>:<port>/<database>?authSource=<database>&directConnection=true&tls=true"
+    psql "postgresql://<user>@<host>:<port>/<database>?sslmode=verify-full&sslrootcert=system&sslnegotiation=direct"
     ```
 
 - The Redis client prompts for the password and answers `PONG`:

@@ -86,22 +86,17 @@ This guide shows how to write the request and response schemas of a route and bi
     });
     ```
 
-4. For a check too detailed for a chained method, such as an email or an id, import a validation from the `validations/` folder of the module that owns the value it checks, such as `DatabaseMongoIdSchema` for an id, or from `src/common/request/validations/` for a shape no other module owns, such as an email. A new validation goes in the owner's `validations/` folder, with its regex in that module's `<module>.constant.ts`. A validation file exports schema constants only. This is the database kit's id validation (`src/common/database/validations/database.mongo-id.validation.ts`), whose regex is `DatabaseMongoIdRegex` in the kit's `database.constant.ts`:
+4. For a check too detailed for a chained method, such as an email or an id, import a validation from the `validations/` folder of the module that owns the value it checks, such as `DatabaseUuidSchema` for an id, or from `src/common/request/validations/` for a shape no other module owns, such as an email. A new validation goes in the owner's `validations/` folder, with its regex in that module's `<module>.constant.ts`. A validation file exports schema constants only. This is the database kit's id validation (`src/common/database/validations/database.uuid.validation.ts`), which needs no regex of its own because zod checks a UUID:
 
     ```typescript
-    import { DatabaseMongoIdRegex } from '@common/database/constants/database.constant';
     import { faker } from '@faker-js/faker';
     import { z } from 'zod';
 
     /** @public */
-    export const DatabaseMongoIdSchema = z
-        .string()
-        .length(24)
-        .regex(DatabaseMongoIdRegex)
-        .meta({
-            description: 'MongoDB ObjectId',
-            example: faker.database.mongodbObjectId(),
-        });
+    export const DatabaseUuidSchema = z.uuid().meta({
+        description: 'UUID',
+        example: faker.string.uuid(),
+    });
     ```
 
 5. Create the response schema in `src/modules/<module>/dtos/<module>.dto.ts` where both directions share it, or in `src/modules/<module>/dtos/response/<module>.<noun>.response.dto.ts` for one only the response uses. Compose it from a base, and declare only the fields the audience of the route may read. A field left out never leaves the API. This is the role schema, the one step 7 binds (`src/modules/role/dtos/role.dto.ts`):
@@ -137,14 +132,14 @@ This guide shows how to write the request and response schemas of a route and bi
         Query,
     } from '@nestjs/common';
     // ...
-    import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
+    import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
     import {
         Response,
         ResponsePagination,
     } from '@common/response/decorators/response.decorator';
     ```
 
-    `DatabaseMongoIdSchema` is the database kit's schema for a 24-character hex id.
+    `DatabaseUuidSchema` is the database kit's schema for an id, a UUID.
 
 7. Bind the schemas in the controller. The body and each path param take a `{ schema }`, and the success decorator takes the response schema and the message path. This is the create route of a role (`src/modules/role/controllers/role.admin.controller.ts`), with its guard decorators as they stand:
 
@@ -180,7 +175,7 @@ This guide shows how to write the request and response schemas of a route and bi
     }
     ```
 
-8. Bind a path param to a named schema with `@Param('roleId', { schema: DatabaseMongoIdSchema })`. A route with no payload takes `@Response('<message path>')` with no schema and returns `Promise<IResponseReturn<void>>`, as the delete route of the same controller does.
+8. Bind a path param to a named schema with `@Param('roleId', { schema: DatabaseUuidSchema })`. A route with no payload takes `@Response('<message path>')` with no schema and returns `Promise<IResponseReturn<void>>`, as the delete route of the same controller does.
 9. Bind a query the same way, with `@Query({ schema })`: the pipe validates it with the strict rule of a body. A query that is not a list is a strict object of its own fields. This is the export route of the user admin controller, whose schema picks three fields of the list schema (`src/modules/user/controllers/user.admin.controller.ts`):
 
     ```typescript
@@ -252,7 +247,7 @@ This guide shows how to write the request and response schemas of a route and bi
 
 2. Start the API with `pnpm start:dev`, open the Swagger UI at `/docs`, and read the route. Every field of both schemas shows its description and example, and the `data` of the success response lists only the response fields.
 3. Send a body with an extra key. The route answers HTTP 422. The body carries the `statusCode` `50300`, the `statusCodeKey` `validation`, the module `request`, the message `There are validation errors.`, and an `errors` array. The unknown key is one entry with the key `unrecognizedKeys` and the property `body`, because a root issue on a whole-body binding takes the argument kind as its property ([Request Validation][ref-doc-concept-request-validation]).
-4. Send a path param that is not a 24-character hex id. The route answers 422 with the same envelope, and the `errors` entry names the parameter in `property`, such as `roleId`.
+4. Send a path param that is not a UUID. The route answers 422 with the same envelope, and the `errors` entry names the parameter in `property`, such as `roleId`.
 
 ## Related tasks
 
