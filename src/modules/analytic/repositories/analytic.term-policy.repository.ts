@@ -1,95 +1,74 @@
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { DatabaseService } from '@common/database/services/database.service';
-import {
-    EnumTermPolicyStatus,
-    EnumTermPolicyType,
-} from '@generated/prisma-client/client';
+import { EnumPaginationOrderDirectionType } from '@common/pagination/enums/pagination.enum';
+import { EnumTermPolicyStatus, Prisma } from '@generated/prisma-client/client';
+import type { EnumTermPolicyType } from '@generated/prisma-client/client';
+import type { IAnalyticTermPolicyAcceptanceCount } from '@modules/analytic/interfaces/analytic.interface';
 import type { IAnalyticTermPolicyRepository } from '@modules/analytic/interfaces/analytic.term-policy-repository.interface';
-import type {
-    IAnalyticPipelineDate,
-    IAnalyticTermPolicyAcceptanceCount,
-} from '@modules/analytic/interfaces/analytic.interface';
-import { AnalyticPipelineUtil } from '@modules/analytic/utils/analytic.pipeline.util';
 import { Injectable } from '@nestjs/common';
-import { AnalyticTermPolicyAcceptancePipelineSchema } from '@modules/analytic/dtos/analytic.term-policy-acceptance-pipeline.dto';
 
 @Injectable()
 export class AnalyticTermPolicyRepository implements IAnalyticTermPolicyRepository {
-    constructor(
-        private readonly databaseService: DatabaseService,
-        private readonly analyticPipelineUtil: AnalyticPipelineUtil
-    ) {}
+    constructor(private readonly databaseService: DatabaseService) {}
+
+    private acceptanceCountSelect(
+        startDate: Date | null,
+        endDate: Date | null
+    ): {
+        _count: {
+            select: {
+                userAcceptances: {
+                    where: Prisma.TermPolicyUserAcceptanceWhereInput;
+                };
+            };
+        };
+    } {
+        return {
+            _count: {
+                select: {
+                    userAcceptances: {
+                        where: {
+                            ...(startDate !== null &&
+                                endDate !== null && {
+                                    acceptedAt: { gte: startDate, lt: endDate },
+                                }),
+                        },
+                    },
+                },
+            },
+        };
+    }
 
     async findAcceptanceCounts(
         types: EnumTermPolicyType[],
         startDate: Date | null,
         endDate: Date | null
     ): Promise<IAnalyticTermPolicyAcceptanceCount> {
-        const range: {
-            acceptedAt?: {
-                $gte: IAnalyticPipelineDate;
-                $lt: IAnalyticPipelineDate;
-            };
-        } = {};
-        if (startDate !== null && endDate !== null) {
-            const start = this.analyticPipelineUtil.toDate(startDate);
-            const end = this.analyticPipelineUtil.toDate(endDate);
-            range.acceptedAt = { $gte: start, $lt: end };
-        }
-        const result =
-            await this.databaseService.client.termPolicy.aggregateRaw({
-                pipeline: [
-                    {
-                        $match: {
-                            type: { $in: types },
-                            status: EnumTermPolicyStatus.published,
-                        },
-                    },
-                    { $sort: { type: 1, version: -1 } },
-                    { $group: { _id: '$type', id: { $first: '$_id' } } },
-                    {
-                        $lookup: {
-                            from: 'TermPolicyUserAcceptances',
-                            localField: 'id',
-                            foreignField: 'termPolicyId',
-                            pipeline: [{ $match: range }, { $count: 'n' }],
-                            as: 'a',
-                        },
-                    },
-                    {
-                        $group: {
-                            _id: null,
-                            published: { $sum: 1 },
-                            acceptances: {
-                                $sum: { $ifNull: [{ $first: '$a.n' }, 0] },
-                            },
-                        },
-                    },
-                    {
-                        $unionWith: {
-                            coll: 'Users',
-                            pipeline: [
-                                { $match: { deletedAt: null } },
-                                { $count: 'users' },
-                            ],
-                        },
-                    },
-                    {
-                        $group: {
-                            _id: null,
-                            published: { $sum: '$published' },
-                            acceptances: { $sum: '$acceptances' },
-                            users: { $sum: '$users' },
-                        },
-                    },
+        const select = this.acceptanceCountSelect(startDate, endDate);
+        const [policies, users] = await Promise.all([
+            this.databaseService.client.termPolicy.findMany({
+                where: {
+                    type: { in: types },
+                    status: EnumTermPolicyStatus.published,
+                },
+                distinct: [Prisma.TermPolicyScalarFieldEnum.type],
+                orderBy: [
+                    { type: EnumPaginationOrderDirectionType.asc },
+                    { version: EnumPaginationOrderDirectionType.desc },
                 ],
-            });
-        const parsed =
-            AnalyticTermPolicyAcceptancePipelineSchema.safeParse(result);
-        if (!parsed.success) {
-            throw new AppUnknownException(parsed.error);
-        }
+                select,
+            }),
+            this.databaseService.client.user.count({
+                where: { deletedAt: null },
+            }),
+        ]);
 
-        return parsed.data[0] ?? { published: 0, acceptances: 0, users: 0 };
+        return {
+            published: policies.length,
+            acceptances: policies.reduce(
+                (total, policy) => total + policy._count.userAcceptances,
+                0
+            ),
+            users,
+        };
     }
 }

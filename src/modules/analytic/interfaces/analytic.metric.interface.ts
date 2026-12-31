@@ -1,3 +1,4 @@
+import type { EnumPaginationOrderDirectionType } from '@common/pagination/enums/pagination.enum';
 import type {
     EnumNotificationChannel,
     EnumVerificationType,
@@ -165,17 +166,10 @@ export interface IAnalyticWorkspaceSummary {
     activityCount: number;
 }
 
-export type IAnalyticPipelineDate = {
-    $date: string;
-};
-
-export type IAnalyticPipelineObjectId = {
-    $oid: string;
-};
-
-export type IAnalyticPipelineSortStage = {
-    $sort: Record<string, 1 | -1>;
-};
+export interface IAnalyticGroupOrder {
+    isCount: boolean;
+    direction: EnumPaginationOrderDirectionType;
+}
 
 export interface IAnalyticChurnCount {
     deleted: number;

@@ -4,9 +4,12 @@ import {
     EnumActivityLogAction,
     EnumPasswordHistoryType,
     EnumVerificationType,
+    Prisma,
 } from '@generated/prisma-client/client';
 import type { IActivityLogAnalyticActionCount } from '@modules/activity-log/interfaces/activity-log.interface';
 import { AnalyticCountRanges } from '@modules/analytic/constants/analytic.constant';
+import { AnalyticAuthConcurrentSessionsQuerySchema } from '@modules/analytic/dtos/analytic.auth-concurrent-sessions-query.dto';
+import { AnalyticAuthSessionsGroupQuerySchema } from '@modules/analytic/dtos/analytic.auth-sessions-group-query.dto';
 import type { IAnalyticAuthRepository } from '@modules/analytic/interfaces/analytic.auth-repository.interface';
 import type {
     IAnalyticCountBucket,
@@ -15,41 +18,44 @@ import type {
     IAnalyticUsedGroupCount,
     IAnalyticVerificationGroupCount,
 } from '@modules/analytic/interfaces/analytic.interface';
-import { AnalyticPipelineUtil } from '@modules/analytic/utils/analytic.pipeline.util';
+import { AnalyticSqlUtil } from '@modules/analytic/utils/analytic.sql.util';
 import { Injectable } from '@nestjs/common';
-import type { Prisma } from '@generated/prisma-client/client';
-import { AnalyticAuthConcurrentSessionsPipelineSchema } from '@modules/analytic/dtos/analytic.auth-concurrent-sessions-pipeline.dto';
-import { AnalyticAuthMfaAdoptionPipelineSchema } from '@modules/analytic/dtos/analytic.auth-mfa-adoption-pipeline.dto';
-import { AnalyticAuthSessionsGroupPipelineSchema } from '@modules/analytic/dtos/analytic.auth-sessions-group-pipeline.dto';
 
 @Injectable()
 export class AnalyticAuthRepository implements IAnalyticAuthRepository {
     constructor(
         private readonly databaseService: DatabaseService,
-        private readonly analyticPipelineUtil: AnalyticPipelineUtil
+        private readonly analyticSqlUtil: AnalyticSqlUtil
     ) {}
 
-    private activeSessionsInRangeStages(
+    private activeSessionFilter(now: Date, idleSince: Date): Prisma.Sql {
+        const nowDate = this.analyticSqlUtil.toDate(now);
+        const idleSinceDate = this.analyticSqlUtil.toDate(idleSince);
+
+        return Prisma.sql`NOT "isRevoked" AND "expiredAt" > ${nowDate} AND "lastActiveAt" >= ${idleSinceDate}`;
+    }
+
+    private async groupActiveSessions(
+        key: Prisma.Sql,
         startDate: Date,
         endDate: Date,
         now: Date,
         idleSince: Date
-    ): Prisma.InputJsonValue[] {
-        const start = this.analyticPipelineUtil.toDate(startDate);
-        const end = this.analyticPipelineUtil.toDate(endDate);
-        const nowDate = this.analyticPipelineUtil.toDate(now);
-        const idleSinceDate = this.analyticPipelineUtil.toDate(idleSince);
+    ): Promise<IAnalyticGroupCount[]> {
+        const start = this.analyticSqlUtil.toDate(startDate);
+        const end = this.analyticSqlUtil.toDate(endDate);
+        const active = this.activeSessionFilter(now, idleSince);
+        const rows = await this.databaseService.client.$queryRaw`
+            SELECT ${key} AS key, count(*)::int AS count
+            FROM sessions
+            WHERE ${active} AND "createdAt" >= ${start} AND "createdAt" < ${end}
+            GROUP BY 1`;
+        const parsed = AnalyticAuthSessionsGroupQuerySchema.safeParse(rows);
+        if (!parsed.success) {
+            throw new AppUnknownException(parsed.error);
+        }
 
-        return [
-            {
-                $match: {
-                    isRevoked: false,
-                    expiredAt: { $gt: nowDate },
-                    lastActiveAt: { $gte: idleSinceDate },
-                    createdAt: { $gte: start, $lt: end },
-                },
-            },
-        ];
+        return parsed.data;
     }
 
     async countActivityByActions(
@@ -92,42 +98,30 @@ export class AnalyticAuthRepository implements IAnalyticAuthRepository {
         now: Date,
         idleSince: Date
     ): Promise<IAnalyticCountBucket[]> {
-        const lastIndex = AnalyticCountRanges.length - 1;
-        const defaultKey = AnalyticCountRanges[lastIndex]!.key;
-        const nowDate = this.analyticPipelineUtil.toDate(now);
-        const idleSinceDate = this.analyticPipelineUtil.toDate(idleSince);
-        const result = await this.databaseService.client.session.aggregateRaw({
-            pipeline: [
-                {
-                    $match: {
-                        isRevoked: false,
-                        expiredAt: { $gt: nowDate },
-                        lastActiveAt: { $gte: idleSinceDate },
-                    },
-                },
-                { $group: { _id: '$userId', sessions: { $sum: 1 } } },
-                {
-                    $bucket: {
-                        groupBy: '$sessions',
-                        boundaries: AnalyticCountRanges.map(range => range.min),
-                        default: defaultKey,
-                        output: { count: { $sum: 1 } },
-                    },
-                },
-            ],
-        });
+        const rangeMins = AnalyticCountRanges.map(range => range.min);
+        const active = this.activeSessionFilter(now, idleSince);
+        const rows = await this.databaseService.client.$queryRaw`
+            SELECT width_bucket(sessions, ${rangeMins}::int[]) AS bucket, count(*)::int AS count
+            FROM (
+                SELECT count(*)::int AS sessions
+                FROM sessions
+                WHERE ${active}
+                GROUP BY "userId"
+            ) per_user
+            GROUP BY 1`;
         const parsed =
-            AnalyticAuthConcurrentSessionsPipelineSchema.safeParse(result);
+            AnalyticAuthConcurrentSessionsQuerySchema.safeParse(rows);
         if (!parsed.success) {
             throw new AppUnknownException(parsed.error);
         }
 
-        const countById = new Map(parsed.data.map(row => [row._id, row.count]));
+        const countByBucket = new Map(
+            parsed.data.map(row => [row.bucket, row.count])
+        );
 
         return AnalyticCountRanges.map((range, index) => ({
             key: range.key,
-            count:
-                countById.get(index === lastIndex ? range.key : range.min) ?? 0,
+            count: countByBucket.get(index + 1) ?? 0,
         }));
     }
 
@@ -137,30 +131,13 @@ export class AnalyticAuthRepository implements IAnalyticAuthRepository {
         now: Date,
         idleSince: Date
     ): Promise<IAnalyticGroupCount[]> {
-        const activeStages = this.activeSessionsInRangeStages(
+        return this.groupActiveSessions(
+            Prisma.sql`"geoLocation"->>'country'`,
             startDate,
             endDate,
             now,
             idleSince
         );
-        const result = await this.databaseService.client.session.aggregateRaw({
-            pipeline: [
-                ...activeStages,
-                {
-                    $group: {
-                        _id: '$geoLocation.country',
-                        count: { $sum: 1 },
-                    },
-                },
-            ],
-        });
-        const parsed =
-            AnalyticAuthSessionsGroupPipelineSchema.safeParse(result);
-        if (!parsed.success) {
-            throw new AppUnknownException(parsed.error);
-        }
-
-        return parsed.data.map(row => ({ key: row._id, count: row.count }));
     }
 
     async groupSessionsUserAgent(
@@ -169,36 +146,13 @@ export class AnalyticAuthRepository implements IAnalyticAuthRepository {
         now: Date,
         idleSince: Date
     ): Promise<IAnalyticGroupCount[]> {
-        const activeStages = this.activeSessionsInRangeStages(
+        return this.groupActiveSessions(
+            Prisma.sql`coalesce("userAgent"->'browser'->>'name', "userAgent"->'os'->>'name')`,
             startDate,
             endDate,
             now,
             idleSince
         );
-        const result = await this.databaseService.client.session.aggregateRaw({
-            pipeline: [
-                ...activeStages,
-                {
-                    $group: {
-                        _id: {
-                            $ifNull: [
-                                '$userAgent.browser.name',
-                                '$userAgent.os.name',
-                                null,
-                            ],
-                        },
-                        count: { $sum: 1 },
-                    },
-                },
-            ],
-        });
-        const parsed =
-            AnalyticAuthSessionsGroupPipelineSchema.safeParse(result);
-        if (!parsed.success) {
-            throw new AppUnknownException(parsed.error);
-        }
-
-        return parsed.data.map(row => ({ key: row._id, count: row.count }));
     }
 
     async groupVerificationFunnel(
@@ -256,136 +210,22 @@ export class AnalyticAuthRepository implements IAnalyticAuthRepository {
     }
 
     async findMfaAdoption(): Promise<IAnalyticMfaAdoptionCount> {
-        const result = await this.databaseService.client.mfa.aggregateRaw({
-            pipeline: [
-                {
-                    $lookup: {
-                        from: 'Users',
-                        let: { mfaUserId: '$userId' },
-                        pipeline: [
-                            {
-                                $match: {
-                                    $expr: {
-                                        $and: [
-                                            { $eq: ['$_id', '$$mfaUserId'] },
-                                            {
-                                                $eq: [
-                                                    {
-                                                        $ifNull: [
-                                                            '$deletedAt',
-                                                            null,
-                                                        ],
-                                                    },
-                                                    null,
-                                                ],
-                                            },
-                                        ],
-                                    },
-                                },
-                            },
-                            { $limit: 1 },
-                            { $project: { _id: 1 } },
-                        ],
-                        as: 'activeUser',
-                    },
+        const [enabled, total] = await Promise.all([
+            this.databaseService.client.user.count({
+                where: {
+                    deletedAt: null,
+                    mfa: { isNot: null },
+                    OR: [
+                        { mfaTotp: { is: { secret: { not: null } } } },
+                        { mfaPasskeys: { some: {} } },
+                    ],
                 },
-                { $match: { activeUser: { $ne: [] } } },
-                {
-                    $lookup: {
-                        from: 'MfaTotps',
-                        let: { mfaUserId: '$userId' },
-                        pipeline: [
-                            {
-                                $match: {
-                                    $expr: {
-                                        $and: [
-                                            { $eq: ['$userId', '$$mfaUserId'] },
-                                            {
-                                                $ne: [
-                                                    {
-                                                        $ifNull: [
-                                                            '$secret',
-                                                            null,
-                                                        ],
-                                                    },
-                                                    null,
-                                                ],
-                                            },
-                                        ],
-                                    },
-                                },
-                            },
-                            { $limit: 1 },
-                            { $project: { _id: 1 } },
-                        ],
-                        as: 'totp',
-                    },
-                },
-                {
-                    $lookup: {
-                        from: 'MfaPasskeys',
-                        let: { mfaUserId: '$userId' },
-                        pipeline: [
-                            {
-                                $match: {
-                                    $expr: { $eq: ['$userId', '$$mfaUserId'] },
-                                },
-                            },
-                            { $limit: 1 },
-                            { $project: { _id: 1 } },
-                        ],
-                        as: 'passkeys',
-                    },
-                },
-                {
-                    $group: {
-                        _id: null,
-                        enabled: {
-                            $sum: {
-                                $cond: [
-                                    {
-                                        $or: [
-                                            { $gt: [{ $size: '$totp' }, 0] },
-                                            {
-                                                $gt: [
-                                                    { $size: '$passkeys' },
-                                                    0,
-                                                ],
-                                            },
-                                        ],
-                                    },
-                                    1,
-                                    0,
-                                ],
-                            },
-                        },
-                    },
-                },
-                {
-                    $unionWith: {
-                        coll: 'Users',
-                        pipeline: [
-                            { $match: { deletedAt: null } },
-                            { $count: 'total' },
-                        ],
-                    },
-                },
-                {
-                    $group: {
-                        _id: null,
-                        enabled: { $max: '$enabled' },
-                        total: { $max: '$total' },
-                    },
-                },
-            ],
-        });
-        const parsed = AnalyticAuthMfaAdoptionPipelineSchema.safeParse(result);
-        if (!parsed.success) {
-            throw new AppUnknownException(parsed.error);
-        }
+            }),
+            this.databaseService.client.user.count({
+                where: { deletedAt: null },
+            }),
+        ]);
 
-        const [row] = parsed.data;
-
-        return { enabled: row?.enabled ?? 0, total: row?.total ?? 0 };
+        return { enabled, total };
     }
 }

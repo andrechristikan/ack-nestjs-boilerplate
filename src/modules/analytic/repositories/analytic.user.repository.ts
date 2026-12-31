@@ -1,5 +1,4 @@
 import { DatabaseService } from '@common/database/services/database.service';
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import {
     EnumActivityLogAction,
     EnumUserStatus,
@@ -12,18 +11,17 @@ import type {
     IAnalyticVerifiedGroupCount,
 } from '@modules/analytic/interfaces/analytic.interface';
 import type { IAnalyticUserRepository } from '@modules/analytic/interfaces/analytic.user-repository.interface';
-import { AnalyticPipelineUtil } from '@modules/analytic/utils/analytic.pipeline.util';
 import { Injectable } from '@nestjs/common';
-import { AnalyticUserActivePipelineSchema } from '@modules/analytic/dtos/analytic.user-active-pipeline.dto';
-import { AnalyticUserBlockedPipelineSchema } from '@modules/analytic/dtos/analytic.user-blocked-pipeline.dto';
-import { AnalyticUserChurnPipelineSchema } from '@modules/analytic/dtos/analytic.user-churn-pipeline.dto';
 
 @Injectable()
 export class AnalyticUserRepository implements IAnalyticUserRepository {
-    constructor(
-        private readonly databaseService: DatabaseService,
-        private readonly analyticPipelineUtil: AnalyticPipelineUtil
-    ) {}
+    constructor(private readonly databaseService: DatabaseService) {}
+
+    private async countActiveSince(since: Date): Promise<number> {
+        return this.databaseService.client.user.count({
+            where: { deletedAt: null, lastLoginAt: { gte: since } },
+        });
+    }
 
     async countRegistrations(startDate: Date, endDate: Date): Promise<number> {
         return this.databaseService.client.user.count({
@@ -38,136 +36,41 @@ export class AnalyticUserRepository implements IAnalyticUserRepository {
         startDate: Date,
         endDate: Date
     ): Promise<IAnalyticChurnCount> {
-        const start = this.analyticPipelineUtil.toDate(startDate);
-        const end = this.analyticPipelineUtil.toDate(endDate);
-        const result = await this.databaseService.client.user.aggregateRaw({
-            pipeline: [
-                {
-                    $match: {
-                        $or: [
-                            {
-                                signUpAt: { $lt: start },
-                                $or: [
-                                    { deletedAt: null },
-                                    { deletedAt: { $gte: start } },
-                                ],
-                            },
-                            { deletedAt: { $gte: start, $lt: end } },
-                        ],
-                    },
+        const [deleted, total] = await Promise.all([
+            this.databaseService.client.user.count({
+                where: { deletedAt: { gte: startDate, lt: endDate } },
+            }),
+            this.databaseService.client.user.count({
+                where: {
+                    signUpAt: { lt: startDate },
+                    OR: [
+                        { deletedAt: null },
+                        { deletedAt: { gte: startDate } },
+                    ],
                 },
-                {
-                    $group: {
-                        _id: null,
-                        total: {
-                            $sum: {
-                                $cond: [
-                                    {
-                                        $and: [
-                                            { $lt: ['$signUpAt', start] },
-                                            {
-                                                $or: [
-                                                    {
-                                                        $eq: [
-                                                            {
-                                                                $ifNull: [
-                                                                    '$deletedAt',
-                                                                    null,
-                                                                ],
-                                                            },
-                                                            null,
-                                                        ],
-                                                    },
-                                                    {
-                                                        $gte: [
-                                                            '$deletedAt',
-                                                            start,
-                                                        ],
-                                                    },
-                                                ],
-                                            },
-                                        ],
-                                    },
-                                    1,
-                                    0,
-                                ],
-                            },
-                        },
-                        deleted: {
-                            $sum: {
-                                $cond: [
-                                    {
-                                        $and: [
-                                            { $gte: ['$deletedAt', start] },
-                                            { $lt: ['$deletedAt', end] },
-                                        ],
-                                    },
-                                    1,
-                                    0,
-                                ],
-                            },
-                        },
-                    },
-                },
-            ],
-        });
-        const parsed = AnalyticUserChurnPipelineSchema.safeParse(result);
-        if (!parsed.success) {
-            throw new AppUnknownException(parsed.error);
-        }
+            }),
+        ]);
 
-        const [row] = parsed.data;
-
-        return { deleted: row?.deleted ?? 0, total: row?.total ?? 0 };
+        return { deleted, total };
     }
 
     async findBlockedCounts(
         startDate: Date,
         endDate: Date
     ): Promise<IAnalyticBlockedUsers> {
-        const start = this.analyticPipelineUtil.toDate(startDate);
-        const end = this.analyticPipelineUtil.toDate(endDate);
-        const result =
-            await this.databaseService.client.activityLog.aggregateRaw({
-                pipeline: [
-                    {
-                        $match: {
-                            action: EnumActivityLogAction.userBlockedByAdmin,
-                            createdAt: { $gte: start, $lt: end },
-                        },
-                    },
-                    { $count: 'trend' },
-                    {
-                        $unionWith: {
-                            coll: 'Users',
-                            pipeline: [
-                                {
-                                    $match: {
-                                        status: EnumUserStatus.blocked,
-                                        deletedAt: null,
-                                    },
-                                },
-                                { $count: 'current' },
-                            ],
-                        },
-                    },
-                    {
-                        $group: {
-                            _id: null,
-                            trend: { $max: '$trend' },
-                            current: { $max: '$current' },
-                        },
-                    },
-                ],
-            });
-        const parsed = AnalyticUserBlockedPipelineSchema.safeParse(result);
-        if (!parsed.success) {
-            throw new AppUnknownException(parsed.error);
-        }
+        const [trend, current] = await Promise.all([
+            this.databaseService.client.activityLog.count({
+                where: {
+                    action: EnumActivityLogAction.userBlockedByAdmin,
+                    createdAt: { gte: startDate, lt: endDate },
+                },
+            }),
+            this.databaseService.client.user.count({
+                where: { status: EnumUserStatus.blocked, deletedAt: null },
+            }),
+        ]);
 
-        const [row] = parsed.data;
-
-        return { trend: row?.trend ?? 0, current: row?.current ?? 0 };
+        return { trend, current };
     }
 
     async findActiveCounts(
@@ -175,55 +78,13 @@ export class AnalyticUserRepository implements IAnalyticUserRepository {
         weeklySince: Date,
         monthlySince: Date
     ): Promise<IAnalyticActiveUsersCount> {
-        const daily = this.analyticPipelineUtil.toDate(dailySince);
-        const weekly = this.analyticPipelineUtil.toDate(weeklySince);
-        const monthly = this.analyticPipelineUtil.toDate(monthlySince);
-        const result = await this.databaseService.client.user.aggregateRaw({
-            pipeline: [
-                {
-                    $match: {
-                        deletedAt: null,
-                        lastLoginAt: { $gte: monthly },
-                    },
-                },
-                {
-                    $group: {
-                        _id: null,
-                        daily: {
-                            $sum: {
-                                $cond: [
-                                    { $gte: ['$lastLoginAt', daily] },
-                                    1,
-                                    0,
-                                ],
-                            },
-                        },
-                        weekly: {
-                            $sum: {
-                                $cond: [
-                                    { $gte: ['$lastLoginAt', weekly] },
-                                    1,
-                                    0,
-                                ],
-                            },
-                        },
-                        monthly: { $sum: 1 },
-                    },
-                },
-            ],
-        });
-        const parsed = AnalyticUserActivePipelineSchema.safeParse(result);
-        if (!parsed.success) {
-            throw new AppUnknownException(parsed.error);
-        }
+        const [daily, weekly, monthly] = await Promise.all([
+            this.countActiveSince(dailySince),
+            this.countActiveSince(weeklySince),
+            this.countActiveSince(monthlySince),
+        ]);
 
-        const [row] = parsed.data;
-
-        return {
-            daily: row?.daily ?? 0,
-            weekly: row?.weekly ?? 0,
-            monthly: row?.monthly ?? 0,
-        };
+        return { daily, weekly, monthly };
     }
 
     async groupSignUpWith(

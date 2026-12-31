@@ -14,7 +14,6 @@ import { AnalyticAnomalyService } from '@modules/analytic/services/analytic.anom
 import { AnalyticDateService } from '@modules/analytic/services/analytic.date.service';
 import { AnalyticUserRepository } from '@modules/analytic/repositories/analytic.user.repository';
 import { AnalyticUserService } from '@modules/analytic/services/analytic.user.service';
-import { AnalyticPipelineUtil } from '@modules/analytic/utils/analytic.pipeline.util';
 import { AnalyticTermPolicyRepository } from '@modules/analytic/repositories/analytic.term-policy.repository';
 import { AnalyticTermPolicyService } from '@modules/analytic/services/analytic.term-policy.service';
 import { AnalyticSnapshotRepository } from '@modules/analytic/repositories/analytic.snapshot.repository';
@@ -28,6 +27,7 @@ import { AnalyticNotificationRepository } from '@modules/analytic/repositories/a
 import { AnalyticNotificationService } from '@modules/analytic/services/analytic.notification.service';
 import { AnalyticDateUtil } from '@modules/analytic/utils/analytic.date.util';
 import { AnalyticFraudUtil } from '@modules/analytic/utils/analytic.fraud.util';
+import { AnalyticSqlUtil } from '@modules/analytic/utils/analytic.sql.util';
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 
@@ -37,7 +37,7 @@ import { Module } from '@nestjs/common';
         AnalyticCache,
         AnalyticDateUtil,
         AnalyticFraudUtil,
-        AnalyticPipelineUtil,
+        AnalyticSqlUtil,
         AnalyticDateService,
         AnalyticAnomalyService,
         AnalyticFraudService,
