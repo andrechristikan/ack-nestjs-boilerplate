@@ -10,7 +10,7 @@ describe('HelloResponseSchema', () => {
         app: {
             name: 'ACK NestJs Boilerplate',
             env: EnumAppEnvironment.development,
-            timezone: 'UTC',
+            timezone: 'Asia/Jakarta',
         },
         message: {
             availableLanguage: Object.values(EnumMessageLanguage),
@@ -60,18 +60,18 @@ describe('HelloResponseSchema', () => {
     it('declares the description and example of every field', () => {
         expect(HelloResponseSchema.shape.date.meta()).toEqual({
             description: 'Current application date in several representations',
-            example: { iso: '2022-08-10T07:22:17.231Z' },
+            example: { iso: '2022-08-10T14:22:17.231+07:00' },
         });
         expect(HelloResponseSchema.shape.date.shape.iso.meta()).toEqual({
             description: 'Current application date as an ISO-8601 string',
-            example: '2022-08-10T07:22:17.231Z',
+            example: '2022-08-10T14:22:17.231+07:00',
         });
         expect(HelloResponseSchema.shape.app.meta()).toEqual({
             description: 'Application identity and environment',
             example: {
                 name: 'ACK NestJs Boilerplate',
                 env: EnumAppEnvironment.development,
-                timezone: 'UTC',
+                timezone: 'Asia/Jakarta',
             },
         });
         expect(HelloResponseSchema.shape.app.shape.name.meta()).toEqual({
@@ -84,7 +84,7 @@ describe('HelloResponseSchema', () => {
         });
         expect(HelloResponseSchema.shape.app.shape.timezone.meta()).toEqual({
             description: 'Timezone the application clock uses',
-            example: 'UTC',
+            example: 'Asia/Jakarta',
         });
         expect(HelloResponseSchema.shape.message.meta()).toEqual({
             description: 'Message language configuration',

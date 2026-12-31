@@ -8,13 +8,13 @@ export const HelloResponseSchema = z.object({
         .object({
             iso: z.string().meta({
                 description: 'Current application date as an ISO-8601 string',
-                example: '2022-08-10T07:22:17.231Z',
+                example: '2022-08-10T14:22:17.231+07:00',
             }),
         })
         .meta({
             description: 'Current application date in several representations',
             example: {
-                iso: '2022-08-10T07:22:17.231Z',
+                iso: '2022-08-10T14:22:17.231+07:00',
             },
         }),
     app: z
@@ -29,7 +29,7 @@ export const HelloResponseSchema = z.object({
             }),
             timezone: z.string().meta({
                 description: 'Timezone the application clock uses',
-                example: 'UTC',
+                example: 'Asia/Jakarta',
             }),
         })
         .meta({
@@ -37,7 +37,7 @@ export const HelloResponseSchema = z.object({
             example: {
                 name: 'ACK NestJs Boilerplate',
                 env: EnumAppEnvironment.development,
-                timezone: 'UTC',
+                timezone: 'Asia/Jakarta',
             },
         }),
     message: z
