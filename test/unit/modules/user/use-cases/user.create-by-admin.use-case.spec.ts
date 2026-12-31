@@ -485,7 +485,7 @@ describe('UserCreateByAdminUseCase', () => {
             slug: 'w-bramble',
         };
 
-        it('creates the users and their owned workspaces on one tx, in that order', async () => {
+        it('creates the workspaces, the users pointing to them, then the owner memberships on one tx', async () => {
             await expect(
                 useCase['createAdminUsers'](
                     requestContext,
@@ -504,11 +504,17 @@ describe('UserCreateByAdminUseCase', () => {
             expect(
                 workspaceService.createOwnedForUsersInTx
             ).toHaveBeenCalledWith(tx, [owned]);
-            expect(userService.createManyInTx).toHaveBeenCalledBefore(
-                workspaceService.createOwnedForUsersInTx
-            );
+            expect(
+                workspaceService.createOwnerMembersForUsersInTx
+            ).toHaveBeenCalledWith(tx, [owned]);
             expect(
                 workspaceService.createOwnedForUsersInTx
+            ).toHaveBeenCalledBefore(userService.createManyInTx);
+            expect(userService.createManyInTx).toHaveBeenCalledBefore(
+                workspaceService.createOwnerMembersForUsersInTx
+            );
+            expect(
+                workspaceService.createOwnerMembersForUsersInTx
             ).toHaveBeenCalledBefore(outboxService.addManyInTx);
             expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
                 activityEntry,
@@ -552,9 +558,6 @@ describe('UserCreateByAdminUseCase', () => {
             );
             expect(userService.createManyInTx).toHaveBeenCalledBefore(
                 notificationService.createDefaultsManyInTx
-            );
-            expect(mfaService.createManyInTx).toHaveBeenCalledBefore(
-                workspaceService.createOwnedForUsersInTx
             );
         });
 

@@ -163,15 +163,28 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
         let collision: WorkspaceSlugAlreadyExistsException | null = null;
 
         for (let attempt = 0; attempt < attempts; attempt++) {
+            const ownedUsers = this.workspaceUtil.buildOwnedUsers(
+                inputs,
+                attempt
+            );
+
             try {
                 return await this.databaseService.withTransaction(
                     async tx => {
                         // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
+                        await this.workspaceService.createOwnedForUsersInTx(
+                            tx,
+                            ownedUsers
+                        );
                         const user = await this.userService.createInTx(
                             tx,
                             input
                         );
                         await Promise.all([
+                            this.workspaceService.createOwnerMembersForUsersInTx(
+                                tx,
+                                ownedUsers
+                            ),
                             this.mfaService.createManyInTx(tx, inputs),
                             this.passwordHistoryService.createManyInTx(
                                 tx,
@@ -183,14 +196,6 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
                                 input.userId
                             ),
                         ]);
-                        const ownedUsers = this.workspaceUtil.buildOwnedUsers(
-                            inputs,
-                            attempt
-                        );
-                        await this.workspaceService.createOwnedForUsersInTx(
-                            tx,
-                            ownedUsers
-                        );
 
                         if (
                             inputContext.type ===

@@ -129,6 +129,7 @@ export class WorkspaceService {
         return workspace;
     }
 
+    /** Runs before the users are created on `tx`: each user row points to its workspace. */
     async createOwnedForUsersInTx(
         tx: IDatabaseTransactionClient,
         users: IWorkspaceOwnedUser[]
@@ -137,8 +138,18 @@ export class WorkspaceService {
             return;
         }
 
-        // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
         await this.workspaceRepository.createManyInTx(tx, users);
+    }
+
+    /** Runs after the users and their workspaces are created on `tx`: a membership points to both. */
+    async createOwnerMembersForUsersInTx(
+        tx: IDatabaseTransactionClient,
+        users: IWorkspaceOwnedUser[]
+    ): Promise<void> {
+        if (users.length === 0) {
+            return;
+        }
+
         await this.workspaceMemberRepository.createOwnersInTx(tx, users);
     }
 

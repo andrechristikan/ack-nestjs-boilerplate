@@ -195,12 +195,9 @@ describe('WorkspaceService', () => {
             await service.createOwnedForUsersInTx(tx, []);
 
             expect(workspaceRepository.createManyInTx).not.toHaveBeenCalled();
-            expect(
-                workspaceMemberRepository.createOwnersInTx
-            ).not.toHaveBeenCalled();
         });
 
-        it('creates every personal workspace with one call, then every owner membership with one call', async () => {
+        it('creates every personal workspace with one call and no membership', async () => {
             const tx = {} as IDatabaseTransactionClient;
             const owned: IWorkspaceOwnedUser[] = [
                 {
@@ -226,13 +223,41 @@ describe('WorkspaceService', () => {
             );
             expect(
                 workspaceMemberRepository.createOwnersInTx
+            ).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('createOwnerMembersForUsersInTx', () => {
+        it('issues no statement for an empty user list', async () => {
+            const tx = {} as IDatabaseTransactionClient;
+
+            await service.createOwnerMembersForUsersInTx(tx, []);
+
+            expect(
+                workspaceMemberRepository.createOwnersInTx
+            ).not.toHaveBeenCalled();
+        });
+
+        it('creates every owner membership with one call', async () => {
+            const tx = {} as IDatabaseTransactionClient;
+            const owned: IWorkspaceOwnedUser[] = [
+                {
+                    userId: 'user-1',
+                    workspaceId: 'workspace-1',
+                    name: 'User One',
+                    slug: 'user-one',
+                },
+            ];
+
+            await service.createOwnerMembersForUsersInTx(tx, owned);
+
+            expect(
+                workspaceMemberRepository.createOwnersInTx
             ).toHaveBeenCalledTimes(1);
             expect(
                 workspaceMemberRepository.createOwnersInTx
             ).toHaveBeenCalledWith(tx, owned);
-            expect(workspaceRepository.createManyInTx).toHaveBeenCalledBefore(
-                workspaceMemberRepository.createOwnersInTx
-            );
+            expect(workspaceRepository.createManyInTx).not.toHaveBeenCalled();
         });
     });
 
