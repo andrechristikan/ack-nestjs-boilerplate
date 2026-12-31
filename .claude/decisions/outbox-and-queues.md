@@ -83,7 +83,7 @@ Rule: `outbox.md`.
 
 Rule: `effects.md`, Writing; `database.md`; `outbox.md`, Dispatch.
 
-- A non-transactional add after the statement: a crash or a MongoDB failure between the two loses the effect the outbox exists to keep.
+- A non-transactional add after the statement: a crash or a PostgreSQL failure between the two loses the effect the outbox exists to keep.
 - A transaction wrapper on the outbox service that opens the transaction and dispatches after it, with insert-and-dispatch methods on the outbox service for an effect with no business write: the outbox, a kit module, would open a transaction, where the kit opens none.
 - A commit listener registered on `DatabaseService` at boot: it is a publish and subscribe mechanism, which this project does not use.
 - The use case asking the outbox to dispatch after its transaction, with no ids or by its `tx`: a dispatch with no ids costs one more query in every flow, one by `tx` holds `tx` outside its callback, and a forgotten call leaves the row to the sweep.

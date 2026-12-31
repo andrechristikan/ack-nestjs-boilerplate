@@ -262,7 +262,9 @@ export class PaginationQueryUtil {
         }
 
         const lastTerm = resolved[resolved.length - 1]!;
-        const direction = Object.values(lastTerm)[0]!;
+        const direction = this.paginationCursorUtil.direction(
+            Object.values(lastTerm)[0]!
+        );
 
         return [...resolved, { [field]: direction }];
     }

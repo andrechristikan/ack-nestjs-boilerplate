@@ -4,7 +4,7 @@ import type { ActivityLogAdminWorkspaceListRequestDto } from '@modules/activity-
 import { ActivityLogAdminWorkspaceListRequestSchema } from '@modules/activity-log/dtos/request/activity-log.admin-workspace-list.request.dto';
 import { Doc } from '@common/doc/decorators/doc.decorator';
 import { RequestThrottleProtected } from '@common/request/decorators/request.decorator';
-import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 import { ResponsePagination } from '@common/response/decorators/response.decorator';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import { ActivityLogResponseSchema } from '@modules/activity-log/dtos/response/activity-log.response.dto';
@@ -63,7 +63,7 @@ export class ActivityLogAdminController {
     @ApiKeyProtected()
     @Get('/user/:userId/list')
     async listByUser(
-        @Param('userId', { schema: DatabaseMongoIdSchema })
+        @Param('userId', { schema: DatabaseUuidSchema })
         userId: string,
         @Query({ schema: ActivityLogAdminListRequestSchema })
         query: ActivityLogAdminListRequestDto
@@ -99,7 +99,7 @@ export class ActivityLogAdminController {
     @ApiKeyProtected()
     @Get('/workspace/:workspaceId/list')
     async listByWorkspace(
-        @Param('workspaceId', { schema: DatabaseMongoIdSchema })
+        @Param('workspaceId', { schema: DatabaseUuidSchema })
         workspaceId: string,
         @Query({ schema: ActivityLogAdminWorkspaceListRequestSchema })
         query: ActivityLogAdminWorkspaceListRequestDto
@@ -135,7 +135,7 @@ export class ActivityLogAdminController {
     @ApiKeyProtected()
     @Get('/api-key/:apiKeyId/list')
     async listByApiKey(
-        @Param('apiKeyId', { schema: DatabaseMongoIdSchema })
+        @Param('apiKeyId', { schema: DatabaseUuidSchema })
         apiKeyId: string,
         @Query({ schema: ActivityLogAdminListRequestSchema })
         query: ActivityLogAdminListRequestDto

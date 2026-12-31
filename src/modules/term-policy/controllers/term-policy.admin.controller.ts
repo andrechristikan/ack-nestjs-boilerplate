@@ -10,7 +10,7 @@ import {
 } from '@common/request/decorators/request.decorator';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
 import { MessageLanguageSchema } from '@common/message/validations/message.language.validation';
-import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 import {
     Response,
     ResponsePagination,
@@ -163,7 +163,7 @@ export class TermPolicyAdminController {
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
-        @Param('termPolicyId', { schema: DatabaseMongoIdSchema })
+        @Param('termPolicyId', { schema: DatabaseUuidSchema })
         termPolicyId: string
     ): Promise<IResponseReturn<TermPolicy>> {
         return this.termPolicyDeleteByAdminUseCase.execute(
@@ -220,7 +220,7 @@ export class TermPolicyAdminController {
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
-        @Param('termPolicyId', { schema: DatabaseMongoIdSchema })
+        @Param('termPolicyId', { schema: DatabaseUuidSchema })
         termPolicyId: string,
         @Body({ schema: TermPolicyContentRequestSchema })
         body: TermPolicyContentRequestDto
@@ -252,7 +252,7 @@ export class TermPolicyAdminController {
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
-        @Param('termPolicyId', { schema: DatabaseMongoIdSchema })
+        @Param('termPolicyId', { schema: DatabaseUuidSchema })
         termPolicyId: string,
         @Body({ schema: TermPolicyContentRequestSchema })
         body: TermPolicyContentRequestDto
@@ -283,7 +283,7 @@ export class TermPolicyAdminController {
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
-        @Param('termPolicyId', { schema: DatabaseMongoIdSchema })
+        @Param('termPolicyId', { schema: DatabaseUuidSchema })
         termPolicyId: string,
         @Param('language', { schema: MessageLanguageSchema })
         language: EnumMessageLanguage
@@ -313,7 +313,7 @@ export class TermPolicyAdminController {
     @ApiKeyProtected()
     @Get('/content/:termPolicyId/:language/get')
     async getContent(
-        @Param('termPolicyId', { schema: DatabaseMongoIdSchema })
+        @Param('termPolicyId', { schema: DatabaseUuidSchema })
         termPolicyId: string,
         @Param('language', { schema: MessageLanguageSchema })
         language: EnumMessageLanguage
@@ -341,7 +341,7 @@ export class TermPolicyAdminController {
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
-        @Param('termPolicyId', { schema: DatabaseMongoIdSchema })
+        @Param('termPolicyId', { schema: DatabaseUuidSchema })
         termPolicyId: string
     ): Promise<IResponseReturn<void>> {
         return this.termPolicyPublishByAdminUseCase.execute(
@@ -370,7 +370,7 @@ export class TermPolicyAdminController {
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
-        @Param('termPolicyId', { schema: DatabaseMongoIdSchema })
+        @Param('termPolicyId', { schema: DatabaseUuidSchema })
         termPolicyId: string
     ): Promise<IResponseReturn<void>> {
         return this.termPolicyResendEmailByAdminUseCase.execute(

@@ -32,7 +32,7 @@ describe('FeatureFlagGetListByAdminUseCase', () => {
     let useCase: FeatureFlagGetListByAdminUseCase;
 
     const featureFlag: IFeatureFlag = {
-        id: '507f1f77bcf86cd799439011',
+        id: '019b0000-0000-7000-8000-000000000011',
         key: 'loginWithGoogle',
         description: 'Enables Google sign-in',
         isEnable: true,

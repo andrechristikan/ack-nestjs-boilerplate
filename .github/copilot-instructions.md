@@ -57,4 +57,4 @@ From `.claude/rules/discipline.md`, which outranks every other rule:
 - A service injects no other module's util or same-level service; a use case sequences them.
 - A result is one statement, never a first query whose rows drive a second.
 - A row a guard loaded comes from its context, whole, never read again.
-- Every instance is interchangeable: shared state lives in MongoDB or Redis, never in process memory or on local disk; a recurring job is a BullMQ job scheduler.
+- Every instance is interchangeable: shared state lives in PostgreSQL or Redis, never in process memory or on local disk; a recurring job is a BullMQ job scheduler.

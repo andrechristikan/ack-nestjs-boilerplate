@@ -1,22 +1,30 @@
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { DatabaseService } from '@common/database/services/database.service';
-import type { IPaginationQueryOffsetParams } from '@common/pagination/interfaces/pagination.interface';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
+import type { IPaginationQueryOffsetParams } from '@common/pagination/interfaces/pagination.interface';
 import { PaginationOffsetUtil } from '@common/pagination/utils/pagination.offset.util';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import {
     EnumActivityLogAction,
     EnumAnalyticSnapshotSignal,
     EnumPasswordHistoryType,
+    Prisma,
 } from '@generated/prisma-client/client';
-import type { Prisma } from '@generated/prisma-client/client';
 import {
     AnalyticCredentialStuffingActions,
     AnalyticMassRegistrationActions,
 } from '@modules/analytic/constants/analytic.constant';
+import { AnalyticAccountTakeoverQuerySchema } from '@modules/analytic/dtos/analytic.account-takeover-query.dto';
+import { AnalyticCredentialStuffingQuerySchema } from '@modules/analytic/dtos/analytic.credential-stuffing-query.dto';
+import { AnalyticFraudCountQuerySchema } from '@modules/analytic/dtos/analytic.fraud-count-query.dto';
+import { AnalyticRiskScoreQuerySchema } from '@modules/analytic/dtos/analytic.risk-score-query.dto';
+import { AnalyticRiskScoreUserQuerySchema } from '@modules/analytic/dtos/analytic.risk-score-user-query.dto';
+import { AnalyticSessionAfterAdminQuerySchema } from '@modules/analytic/dtos/analytic.session-after-admin-query.dto';
+import { AnalyticSharedFingerprintQuerySchema } from '@modules/analytic/dtos/analytic.shared-fingerprint-query.dto';
 import {
     EnumAnalyticFraudBand,
     EnumAnalyticFraudContributingSignal,
+    EnumAnalyticGroupKey,
 } from '@modules/analytic/enums/analytic.enum';
 import type { IAnalyticFraudRepository } from '@modules/analytic/interfaces/analytic.fraud-repository.interface';
 import type {
@@ -33,285 +41,19 @@ import type {
     IAnalyticSnapshotItem,
     IAnalyticSnapshotItemInput,
 } from '@modules/analytic/interfaces/analytic.interface';
-import { AnalyticPipelineUtil } from '@modules/analytic/utils/analytic.pipeline.util';
+import { AnalyticSqlUtil } from '@modules/analytic/utils/analytic.sql.util';
 import { UserLoginAnalyticActions } from '@modules/user/constants/user.constant';
 import { Injectable } from '@nestjs/common';
 import { Duration } from 'luxon';
-import { AnalyticAccountTakeoverPipelineSchema } from '@modules/analytic/dtos/analytic.account-takeover-pipeline.dto';
-import { AnalyticCredentialStuffingPipelineSchema } from '@modules/analytic/dtos/analytic.credential-stuffing-pipeline.dto';
-import { AnalyticForgotPasswordAbusePipelineSchema } from '@modules/analytic/dtos/analytic.forgot-password-abuse-pipeline.dto';
-import { AnalyticFraudCountPipelineSchema } from '@modules/analytic/dtos/analytic.fraud-count-pipeline.dto';
-import { AnalyticKeyCountPipelineSchema } from '@modules/analytic/dtos/analytic.key-count-pipeline.dto';
-import { AnalyticRiskScorePipelineSchema } from '@modules/analytic/dtos/analytic.risk-score-pipeline.dto';
-import { AnalyticRiskScoreUserPipelineSchema } from '@modules/analytic/dtos/analytic.risk-score-user-pipeline.dto';
-import { AnalyticSessionAfterAdminPipelineSchema } from '@modules/analytic/dtos/analytic.session-after-admin-pipeline.dto';
-import { AnalyticSharedFingerprintPipelineSchema } from '@modules/analytic/dtos/analytic.shared-fingerprint-pipeline.dto';
 
 @Injectable()
 export class AnalyticFraudRepository implements IAnalyticFraudRepository {
     constructor(
         private readonly databaseService: DatabaseService,
         private readonly paginationOffsetUtil: PaginationOffsetUtil,
-        private readonly analyticPipelineUtil: AnalyticPipelineUtil,
+        private readonly analyticSqlUtil: AnalyticSqlUtil,
         private readonly helperDateService: HelperDateService
     ) {}
-
-    private newDeviceLookupStage(windowInMs: number): Prisma.InputJsonValue {
-        return {
-            $lookup: {
-                from: 'DeviceOwnerships',
-                localField: 'userId',
-                foreignField: 'userId',
-                let: { changedAt: '$createdAt' },
-                pipeline: [
-                    {
-                        $match: {
-                            $expr: {
-                                $and: [
-                                    { $gte: ['$createdAt', '$$changedAt'] },
-                                    {
-                                        $lt: [
-                                            '$createdAt',
-                                            {
-                                                $add: [
-                                                    '$$changedAt',
-                                                    windowInMs,
-                                                ],
-                                            },
-                                        ],
-                                    },
-                                ],
-                            },
-                        },
-                    },
-                    { $limit: 1 },
-                    { $project: { _id: 1 } },
-                ],
-                as: 'hit',
-            },
-        };
-    }
-
-    private credentialStuffingStages(
-        range: IAnalyticDateRange,
-        minUniqueAccounts: number
-    ): Prisma.InputJsonValue[] {
-        const start = this.analyticPipelineUtil.toDate(range.startDate);
-        const end = this.analyticPipelineUtil.toDate(range.endDate);
-
-        return [
-            {
-                $match: {
-                    action: { $in: AnalyticCredentialStuffingActions },
-                    createdAt: { $gte: start, $lt: end },
-                },
-            },
-            {
-                $group: {
-                    _id: { $ifNull: ['$ipAddress', 'unknown'] },
-                    users: { $addToSet: '$userId' },
-                    failCount: { $sum: 1 },
-                },
-            },
-            {
-                $project: {
-                    ipAddress: '$_id',
-                    uniqueUsers: { $size: '$users' },
-                    failCount: 1,
-                    userIds: '$users',
-                },
-            },
-            { $match: { uniqueUsers: { $gte: minUniqueAccounts } } },
-        ];
-    }
-
-    private accountTakeoverStages(
-        range: IAnalyticDateRange,
-        newDeviceAfterPasswordChangeInMs: number
-    ): Prisma.InputJsonValue[] {
-        const start = this.analyticPipelineUtil.toDate(range.startDate);
-        const end = this.analyticPipelineUtil.toDate(range.endDate);
-
-        return [
-            {
-                $match: {
-                    type: EnumPasswordHistoryType.profile,
-                    createdAt: { $gte: start, $lt: end },
-                },
-            },
-            this.newDeviceLookupStage(newDeviceAfterPasswordChangeInMs),
-            { $match: { hit: { $ne: [] } } },
-            {
-                $project: {
-                    userId: 1,
-                    passwordChangedAt: {
-                        $dateToString: { date: '$createdAt' },
-                    },
-                },
-            },
-        ];
-    }
-
-    private sessionAfterAdminStages(
-        range: IAnalyticDateRange,
-        sessionAfterAdminRevokeInMs: number
-    ): Prisma.InputJsonValue[] {
-        const start = this.analyticPipelineUtil.toDate(range.startDate);
-        const end = this.analyticPipelineUtil.toDate(range.endDate);
-
-        return [
-            {
-                $match: {
-                    action: {
-                        $in: [
-                            EnumActivityLogAction.userSessionRevokedByAdmin,
-                            EnumActivityLogAction.userAllSessionsRevokedByAdmin,
-                        ],
-                    },
-                    createdAt: { $gte: start, $lt: end },
-                },
-            },
-            {
-                $lookup: {
-                    from: 'ActivityLogs',
-                    localField: 'userId',
-                    foreignField: 'userId',
-                    let: { revokedAt: '$createdAt' },
-                    pipeline: [
-                        {
-                            $match: {
-                                action: { $in: UserLoginAnalyticActions },
-                                $expr: {
-                                    $and: [
-                                        { $gte: ['$createdAt', '$$revokedAt'] },
-                                        {
-                                            $lt: [
-                                                '$createdAt',
-                                                {
-                                                    $add: [
-                                                        '$$revokedAt',
-                                                        sessionAfterAdminRevokeInMs,
-                                                    ],
-                                                },
-                                            ],
-                                        },
-                                    ],
-                                },
-                            },
-                        },
-                        { $sort: { createdAt: 1 } },
-                        { $limit: 1 },
-                        { $project: { createdAt: 1 } },
-                    ],
-                    as: 'login',
-                },
-            },
-            { $unwind: '$login' },
-            {
-                $project: {
-                    userId: 1,
-                    revokedAt: { $dateToString: { date: '$createdAt' } },
-                    loginAt: { $dateToString: { date: '$login.createdAt' } },
-                },
-            },
-        ];
-    }
-
-    private sharedFingerprintStages(
-        minUsersPerFingerprint: number
-    ): Prisma.InputJsonValue[] {
-        return [
-            { $match: { isRevoked: false } },
-            {
-                $group: {
-                    _id: '$deviceId',
-                    userIds: { $addToSet: '$userId' },
-                },
-            },
-            {
-                $match: {
-                    $expr: {
-                        $gte: [{ $size: '$userIds' }, minUsersPerFingerprint],
-                    },
-                },
-            },
-            {
-                $lookup: {
-                    from: 'Devices',
-                    localField: '_id',
-                    foreignField: '_id',
-                    pipeline: [{ $project: { fingerprint: 1 } }],
-                    as: 'device',
-                },
-            },
-            {
-                $project: {
-                    fingerprint: { $first: '$device.fingerprint' },
-                    userCount: { $size: '$userIds' },
-                    userIds: 1,
-                },
-            },
-        ];
-    }
-
-    private ipCountStages(
-        actions: EnumActivityLogAction[],
-        range: IAnalyticDateRange,
-        minCount: number
-    ): Prisma.InputJsonValue[] {
-        const start = this.analyticPipelineUtil.toDate(range.startDate);
-        const end = this.analyticPipelineUtil.toDate(range.endDate);
-
-        return [
-            {
-                $match: {
-                    action: { $in: actions },
-                    ipAddress: { $ne: null },
-                    createdAt: { $gte: start, $lt: end },
-                },
-            },
-            {
-                $group: {
-                    _id: '$ipAddress',
-                    count: { $sum: 1 },
-                    userIds: { $addToSet: '$userId' },
-                },
-            },
-            { $match: { count: { $gte: minCount } } },
-            { $project: { key: '$_id', count: 1, userIds: 1 } },
-        ];
-    }
-
-    private massRegistrationStages(
-        range: IAnalyticDateRange,
-        minAccountsPerIp: number
-    ): Prisma.InputJsonValue[] {
-        return this.ipCountStages(
-            AnalyticMassRegistrationActions,
-            range,
-            minAccountsPerIp
-        );
-    }
-
-    private forgotPasswordAbuseStages(
-        range: IAnalyticDateRange,
-        minUnusedTokens: number
-    ): Prisma.InputJsonValue[] {
-        const start = this.analyticPipelineUtil.toDate(range.startDate);
-        const end = this.analyticPipelineUtil.toDate(range.endDate);
-
-        return [
-            {
-                $match: {
-                    isUsed: false,
-                    createdAt: { $gte: start, $lt: end },
-                },
-            },
-            { $group: { _id: '$userId', tokenCount: { $sum: 1 } } },
-            { $match: { tokenCount: { $gte: minUnusedTokens } } },
-            { $project: { userId: '$_id', tokenCount: 1 } },
-        ];
-    }
 
     private windowBefore(now: Date, windowInMs: number): IAnalyticDateRange {
         const startDate = this.helperDateService.backward(
@@ -322,39 +64,233 @@ export class AnalyticFraudRepository implements IAnalyticFraudRepository {
         return { startDate, endDate: now };
     }
 
-    private unionSignalStage(
-        collection: string,
-        stages: Prisma.InputJsonValue[],
-        signal: EnumAnalyticFraudContributingSignal,
-        userIdField: string
-    ): Prisma.InputJsonValue {
-        return {
-            $unionWith: {
-                coll: collection,
-                pipeline: [
-                    ...stages,
-                    {
-                        $project: {
-                            _id: 0,
-                            userId: userIdField,
-                            signal: { $literal: signal },
-                        },
-                    },
-                ],
-            },
-        };
+    private activityFilter(
+        actions: EnumActivityLogAction[],
+        range: IAnalyticDateRange
+    ): Prisma.Sql {
+        const start = this.analyticSqlUtil.toDate(range.startDate);
+        const end = this.analyticSqlUtil.toDate(range.endDate);
+
+        return Prisma.sql`action = ANY(${actions}::"EnumActivityLogAction"[]) AND "createdAt" >= ${start} AND "createdAt" < ${end}`;
     }
 
-    private async countStages(
-        delegate:
-            | DatabaseService['client']['activityLog']
-            | DatabaseService['client']['passwordHistory'],
-        stages: Prisma.InputJsonValue[]
-    ): Promise<number> {
-        const result = await delegate.aggregateRaw({
-            pipeline: [...stages, { $count: 'n' }],
-        });
-        const parsed = AnalyticFraudCountPipelineSchema.safeParse(result);
+    private credentialStuffing(
+        range: IAnalyticDateRange,
+        minUniqueAccounts: number
+    ): Prisma.Sql {
+        const filter = this.activityFilter(
+            AnalyticCredentialStuffingActions,
+            range
+        );
+
+        return Prisma.sql`
+            SELECT
+                coalesce(host("ipAddress"), ${EnumAnalyticGroupKey.unknown}) AS "ipAddress",
+                count(DISTINCT "userId")::int AS "uniqueUsers",
+                count(*)::int AS "failCount"
+            FROM activity_logs
+            WHERE ${filter}
+            GROUP BY 1
+            HAVING count(DISTINCT "userId") >= ${minUniqueAccounts}`;
+    }
+
+    private accountTakeover(
+        range: IAnalyticDateRange,
+        newDeviceAfterPasswordChangeInMs: number
+    ): Prisma.Sql {
+        const start = this.analyticSqlUtil.toDate(range.startDate);
+        const end = this.analyticSqlUtil.toDate(range.endDate);
+
+        return Prisma.sql`
+            SELECT changed.id, changed."userId", changed."createdAt" AS "passwordChangedAt"
+            FROM password_histories changed
+            WHERE changed.type = ${EnumPasswordHistoryType.profile}::"EnumPasswordHistoryType"
+                AND changed."createdAt" >= ${start} AND changed."createdAt" < ${end}
+                AND EXISTS (
+                    SELECT 1 FROM device_ownerships owned
+                    WHERE owned."userId" = changed."userId"
+                        AND owned."createdAt" >= changed."createdAt"
+                        AND owned."createdAt" < changed."createdAt" + make_interval(secs => ${newDeviceAfterPasswordChangeInMs}::float8 / 1000)
+                )`;
+    }
+
+    private sessionAfterAdmin(
+        range: IAnalyticDateRange,
+        sessionAfterAdminRevokeInMs: number
+    ): Prisma.Sql {
+        const filter = this.activityFilter(
+            [
+                EnumActivityLogAction.userSessionRevokedByAdmin,
+                EnumActivityLogAction.userAllSessionsRevokedByAdmin,
+            ],
+            range
+        );
+
+        return Prisma.sql`
+            SELECT revoked.id, revoked."userId", revoked."createdAt" AS "revokedAt", login."createdAt" AS "loginAt"
+            FROM (SELECT id, "userId", "createdAt" FROM activity_logs WHERE ${filter}) revoked
+            CROSS JOIN LATERAL (
+                SELECT "createdAt" FROM activity_logs
+                WHERE "userId" = revoked."userId"
+                    AND action = ANY(${UserLoginAnalyticActions}::"EnumActivityLogAction"[])
+                    AND "createdAt" >= revoked."createdAt"
+                    AND "createdAt" < revoked."createdAt" + make_interval(secs => ${sessionAfterAdminRevokeInMs}::float8 / 1000)
+                ORDER BY "createdAt"
+                LIMIT 1
+            ) login`;
+    }
+
+    private nearLockoutUsers(minAttempt: number, now: Date): Prisma.Sql {
+        const nowDate = this.analyticSqlUtil.toDate(now);
+
+        return Prisma.sql`
+            SELECT id AS "userId" FROM users
+            WHERE "deletedAt" IS NULL AND ("passwordAttempt" >= ${minAttempt} OR "passwordLockedUntil" > ${nowDate})`;
+    }
+
+    private credentialStuffingUsers(
+        range: IAnalyticDateRange,
+        minUniqueAccounts: number
+    ): Prisma.Sql {
+        const filter = this.activityFilter(
+            AnalyticCredentialStuffingActions,
+            range
+        );
+        const flagged = this.credentialStuffing(range, minUniqueAccounts);
+
+        return Prisma.sql`
+            SELECT "userId" FROM activity_logs
+            WHERE ${filter}
+                AND coalesce(host("ipAddress"), ${EnumAnalyticGroupKey.unknown}) IN (SELECT "ipAddress" FROM (${flagged}) flagged)`;
+    }
+
+    private sharedFingerprintUsers(minUsersPerFingerprint: number): Prisma.Sql {
+        return Prisma.sql`
+            SELECT "userId" FROM device_ownerships
+            WHERE NOT "isRevoked" AND "deviceId" IN (
+                SELECT "deviceId" FROM device_ownerships
+                WHERE NOT "isRevoked"
+                GROUP BY "deviceId"
+                HAVING count(*) >= ${minUsersPerFingerprint}
+            )`;
+    }
+
+    private massRegistrationUsers(
+        range: IAnalyticDateRange,
+        minAccountsPerIp: number
+    ): Prisma.Sql {
+        const filter = this.activityFilter(
+            AnalyticMassRegistrationActions,
+            range
+        );
+
+        return Prisma.sql`
+            SELECT "userId" FROM activity_logs
+            WHERE ${filter} AND "ipAddress" IN (
+                SELECT "ipAddress" FROM activity_logs
+                WHERE ${filter} AND "ipAddress" IS NOT NULL
+                GROUP BY "ipAddress"
+                HAVING count(*) >= ${minAccountsPerIp}
+            )`;
+    }
+
+    private forgotPasswordAbuseUsers(
+        range: IAnalyticDateRange,
+        minUnusedTokens: number
+    ): Prisma.Sql {
+        const start = this.analyticSqlUtil.toDate(range.startDate);
+        const end = this.analyticSqlUtil.toDate(range.endDate);
+
+        return Prisma.sql`
+            SELECT "userId" FROM forgot_passwords
+            WHERE NOT "isUsed" AND "createdAt" >= ${start} AND "createdAt" < ${end}
+            GROUP BY "userId"
+            HAVING count(*) >= ${minUnusedTokens}`;
+    }
+
+    private signalUsers(
+        source: Prisma.Sql,
+        signal: EnumAnalyticFraudContributingSignal
+    ): Prisma.Sql {
+        return Prisma.sql`SELECT "userId", ${signal}::text AS signal FROM (${source}) source`;
+    }
+
+    private riskSignals(options: IAnalyticRiskScoreOptions): Prisma.Sql {
+        const { now } = options;
+        const lookback = this.windowBefore(now, options.riskScore.lookbackInMs);
+        const credentialStuffingRange = this.windowBefore(
+            now,
+            options.credentialStuffing.windowInMs
+        );
+        const massRegistrationRange = this.windowBefore(
+            now,
+            options.massRegistration.windowInMs
+        );
+        const forgotPasswordRange = this.windowBefore(
+            now,
+            options.forgotPasswordTokenAbuse.windowInMs
+        );
+        const nearLockout = this.nearLockoutUsers(
+            options.nearLockoutMinAttempt,
+            now
+        );
+        const sessionAfterAdmin = this.sessionAfterAdmin(
+            lookback,
+            options.sessionAfterAdmin.sessionAfterAdminRevokeInMs
+        );
+        const impossibleTravel = this.analyticSqlUtil.impossibleTravel(
+            lookback,
+            options.impossibleTravel
+        );
+        const accountTakeover = this.accountTakeover(
+            lookback,
+            options.accountTakeover.newDeviceAfterPasswordChangeInMs
+        );
+        const credentialStuffing = this.credentialStuffingUsers(
+            credentialStuffingRange,
+            options.credentialStuffing.minUniqueAccounts
+        );
+        const sharedFingerprint = this.sharedFingerprintUsers(
+            options.sharedFingerprint.minUsersPerFingerprint
+        );
+        const massRegistration = this.massRegistrationUsers(
+            massRegistrationRange,
+            options.massRegistration.minAccountsPerIp
+        );
+        const forgotPasswordAbuse = this.forgotPasswordAbuseUsers(
+            forgotPasswordRange,
+            options.forgotPasswordTokenAbuse.minUnusedTokens
+        );
+        const signal = EnumAnalyticFraudContributingSignal;
+
+        return Prisma.join(
+            [
+                this.signalUsers(nearLockout, signal.nearLockout),
+                this.signalUsers(sessionAfterAdmin, signal.sessionAfterAdmin),
+                this.signalUsers(impossibleTravel, signal.impossibleTravel),
+                this.signalUsers(
+                    accountTakeover,
+                    signal.newDeviceAfterPasswordChange
+                ),
+                this.signalUsers(
+                    credentialStuffing,
+                    signal.credentialStuffingIp
+                ),
+                this.signalUsers(sharedFingerprint, signal.sharedFingerprint),
+                this.signalUsers(massRegistration, signal.massRegistrationIp),
+                this.signalUsers(
+                    forgotPasswordAbuse,
+                    signal.forgotPasswordAbuse
+                ),
+            ],
+            ' UNION '
+        );
+    }
+
+    private async countRows(source: Prisma.Sql): Promise<number> {
+        const rows = await this.databaseService.client
+            .$queryRaw`SELECT count(*)::int AS n FROM (${source}) g`;
+        const parsed = AnalyticFraudCountQuerySchema.safeParse(rows);
         if (!parsed.success) {
             throw new AppUnknownException(parsed.error);
         }
@@ -362,15 +298,66 @@ export class AnalyticFraudRepository implements IAnalyticFraudRepository {
         return parsed.data[0]?.n ?? 0;
     }
 
+    private async countIp(
+        actions: EnumActivityLogAction[],
+        range: IAnalyticDateRange,
+        minCount: number
+    ): Promise<number> {
+        const rows = await this.databaseService.client.activityLog.groupBy({
+            by: ['ipAddress'],
+            where: {
+                action: { in: actions },
+                ipAddress: { not: null },
+                createdAt: { gte: range.startDate, lt: range.endDate },
+            },
+            having: { ipAddress: { _count: { gte: minCount } } },
+        });
+
+        return rows.length;
+    }
+
+    private async findIpOffset(
+        actions: EnumActivityLogAction[],
+        range: IAnalyticDateRange,
+        minCount: number,
+        params: IPaginationQueryOffsetParams
+    ): Promise<IResponsePaginationReturn<IAnalyticMassRegistration>> {
+        const order = this.analyticSqlUtil.groupOrder(params.orderBy, 'count');
+        const [rows, total] = await Promise.all([
+            this.databaseService.client.activityLog.groupBy({
+                by: ['ipAddress'],
+                where: {
+                    action: { in: actions },
+                    ipAddress: { not: null },
+                    createdAt: { gte: range.startDate, lt: range.endDate },
+                },
+                having: { ipAddress: { _count: { gte: minCount } } },
+                _count: { ipAddress: true },
+                orderBy: order.map(({ isCount, direction }) =>
+                    isCount
+                        ? { _count: { ipAddress: direction } }
+                        : { ipAddress: direction }
+                ),
+                skip: params.skip,
+                take: params.limit,
+            }),
+            this.countIp(actions, range, minCount),
+        ]);
+        const data = rows.map(row => ({
+            key: row.ipAddress!,
+            count: row._count.ipAddress,
+        }));
+
+        return this.paginationOffsetUtil.page(data, total, params);
+    }
+
     async countCredentialStuffing(
         range: IAnalyticDateRange,
         minUniqueAccounts: number
     ): Promise<number> {
-        const stages = this.credentialStuffingStages(range, minUniqueAccounts);
-        return this.countStages(
-            this.databaseService.client.activityLog,
-            stages
-        );
+        const source = this.credentialStuffing(range, minUniqueAccounts);
+
+        return this.countRows(source);
     }
 
     async findCredentialStuffingOffset(
@@ -378,41 +365,30 @@ export class AnalyticFraudRepository implements IAnalyticFraudRepository {
         minUniqueAccounts: number,
         params: IPaginationQueryOffsetParams
     ): Promise<IResponsePaginationReturn<IAnalyticCredentialStuffing>> {
-        const stages = this.credentialStuffingStages(range, minUniqueAccounts);
-        const result =
-            await this.databaseService.client.activityLog.aggregateRaw({
-                pipeline: [
-                    ...stages,
-                    this.analyticPipelineUtil.pageStage(params, '_id'),
-                ],
-            });
-        const parsed =
-            AnalyticCredentialStuffingPipelineSchema.safeParse(result);
+        const source = this.credentialStuffing(range, minUniqueAccounts);
+        const query = this.analyticSqlUtil.page(source, params, 'ipAddress');
+        const [rows, total] = await Promise.all([
+            this.databaseService.client.$queryRaw(query),
+            this.countRows(source),
+        ]);
+        const parsed = AnalyticCredentialStuffingQuerySchema.safeParse(rows);
         if (!parsed.success) {
             throw new AppUnknownException(parsed.error);
         }
 
-        const [row] = parsed.data;
-
-        return this.paginationOffsetUtil.page(
-            row?.data ?? [],
-            row?.total[0]?.n ?? 0,
-            params
-        );
+        return this.paginationOffsetUtil.page(parsed.data, total, params);
     }
 
     async countAccountTakeover(
         range: IAnalyticDateRange,
         newDeviceAfterPasswordChangeInMs: number
     ): Promise<number> {
-        const stages = this.accountTakeoverStages(
+        const source = this.accountTakeover(
             range,
             newDeviceAfterPasswordChangeInMs
         );
-        return this.countStages(
-            this.databaseService.client.passwordHistory,
-            stages
-        );
+
+        return this.countRows(source);
     }
 
     async findAccountTakeoverOffset(
@@ -420,49 +396,41 @@ export class AnalyticFraudRepository implements IAnalyticFraudRepository {
         newDeviceAfterPasswordChangeInMs: number,
         params: IPaginationQueryOffsetParams
     ): Promise<IResponsePaginationReturn<IAnalyticAccountTakeover>> {
-        const stages = this.accountTakeoverStages(
+        const source = this.accountTakeover(
             range,
             newDeviceAfterPasswordChangeInMs
         );
-        const result =
-            await this.databaseService.client.passwordHistory.aggregateRaw({
-                pipeline: [
-                    ...stages,
-                    this.analyticPipelineUtil.pageStage(params, '_id'),
-                ],
-            });
-        const parsed = AnalyticAccountTakeoverPipelineSchema.safeParse(result);
+        const query = this.analyticSqlUtil.page(source, params, 'id');
+        const [rows, total] = await Promise.all([
+            this.databaseService.client.$queryRaw(query),
+            this.countRows(source),
+        ]);
+        const parsed = AnalyticAccountTakeoverQuerySchema.safeParse(rows);
         if (!parsed.success) {
             throw new AppUnknownException(parsed.error);
         }
 
-        const [row] = parsed.data;
+        const data = parsed.data.map(row => ({
+            userId: row.userId,
+            indicatorCodes: [
+                EnumAnalyticFraudContributingSignal.newDeviceAfterPasswordChange,
+            ],
+            passwordChangedAt: row.passwordChangedAt,
+        }));
 
-        return this.paginationOffsetUtil.page(
-            (row?.data ?? []).map(item => ({
-                userId: item.userId,
-                indicatorCodes: [
-                    EnumAnalyticFraudContributingSignal.newDeviceAfterPasswordChange,
-                ],
-                passwordChangedAt: item.passwordChangedAt,
-            })),
-            row?.total[0]?.n ?? 0,
-            params
-        );
+        return this.paginationOffsetUtil.page(data, total, params);
     }
 
     async countSessionAfterAdmin(
         range: IAnalyticDateRange,
         sessionAfterAdminRevokeInMs: number
     ): Promise<number> {
-        const stages = this.sessionAfterAdminStages(
+        const source = this.sessionAfterAdmin(
             range,
             sessionAfterAdminRevokeInMs
         );
-        return this.countStages(
-            this.databaseService.client.activityLog,
-            stages
-        );
+
+        return this.countRows(source);
     }
 
     async findSessionAfterAdminOffset(
@@ -470,42 +438,37 @@ export class AnalyticFraudRepository implements IAnalyticFraudRepository {
         sessionAfterAdminRevokeInMs: number,
         params: IPaginationQueryOffsetParams
     ): Promise<IResponsePaginationReturn<IAnalyticSessionAfterAdmin>> {
-        const stages = this.sessionAfterAdminStages(
+        const source = this.sessionAfterAdmin(
             range,
             sessionAfterAdminRevokeInMs
         );
-        const result =
-            await this.databaseService.client.activityLog.aggregateRaw({
-                pipeline: [
-                    ...stages,
-                    this.analyticPipelineUtil.pageStage(params, '_id'),
-                ],
-            });
-        const parsed =
-            AnalyticSessionAfterAdminPipelineSchema.safeParse(result);
+        const query = this.analyticSqlUtil.page(source, params, 'id');
+        const [rows, total] = await Promise.all([
+            this.databaseService.client.$queryRaw(query),
+            this.countRows(source),
+        ]);
+        const parsed = AnalyticSessionAfterAdminQuerySchema.safeParse(rows);
         if (!parsed.success) {
             throw new AppUnknownException(parsed.error);
         }
 
-        const [row] = parsed.data;
-
-        return this.paginationOffsetUtil.page(
-            row?.data ?? [],
-            row?.total[0]?.n ?? 0,
-            params
-        );
+        return this.paginationOffsetUtil.page(parsed.data, total, params);
     }
 
     async findSharedFingerprints(
         minUsersPerFingerprint: number
     ): Promise<IAnalyticSharedFingerprint[]> {
-        const pipeline = this.sharedFingerprintStages(minUsersPerFingerprint);
-        const result =
-            await this.databaseService.client.deviceOwnership.aggregateRaw({
-                pipeline,
-            });
-        const parsed =
-            AnalyticSharedFingerprintPipelineSchema.safeParse(result);
+        const rows = await this.databaseService.client.$queryRaw`
+            SELECT
+                devices.fingerprint,
+                count(*)::int AS "userCount",
+                array_agg(owned."userId"::text ORDER BY owned."userId") AS "userIds"
+            FROM device_ownerships owned
+            JOIN devices ON devices.id = owned."deviceId"
+            WHERE NOT owned."isRevoked"
+            GROUP BY devices.id, devices.fingerprint
+            HAVING count(*) >= ${minUsersPerFingerprint}`;
+        const parsed = AnalyticSharedFingerprintQuerySchema.safeParse(rows);
         if (!parsed.success) {
             throw new AppUnknownException(parsed.error);
         }
@@ -517,17 +480,11 @@ export class AnalyticFraudRepository implements IAnalyticFraudRepository {
         range: IAnalyticDateRange,
         minAccountsPerIp: number
     ): Promise<number> {
-        const rows = await this.databaseService.client.activityLog.groupBy({
-            by: ['ipAddress'],
-            where: {
-                action: { in: AnalyticMassRegistrationActions },
-                ipAddress: { not: null },
-                createdAt: { gte: range.startDate, lt: range.endDate },
-            },
-            having: { ipAddress: { _count: { gte: minAccountsPerIp } } },
-        });
-
-        return rows.length;
+        return this.countIp(
+            AnalyticMassRegistrationActions,
+            range,
+            minAccountsPerIp
+        );
     }
 
     async findMassRegistrationOffset(
@@ -535,24 +492,10 @@ export class AnalyticFraudRepository implements IAnalyticFraudRepository {
         minAccountsPerIp: number,
         params: IPaginationQueryOffsetParams
     ): Promise<IResponsePaginationReturn<IAnalyticMassRegistration>> {
-        const stages = this.massRegistrationStages(range, minAccountsPerIp);
-        const result =
-            await this.databaseService.client.activityLog.aggregateRaw({
-                pipeline: [
-                    ...stages,
-                    this.analyticPipelineUtil.pageStage(params, '_id'),
-                ],
-            });
-        const parsed = AnalyticKeyCountPipelineSchema.safeParse(result);
-        if (!parsed.success) {
-            throw new AppUnknownException(parsed.error);
-        }
-
-        const [row] = parsed.data;
-
-        return this.paginationOffsetUtil.page(
-            row?.data ?? [],
-            row?.total[0]?.n ?? 0,
+        return this.findIpOffset(
+            AnalyticMassRegistrationActions,
+            range,
+            minAccountsPerIp,
             params
         );
     }
@@ -561,17 +504,11 @@ export class AnalyticFraudRepository implements IAnalyticFraudRepository {
         range: IAnalyticDateRange,
         minRequestsPerIp: number
     ): Promise<number> {
-        const rows = await this.databaseService.client.activityLog.groupBy({
-            by: ['ipAddress'],
-            where: {
-                action: EnumActivityLogAction.userPasswordResetRequested,
-                ipAddress: { not: null },
-                createdAt: { gte: range.startDate, lt: range.endDate },
-            },
-            having: { ipAddress: { _count: { gte: minRequestsPerIp } } },
-        });
-
-        return rows.length;
+        return this.countIp(
+            [EnumActivityLogAction.userPasswordResetRequested],
+            range,
+            minRequestsPerIp
+        );
     }
 
     async findPasswordResetEnumerationOffset(
@@ -579,28 +516,10 @@ export class AnalyticFraudRepository implements IAnalyticFraudRepository {
         minRequestsPerIp: number,
         params: IPaginationQueryOffsetParams
     ): Promise<IResponsePaginationReturn<IAnalyticPasswordResetEnumeration>> {
-        const stages = this.ipCountStages(
+        return this.findIpOffset(
             [EnumActivityLogAction.userPasswordResetRequested],
             range,
-            minRequestsPerIp
-        );
-        const result =
-            await this.databaseService.client.activityLog.aggregateRaw({
-                pipeline: [
-                    ...stages,
-                    this.analyticPipelineUtil.pageStage(params, '_id'),
-                ],
-            });
-        const parsed = AnalyticKeyCountPipelineSchema.safeParse(result);
-        if (!parsed.success) {
-            throw new AppUnknownException(parsed.error);
-        }
-
-        const [row] = parsed.data;
-
-        return this.paginationOffsetUtil.page(
-            row?.data ?? [],
-            row?.total[0]?.n ?? 0,
+            minRequestsPerIp,
             params
         );
     }
@@ -626,87 +545,50 @@ export class AnalyticFraudRepository implements IAnalyticFraudRepository {
         minUnusedTokens: number,
         params: IPaginationQueryOffsetParams
     ): Promise<IResponsePaginationReturn<IAnalyticForgotPasswordAbuse>> {
-        const stages = this.forgotPasswordAbuseStages(range, minUnusedTokens);
-        const result =
-            await this.databaseService.client.forgotPassword.aggregateRaw({
-                pipeline: [
-                    ...stages,
-                    this.analyticPipelineUtil.pageStage(params, '_id'),
-                ],
-            });
-        const parsed =
-            AnalyticForgotPasswordAbusePipelineSchema.safeParse(result);
-        if (!parsed.success) {
-            throw new AppUnknownException(parsed.error);
-        }
-
-        const [row] = parsed.data;
-
-        return this.paginationOffsetUtil.page(
-            row?.data ?? [],
-            row?.total[0]?.n ?? 0,
-            params
+        const order = this.analyticSqlUtil.groupOrder(
+            params.orderBy,
+            'tokenCount'
         );
+        const [rows, total] = await Promise.all([
+            this.databaseService.client.forgotPassword.groupBy({
+                by: ['userId'],
+                where: {
+                    isUsed: false,
+                    createdAt: { gte: range.startDate, lt: range.endDate },
+                },
+                having: { userId: { _count: { gte: minUnusedTokens } } },
+                _count: { userId: true },
+                orderBy: order.map(({ isCount, direction }) =>
+                    isCount
+                        ? { _count: { userId: direction } }
+                        : { userId: direction }
+                ),
+                skip: params.skip,
+                take: params.limit,
+            }),
+            this.countForgotPasswordAbuse(range, minUnusedTokens),
+        ]);
+        const data = rows.map(row => ({
+            userId: row.userId,
+            tokenCount: row._count.userId,
+        }));
+
+        return this.paginationOffsetUtil.page(data, total, params);
     }
 
     async findRiskScoreByUser(
         userId: string
     ): Promise<IAnalyticSnapshotItem<IAnalyticFraudRiskScore> | null> {
-        const signal = EnumAnalyticSnapshotSignal.riskScore;
-        const id = this.analyticPipelineUtil.toObjectId(userId);
-        const result = await this.databaseService.client.user.aggregateRaw({
-            pipeline: [
-                {
-                    $match: {
-                        _id: id,
-                        deletedAt: null,
-                    },
-                },
-                {
-                    $lookup: {
-                        from: 'AnalyticSnapshots',
-                        pipeline: [
-                            { $match: { signal } },
-                            { $project: { _id: 0, runId: 1, computedAt: 1 } },
-                        ],
-                        as: 'header',
-                    },
-                },
-                {
-                    $lookup: {
-                        from: 'AnalyticSnapshotItems',
-                        let: { runId: { $first: '$header.runId' } },
-                        pipeline: [
-                            {
-                                $match: {
-                                    $expr: {
-                                        $and: [
-                                            { $eq: ['$signal', signal] },
-                                            { $eq: ['$runId', '$$runId'] },
-                                            { $eq: ['$key', userId] },
-                                        ],
-                                    },
-                                },
-                            },
-                            { $limit: 1 },
-                        ],
-                        as: 'item',
-                    },
-                },
-                {
-                    $project: {
-                        _id: 0,
-                        computedAt: {
-                            $dateToString: {
-                                date: { $first: '$header.computedAt' },
-                            },
-                        },
-                        data: { $ifNull: [{ $first: '$item.data' }, null] },
-                    },
-                },
-            ],
-        });
-        const parsed = AnalyticRiskScoreUserPipelineSchema.safeParse(result);
+        const rows = await this.databaseService.client.$queryRaw`
+            SELECT header."computedAt", item.data
+            FROM users
+            LEFT JOIN analytic_snapshots header
+                ON header.signal = ${EnumAnalyticSnapshotSignal.riskScore}::"EnumAnalyticSnapshotSignal"
+            LEFT JOIN analytic_snapshot_items item
+                ON item.signal = header.signal AND item."runId" = header."runId" AND item.key = users.id::text
+            WHERE users.id = ${userId}::uuid AND users."deletedAt" IS NULL
+            LIMIT 1`;
+        const parsed = AnalyticRiskScoreUserQuerySchema.safeParse(rows);
         if (!parsed.success) {
             throw new AppUnknownException(parsed.error);
         }
@@ -722,207 +604,36 @@ export class AnalyticFraudRepository implements IAnalyticFraudRepository {
     async findRiskScoreCandidates(
         options: IAnalyticRiskScoreOptions
     ): Promise<IAnalyticSnapshotItemInput<IAnalyticFraudRiskScore>[]> {
-        const { now, weights, bands } = options;
-        const signal = EnumAnalyticFraudContributingSignal;
-        const lookback = this.windowBefore(now, options.riskScore.lookbackInMs);
-        const credentialStuffingRange = this.windowBefore(
-            now,
-            options.credentialStuffing.windowInMs
-        );
-        const massRegistrationRange = this.windowBefore(
-            now,
-            options.massRegistration.windowInMs
-        );
-        const forgotPasswordRange = this.windowBefore(
-            now,
-            options.forgotPasswordTokenAbuse.windowInMs
-        );
-        const nowDate = this.analyticPipelineUtil.toDate(now);
-        const sessionAfterAdminStages = this.sessionAfterAdminStages(
-            lookback,
-            options.sessionAfterAdmin.sessionAfterAdminRevokeInMs
-        );
-        const impossibleTravelStages =
-            this.analyticPipelineUtil.impossibleTravelStages(
-                lookback,
-                options.impossibleTravel
-            );
-        const accountTakeoverStages = this.accountTakeoverStages(
-            lookback,
-            options.accountTakeover.newDeviceAfterPasswordChangeInMs
-        );
-        const credentialStuffingStages = this.credentialStuffingStages(
-            credentialStuffingRange,
-            options.credentialStuffing.minUniqueAccounts
-        );
-        const sharedFingerprintStages = this.sharedFingerprintStages(
-            options.sharedFingerprint.minUsersPerFingerprint
-        );
-        const massRegistrationStages = this.massRegistrationStages(
-            massRegistrationRange,
-            options.massRegistration.minAccountsPerIp
-        );
-        const forgotPasswordAbuseStages = this.forgotPasswordAbuseStages(
-            forgotPasswordRange,
-            options.forgotPasswordTokenAbuse.minUnusedTokens
-        );
-        const sessionAfterAdminUnion = this.unionSignalStage(
-            'ActivityLogs',
-            sessionAfterAdminStages,
-            signal.sessionAfterAdmin,
-            '$userId'
-        );
-        const impossibleTravelUnion = this.unionSignalStage(
-            'Sessions',
-            impossibleTravelStages,
-            signal.impossibleTravel,
-            '$userId'
-        );
-        const accountTakeoverUnion = this.unionSignalStage(
-            'PasswordHistories',
-            accountTakeoverStages,
-            signal.newDeviceAfterPasswordChange,
-            '$userId'
-        );
-        const credentialStuffingUnion = this.unionSignalStage(
-            'ActivityLogs',
-            [...credentialStuffingStages, { $unwind: '$userIds' }],
-            signal.credentialStuffingIp,
-            '$userIds'
-        );
-        const sharedFingerprintUnion = this.unionSignalStage(
-            'DeviceOwnerships',
-            [...sharedFingerprintStages, { $unwind: '$userIds' }],
-            signal.sharedFingerprint,
-            '$userIds'
-        );
-        const massRegistrationUnion = this.unionSignalStage(
-            'ActivityLogs',
-            [...massRegistrationStages, { $unwind: '$userIds' }],
-            signal.massRegistrationIp,
-            '$userIds'
-        );
-        const forgotPasswordAbuseUnion = this.unionSignalStage(
-            'ForgotPasswords',
-            forgotPasswordAbuseStages,
-            signal.forgotPasswordAbuse,
-            '$userId'
-        );
-        const weightBranches = Object.entries(weights).map(
-            ([name, weight]) => ({
-                case: { $eq: ['$$hit', name] },
-                then: weight,
-            })
-        );
-        const pipeline: Prisma.InputJsonValue[] = [
-            {
-                $match: {
-                    $or: [
-                        {
-                            passwordAttempt: {
-                                $gte: options.nearLockoutMinAttempt,
-                            },
-                        },
-                        { passwordLockedUntil: { $gt: nowDate } },
-                    ],
-                },
-            },
-            {
-                $project: {
-                    _id: 0,
-                    userId: '$_id',
-                    signal: { $literal: signal.nearLockout },
-                },
-            },
-            sessionAfterAdminUnion,
-            impossibleTravelUnion,
-            accountTakeoverUnion,
-            credentialStuffingUnion,
-            sharedFingerprintUnion,
-            massRegistrationUnion,
-            forgotPasswordAbuseUnion,
-            {
-                $group: {
-                    _id: '$userId',
-                    signals: { $addToSet: '$signal' },
-                },
-            },
-            {
-                $lookup: {
-                    from: 'Users',
-                    localField: '_id',
-                    foreignField: '_id',
-                    pipeline: [
-                        { $match: { deletedAt: null } },
-                        { $project: { _id: 1 } },
-                    ],
-                    as: 'user',
-                },
-            },
-            { $match: { user: { $ne: [] } } },
-            {
-                $addFields: {
-                    score: {
-                        $sum: {
-                            $map: {
-                                input: '$signals',
-                                as: 'hit',
-                                in: {
-                                    $switch: {
-                                        branches: weightBranches,
-                                        default: 0,
-                                    },
-                                },
-                            },
-                        },
-                    },
-                },
-            },
-            { $match: { score: { $gt: 0 } } },
-            {
-                $project: {
-                    _id: 0,
-                    userId: '$_id',
-                    score: 1,
-                    band: {
-                        $switch: {
-                            branches: [
-                                {
-                                    case: {
-                                        $lte: ['$score', bands.monitorMax],
-                                    },
-                                    then: EnumAnalyticFraudBand.monitor,
-                                },
-                                {
-                                    case: {
-                                        $lte: ['$score', bands.reviewMax],
-                                    },
-                                    then: EnumAnalyticFraudBand.review,
-                                },
-                                {
-                                    case: {
-                                        $lte: ['$score', bands.elevateMax],
-                                    },
-                                    then: EnumAnalyticFraudBand.elevate,
-                                },
-                            ],
-                            default: EnumAnalyticFraudBand.critical,
-                        },
-                    },
-                    signals: {
-                        $filter: {
-                            input: Object.values(signal),
-                            as: 'ordered',
-                            cond: { $in: ['$$ordered', '$signals'] },
-                        },
-                    },
-                },
-            },
-        ];
-        const result = await this.databaseService.client.user.aggregateRaw({
-            pipeline,
-        });
-        const parsed = AnalyticRiskScorePipelineSchema.safeParse(result);
+        const { weights, bands } = options;
+        const signals = Object.values(EnumAnalyticFraudContributingSignal);
+        const signalWeights = signals.map(signal => weights[signal]);
+        const hits = this.riskSignals(options);
+        const rows = await this.databaseService.client.$queryRaw`
+            WITH hits AS (${hits}), weights AS (
+                SELECT * FROM unnest(${signals}::text[], ${signalWeights}::float8[]) WITH ORDINALITY AS w(signal, weight, position)
+            ), scored AS (
+                SELECT
+                    hits."userId",
+                    sum(weights.weight) AS score,
+                    array_agg(weights.signal ORDER BY weights.position) AS signals
+                FROM hits
+                JOIN weights ON weights.signal = hits.signal
+                JOIN users ON users.id = hits."userId" AND users."deletedAt" IS NULL
+                GROUP BY hits."userId"
+            )
+            SELECT
+                "userId",
+                score,
+                signals,
+                CASE
+                    WHEN score <= ${bands.monitorMax}::float8 THEN ${EnumAnalyticFraudBand.monitor}
+                    WHEN score <= ${bands.reviewMax}::float8 THEN ${EnumAnalyticFraudBand.review}
+                    WHEN score <= ${bands.elevateMax}::float8 THEN ${EnumAnalyticFraudBand.elevate}
+                    ELSE ${EnumAnalyticFraudBand.critical}
+                END AS band
+            FROM scored
+            WHERE score > 0`;
+        const parsed = AnalyticRiskScoreQuerySchema.safeParse(rows);
         if (!parsed.success) {
             throw new AppUnknownException(parsed.error);
         }

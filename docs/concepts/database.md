@@ -1,11 +1,11 @@
 ---
 title: Database
-description: How the application reaches MongoDB through Prisma, who opens a transaction, and how audit fields, soft delete, and unique-value retries work.
+description: How the application reaches PostgreSQL through Prisma, who opens a transaction, and how audit fields, soft delete, and unique-value retries work.
 ---
 
 # Database
 
-This page explains how the application reads and writes MongoDB, for a developer who writes a repository or a use case.
+This page explains how the application reads and writes PostgreSQL, for a developer who writes a repository or a use case.
 
 ## Table of Contents
 
@@ -20,68 +20,69 @@ This page explains how the application reads and writes MongoDB, for a developer
 
 ## Related Documents
 
-- [Database Reference][ref-doc-reference-database]: the models, the composite types, and the seeded rows
-- [Seed Guide][ref-doc-guide-seed]: push the schema, run, add, and remove seeds
+- [Database Reference][ref-doc-reference-database]: the models, the JSON snapshots, and the seeded rows
+- [Seed Guide][ref-doc-guide-seed]: apply the schema, run, add, and remove seeds
 - [Architecture][ref-doc-architecture]: the layers a statement travels through
 - [Queue][ref-doc-concept-queue]: the outbox row that joins a transaction
-- [Dependencies][ref-doc-dependencies]: how a MongoDB outage answers
+- [Dependencies][ref-doc-dependencies]: how a PostgreSQL outage answers
 - [Error Handling][ref-doc-concept-error-handling]: how the filter chain renders the database exceptions
 - [Commands][ref-doc-reference-commands]: the `db:*` scripts
 - [Configuration Reference][ref-doc-reference-configuration-database]: the `database` keys
 
 ## Overview
 
-The diagram shows the layers a statement passes from a use case to MongoDB.
+The diagram shows the layers a statement passes from a use case to PostgreSQL.
 
 ```mermaid
 flowchart TB
     UC["Use case<br/>opens the transaction"] --> SV["Service"]
     SV --> RP["Repository"]
     RP --> DS["DatabaseService"]
-    DS --> CL["Extended Prisma client<br/>audit extension stamps<br/>createdBy and updatedBy<br/>unavailable extension turns<br/>an outage into 503"]
-    CL --> DB[("MongoDB replica set")]
+    DS --> CL["Extended Prisma client<br/>audit extension stamps<br/>createdBy and updatedBy<br/>unavailable extension turns<br/>an outage into 503<br/>query log extension<br/>times each operation"]
+    CL --> DB[("PostgreSQL")]
 ```
 
-- MongoDB is the source of truth, and Prisma is the only way the application reaches it. `prisma/schema.prisma` declares the models, and `pnpm db:generate` writes the client into `src/generated/prisma-client`, which code imports from `@generated/prisma-client/client`.
-- The project holds no migration files. `pnpm db:migrate` runs `prisma db push`, which applies the schema as it is.
-- MongoDB runs as a replica set, because Prisma transactions need one.
+- PostgreSQL is the source of truth, and Prisma is the only way the application reaches it. `prisma/schema.prisma` declares the models, and `pnpm db:generate` writes the client into `src/generated/prisma-client`, which code imports from `@generated/prisma-client/client`.
+- `prisma/migrations/` holds the migration files. `pnpm db:migrate` runs `prisma migrate dev`, which writes a migration for a schema change and applies it to the local database. `pnpm db:migrate:prod` runs `prisma migrate deploy`, which applies the committed migrations alone.
+- The server is PostgreSQL `18.0.x+`, because the default of every `id` calls its `uuidv7()` function.
 - A repository owns one model and its satellites, models with no repository of their own that its owner's repository writes. A repository runs a statement on `DatabaseService.client`, or on the `tx` that its `*InTx` method receives. A service or a use case never reaches the client.
 
 ## Client and extensions
 
 `DatabaseModule.forRoot()` is a global kit module. It provides `DatabaseExtensionFactory`, `DatabaseClientFactory`, the `DatabaseClient` token, `DatabaseService`, and `DatabaseUtil`. It exports `DatabaseService`, `DatabaseUtil`, and `DatabaseExtensionFactory`.
 
-- `DatabaseClientFactory` extends `PrismaClient`. Its constructor passes `datasourceUrl` from `DatabaseUtil.buildClientUrl(database.url)`, which appends `serverSelectionTimeoutMS` and `connectTimeoutMS` from `database.serverSelectionTimeoutInMs` and `database.connectTimeoutInMs`.
-- `DatabaseClientFactory.create()` returns the extended client, typed `IDatabaseClient`: the one client the application uses. It chains two extensions on the base client, the audit extension first and the unavailable extension second. The module provides the result once, under the `DatabaseClient` token.
-
+- `DatabaseClientFactory` extends `PrismaClient`. Its constructor passes `datasourceUrl` from `DatabaseUtil.buildClientUrl(database.url)`, which appends `connect_timeout` and `pool_timeout`, in seconds, from `database.connectTimeoutInMs` and `database.poolTimeoutInMs`.
+- `DatabaseClientFactory.create()` returns the extended client, typed `IDatabaseClient`: the one client the application uses. It chains three extensions on the base client: the audit extension, the unavailable extension, and the query log extension. The first is the outermost, so the query log times the Prisma call alone. The module provides the result once, under the `DatabaseClient` token.
 - `DatabaseService` holds that client as `client` and exposes `withTransaction`, `beforeCommit`, and `afterCommit`. It does not extend `PrismaClient` and exposes no model delegate.
-- At boot `onModuleInit` registers the query log handlers, then runs `$connect()` and `$runCommandRaw({ ping: 1 })`. A `DatabaseUnavailableException` from either passes through, and any other failure throws `AppUnknownException`, so the application does not boot while MongoDB is unreachable. A failed `$disconnect` at shutdown is logged and the shutdown continues.
-- A query that takes `database.slowQueryThresholdInMs` or longer logs one `warn` with its model, action, and duration, and never the query text or parameters. A faster query logs at `verbose` only while `database.debugEnabled` is on, and the Prisma `error`, `warn`, and `info` events log only then too. The handlers attach to `DatabaseClientFactory`, the base client, because the extended client has no `$on`.
+- At boot `onModuleInit` registers the Prisma log handlers when `database.debugEnabled` is on, then runs `$connect()` and `$queryRaw` with `SELECT 1`. A `DatabaseUnavailableException` from either passes through, and any other failure throws `AppUnknownException`, so the application does not boot while PostgreSQL is unreachable. A failed `$disconnect` at shutdown is logged and the shutdown continues.
+- The query log extension times every Prisma operation, a failed one included. One that takes `database.slowQueryThresholdInMs` or longer logs one `warn` with its `model`, `action`, and duration, and never the query text or parameters. `model` and `action` hold Prisma's own names (`User`, `findMany`), and `model` is `null` for a raw query. A faster operation logs at `verbose` only while `database.debugEnabled` is on.
+- The Prisma `error`, `warn`, and `info` events log only while `database.debugEnabled` is on. Their handlers attach to `DatabaseClientFactory`, the base client, because the extended client has no `$on`.
 
 `DatabaseUtil` (`src/common/database/utils/database.util.ts`) holds the kit's pure helpers:
 
-- `createId()` returns a new ObjectId as a 24-character hex string. A use case draws an id before it writes, so the id is known to every step of the flow.
-- `checkIdIsValid(id)` answers whether a string is a valid ObjectId. A repository checks a string id with it before a query that would otherwise fail on a malformed one. `DatabaseMongoIdSchema` is the zod schema of the same shape for a request.
-- `toPlainObject(data)` and `toPlainArray(data)` return a structured clone, the plain value a `Json` field or a composite type takes.
+- `createId()` returns a new version 7 UUID, which sorts by creation time. A use case draws an id before it writes, so the id is known to every step of the flow.
+- `checkIdIsValid(id)` answers whether a string is a valid UUID. A repository checks a string id with it before a query that would otherwise fail on a malformed one. `DatabaseUuidSchema` is the zod schema of an id in a request.
+- `toPlainObject(data)` returns a structured clone, the plain value a `Json` field takes, and `Prisma.DbNull` for `null`.
 - `isUniqueCollision(error, field)` and `isUnavailableError(error)` classify a Prisma error ([Generated unique values](#generated-unique-values) and the unavailable extension below).
 - `censorUrl(url)` masks a connection string for the boot log: the password and the query are dropped and the username keeps its first letter.
 
-`DatabaseClientFactory.create()` (`src/common/database/factories/database.client.factory.ts`) builds both extensions through `DatabaseExtensionFactory` and chains them:
+`DatabaseClientFactory.create()` (`src/common/database/factories/database.client.factory.ts`) builds the three extensions through `DatabaseExtensionFactory` and chains them:
 
 ```typescript
 create(): IDatabaseClient {
     const audit = this.databaseExtensionFactory.build();
     const unavailable = this.databaseExtensionFactory.buildUnavailable();
+    const queryLog = this.databaseExtensionFactory.buildQueryLog();
 
     const audited = this.$extends(audit);
 
-    return audited.$extends(unavailable);
+    return audited.$extends(unavailable).$extends(queryLog);
 }
 ```
 
 The unavailable extension wraps every operation, on `client` and on a `tx` alike.
 
-- An error that `DatabaseUtil.isUnavailableError` accepts, a Prisma `P2010` whose message holds `Server selection timeout`, becomes `DatabaseUnavailableException` (HTTP 503). Any other error passes through unchanged.
+- An error that `DatabaseUtil.isUnavailableError` accepts becomes `DatabaseUnavailableException` (HTTP 503): a `PrismaClientInitializationError`, an outage code (`P1001`, `P1002`, `P1008`, `P1017`, `P2024`), or a `P2010` whose message reports an unreachable server or a connection pool timeout. Any other error passes through unchanged.
 - `withTransaction` converts a `$transaction` that cannot start with the same detection and the same exception.
 - The filter chain renders the exception as 503: [Dependencies][ref-doc-dependencies-required].
 
@@ -128,7 +129,7 @@ async execute(
 - `beforeCommit(tx, callback)` runs after `fn` resolves and inside the transaction, in registration order. A callback that rejects rolls the transaction back.
 - `afterCommit(tx, callback)` runs once the transaction has committed, in registration order, before `withTransaction` returns. A rolled-back transaction runs none. A callback never throws: its author catches its own errors, as `OutboxService.dispatch` does.
 - Any module may register a hook, and `OutboxService` is the one that does: it writes its buffered rows in one `beforeCommit` insert and dispatches them in one `afterCommit` callback ([Outbox row in the transaction][ref-doc-concept-queue-outbox]).
-- An `afterCommit` callback suits a best-effort step whose loss is recovered or harms nothing, such as the outbox dispatch that the sweep repeats. An update outside MongoDB that must not be lost is an outbox row, never an `afterCommit` callback alone.
+- An `afterCommit` callback suits a best-effort step whose loss is recovered or harms nothing, such as the outbox dispatch that the sweep repeats. An update outside PostgreSQL that must not be lost is an outbox row, never an `afterCommit` callback alone.
 
 ## Audit stamping
 
@@ -139,7 +140,7 @@ The `audit-actor` extension registers a query hook on every model for `create`, 
 - It fills a field only when the model has the column and the payload holds `null` or omits it. A non-null value the caller passes wins, and an explicit `null` is overwritten by the actor.
 - It stamps the top-level payload only. A nested write passes its audit values explicitly.
 - A processor, a seed, and a public route have no actor, so nothing is stamped. A row that names a user passes it explicitly, and a system row such as a nonce, a snapshot, or an outbox row leaves `createdBy` unset.
-- `createdBy`, `updatedBy`, and `deletedBy` are `String? @db.ObjectId` and hold a user id. `deletedBy` exists only on a model with `deletedAt`.
+- `createdBy`, `updatedBy`, and `deletedBy` are `String? @db.Uuid` and hold a user id. `deletedBy` exists only on a model with `deletedAt`.
 
 ## Soft delete and restore
 
@@ -150,7 +151,7 @@ The extension adds `softDelete` and `restore` to every model at runtime. Their t
 - A soft delete with a guard is a live-row `update()` or `updateMany` that carries `deletedAt` and `deletedBy` in `data`.
 - A hard `delete` or `deleteMany` writes no audit field.
 - The repository, not the extension, rewrites the slug when it soft-deletes a `Workspace` or a `Project`: the slug becomes `deleted-<id>` (`workspace.deletedSlugPattern`, `project.deletedSlugPattern`), one statement per row. The slug is unique on `Workspace` and unique per workspace on `Project`, so the original slug is free for a new row.
-- A `User` self-delete passes the rewrite as `data`: `email` and `username` become `user.deleteSelfEmailPattern` and `user.deleteSelfUsernamePattern` (`deleted.{id}`), `status` becomes `inactive`, and the password, name, gender, photo, and last-login fields are cleared. The unique `email` and `username` are free for a new account. `UserRepository.deleteSelfInTx` (`src/modules/user/repositories/user.repository.ts`) is the one caller of `softDelete` on a user:
+- A `User` self-delete passes the rewrite as `data`: `email` and `username` become `user.deleteSelfEmailPattern` and `user.deleteSelfUsernamePattern` (`deleted.{id}`), `status` becomes `inactive`, and the password, name, gender, and last-login fields are cleared. The user's `UserPhoto` row is deleted beside it. The unique `email` and `username` are free for a new account. `UserRepository.deleteSelfInTx` (`src/modules/user/repositories/user.repository.ts`) is the one caller of `softDelete` on a user:
 
     ```typescript
     async deleteSelfInTx(
@@ -159,35 +160,28 @@ The extension adds `softDelete` and `restore` to every model at runtime. Their t
         { email, username }: IUserDeletedIdentity,
         deletedAt: Date
     ): Promise<void> {
-        await tx.user.softDelete({
-            where: { id: userId, deletedAt: null },
-            data: {
-                email,
-                username,
-                deletedAt,
-                deletedBy: userId,
-                updatedBy: userId,
-                status: EnumUserStatus.inactive,
-                password: null,
-                passwordCreated: null,
-                passwordExpired: null,
-                passwordAttempt: 0,
-                passwordLockedUntil: null,
-                name: null,
-                gender: null,
-                photo: null,
-                lastIpAddress: null,
-                lastLoginAt: null,
-                lastLoginFrom: null,
-                lastLoginWith: null,
-            },
-        });
+        await Promise.all([
+            tx.userPhoto.deleteMany({ where: { userId } }),
+            tx.user.softDelete({
+                where: { id: userId, deletedAt: null },
+                data: {
+                    email,
+                    username,
+                    deletedAt,
+                    deletedBy: userId,
+                    updatedBy: userId,
+                    status: EnumUserStatus.inactive,
+                    password: null,
+                    // ...
+                },
+            }),
+        ]);
     }
     ```
 
 - A soft delete of a `UserMobileNumber` rewrites its `number` to `user.deletedMobileNumberPattern` (`deleted-{id}`) the same way, so the unique `[userId, countryId, phoneCode, number]` frees the old number for a new row.
 - A soft-deleted `ApiKey` keeps its `key` and `hash`, which stay unique.
-- Every relation declares `onUpdate: Restrict` and an `onDelete`, and Prisma emulates both in the client on MongoDB. The action of each relation is in [Database Reference][ref-doc-reference-database-relations].
+- Every relation declares `onUpdate: Restrict` and an `onDelete`, and PostgreSQL enforces both as foreign keys. The action of each relation is in [Database Reference][ref-doc-reference-database-relations].
 - A read is never filtered. The extension writes audit fields and never rewrites a `where`, so every read of a soft-deletable model filters `deletedAt: null` itself, and `PaginationService` counts with the same `where` as the page.
 
 ## Generated unique values

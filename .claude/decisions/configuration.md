@@ -165,7 +165,7 @@ Rule: `code-style.md`, Literal strings.
 
 - A constant per route path, param name, and version: each belongs to its own route and is read in one place, and Nest matches a param name to its path token inside the decorator.
 - A constant for a `src/configs/` value: the config key already names it, and a constant would split one setting across two files.
-- A constant per analytic pipeline field path or zod issue `path` field name: the model or the schema is the field's source, and a constant would mirror it.
+- A constant per zod issue `path` field name: the schema is the field's source, and a constant would mirror it.
 
 ### A non-contract literal read at one site, or typed by a library, stays literal
 

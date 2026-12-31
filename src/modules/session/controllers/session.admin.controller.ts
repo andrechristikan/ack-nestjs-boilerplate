@@ -6,7 +6,7 @@ import {
     RequestThrottleProtected,
 } from '@common/request/decorators/request.decorator';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
-import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 import {
     Response,
     ResponsePagination,
@@ -82,7 +82,7 @@ export class SessionAdminController {
     @ApiKeyProtected()
     @Get('/list')
     async list(
-        @Param('userId', { schema: DatabaseMongoIdSchema })
+        @Param('userId', { schema: DatabaseUuidSchema })
         userId: string,
         @Query({ schema: SessionAdminListRequestSchema })
         query: SessionAdminListRequestDto
@@ -114,9 +114,9 @@ export class SessionAdminController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @UserContext() userContext: IUserContext,
-        @Param('userId', { schema: DatabaseMongoIdSchema })
+        @Param('userId', { schema: DatabaseUuidSchema })
         userId: string,
-        @Param('sessionId', { schema: DatabaseMongoIdSchema })
+        @Param('sessionId', { schema: DatabaseUuidSchema })
         sessionId: string
     ): Promise<IResponseReturn<void>> {
         return this.sessionRevokeByAdminUseCase.execute(
@@ -153,7 +153,7 @@ export class SessionAdminController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @UserContext() userContext: IUserContext,
-        @Param('userId', { schema: DatabaseMongoIdSchema })
+        @Param('userId', { schema: DatabaseUuidSchema })
         userId: string
     ): Promise<IResponseReturn<void>> {
         return this.sessionRevokeAllByAdminUseCase.execute(

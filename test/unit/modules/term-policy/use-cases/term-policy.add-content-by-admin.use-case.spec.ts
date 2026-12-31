@@ -48,7 +48,6 @@ describe('TermPolicyAddContentByAdminUseCase', () => {
     const termPolicy: TermPolicy = {
         id: 'term-policy-1',
         type: EnumTermPolicyType.privacy,
-        contents: [],
         version: 1,
         status: EnumTermPolicyStatus.draft,
         publishedAt: null,
@@ -82,7 +81,6 @@ describe('TermPolicyAddContentByAdminUseCase', () => {
     };
     const prepared: ITermPolicyContentUploadPrepared<null> = {
         termPolicy,
-        contents: [],
         existingContent: null,
         checks: [accepted],
     };

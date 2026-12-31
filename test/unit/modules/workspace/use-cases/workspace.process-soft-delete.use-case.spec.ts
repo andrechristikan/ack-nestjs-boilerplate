@@ -231,7 +231,7 @@ describe('WorkspaceProcessSoftDeleteUseCase', () => {
         });
 
         it('wraps an unknown error a project chunk throws in a fatal QueueException', async () => {
-            const cause = new Error('mongo down');
+            const cause = new Error('database down');
             projectService.softDeleteChunkByWorkspaces.mockRejectedValue(cause);
 
             const rejection = useCase.execute(payload);

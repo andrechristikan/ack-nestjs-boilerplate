@@ -1,11 +1,11 @@
 ---
 title: Seed Guide
-description: Push the schema, run the seeds, reset a local database, add a seed, and remove seeded data.
+description: Apply the migrations, run the seeds, reset a local database, add a seed, and remove seeded data.
 ---
 
 # Seed Guide
 
-This guide shows how to push the Prisma schema to MongoDB and manage the seeds that write the reference rows, for a developer who works against a local database.
+This guide shows how to apply the migrations to PostgreSQL and manage the seeds that write the reference rows, for a developer who works against a local database.
 
 ## Table of Contents
 
@@ -24,7 +24,7 @@ This guide shows how to push the Prisma schema to MongoDB and manage the seeds t
 
 ## Prerequisites
 
-- MongoDB runs as a replica set and both Redis instances run ([Installation][ref-doc-installation]).
+- PostgreSQL and both Redis instances run ([Installation][ref-doc-installation]).
 - `.env` holds `DATABASE_URL`, `REDIS_CACHE_URL`, and `REDIS_QUEUE_URL`. A seed builds the same `CommonModule` as the API and validates the whole `.env`.
 - The packages are installed and the Prisma client is generated (`pnpm generate`).
 
@@ -34,7 +34,7 @@ Each task below is its own numbered list. Run the first task once on a fresh dat
 
 ### Seed a database
 
-1. Push the schema. The project has no migration files, so this applies `prisma/schema.prisma` as it is:
+1. Apply the migration files under `prisma/migrations/`:
 
     ```bash
     pnpm db:migrate
@@ -78,7 +78,7 @@ Each task below is its own numbered list. Run the first task once on a fresh dat
     pnpm migration:build
     ```
 
-2. Drop every collection, push the schema, and seed again:
+2. Drop every table, apply the migrations, and seed again:
 
     ```bash
     pnpm migration:fresh
@@ -212,19 +212,19 @@ What `remove()` deletes, per seed:
 2. Start the API and sign in. With `APP_ENV=local` the `user` seed writes `superadmin@mail.com`, `admin@mail.com`, and `user@mail.com`, each with the password `aaAA@123`. In every other environment each new account gets a random password that the seed prints once, under `Generated user passwords, shown once:`.
 3. Each seeded user owns one personal workspace named `{username}'s workspace`, such as `superadmin's workspace`.
 4. A second `pnpm migration:seed` writes no new row.
-5. A new seed logs its success line and exits 0, and its rows exist in MongoDB.
+5. A new seed logs its success line and exits 0, and its rows exist in PostgreSQL.
 
 ## Related tasks
 
 - [Module Guide][ref-doc-guide-module]: add a module whose empty database needs reference rows
-- [Hosted Dependencies Guide][ref-doc-guide-hosted-dependencies]: run the seeds against hosted MongoDB and Redis
+- [Hosted Dependencies Guide][ref-doc-guide-hosted-dependencies]: run the seeds against hosted PostgreSQL and Redis
 
 <!-- REFERENCES -->
 
 [ref-doc-reference-database]: ../reference/database.md
 [ref-doc-concept-database]: ../concepts/database.md
 [ref-doc-reference-commands]: ../reference/commands.md#database-and-seeds
-[ref-doc-production-seed]: ../production.md#schema-push-and-seed
+[ref-doc-production-seed]: ../production.md#migrate-and-seed
 [ref-doc-production-setup-keys]: ../production.md#setup-keys-for-the-seeds
 [ref-doc-installation]: ../getting-started/installation.md
 [ref-doc-guide-module]: module.md

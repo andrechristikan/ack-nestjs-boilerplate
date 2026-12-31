@@ -1,7 +1,7 @@
 import { WorkspaceSoftDeleteResponseSchema } from '@modules/workspace/dtos/response/workspace.soft-delete.response.dto';
 
 describe('WorkspaceSoftDeleteResponseSchema', () => {
-    const row = { outboxId: '507f1f77bcf86cd799439011' };
+    const row = { outboxId: '019b0000-0000-7000-8000-000000000011' };
 
     it('parses a row into exactly the declared field', () => {
         const result = WorkspaceSoftDeleteResponseSchema.parse(row);

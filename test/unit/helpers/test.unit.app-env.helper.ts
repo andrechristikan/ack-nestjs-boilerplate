@@ -71,7 +71,7 @@ function buildValidEnv(): Record<string, string> {
 
         REQUEST_CORS_ALLOWED_ORIGINS: 'http://localhost:3000',
 
-        DATABASE_URL: 'mongodb://localhost:27017/ack',
+        DATABASE_URL: 'postgresql://localhost:5432/ack',
         DATABASE_DEBUG_ENABLED: 'true',
 
         AUTH_JWT_AUDIENCE: 'https://example.com',

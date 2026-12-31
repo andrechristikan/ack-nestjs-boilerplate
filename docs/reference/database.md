@@ -1,18 +1,18 @@
 ---
 title: Database Reference
-description: The Prisma models and their collections, the composite types, and the rows each seed writes in every environment.
+description: The Prisma models and their tables, the JSON snapshots, and the rows each seed writes in every environment.
 ---
 
 # Database Reference
 
-This page lists the facts of the database, for a developer who looks up a model, a composite type, or a seeded value.
+This page lists the facts of the database, for a developer who looks up a model, a JSON snapshot, or a seeded value.
 
 ## Table of Contents
 
 - [Related Documents](#related-documents)
 - [Models](#models)
 - [Relations and referential actions](#relations-and-referential-actions)
-- [Composite types](#composite-types)
+- [JSON snapshots](#json-snapshots)
 - [Enums](#enums)
 - [Seeded rows](#seeded-rows)
 - [Rows removed by remove](#rows-removed-by-remove)
@@ -26,67 +26,72 @@ This page lists the facts of the database, for a developer who looks up a model,
 
 ## Models
 
-The table lists the models alphabetically. Every model in `prisma/schema.prisma` maps to a collection through `@@map`. A repository addresses a model by its Prisma name on `databaseService.client.<model>`, and MongoDB shows the collection name.
+The table lists the models alphabetically. Every model in `prisma/schema.prisma` maps to a table through `@@map`. A repository addresses a model by its Prisma name on `databaseService.client.<model>`, and PostgreSQL shows the table name. A column keeps the name of its Prisma field.
 
-Every model has an `id` and `createdAt`, `createdBy`. A model whose rows are updated adds `updatedAt`, `updatedBy`. `User`, `Workspace`, `Project`, `ApiKey`, and `UserMobileNumber` add `deletedAt`, `deletedBy` and are the soft-deletable models.
+Every model has an `id`, `createdAt`, and `createdBy`. An `id` is a UUID, which PostgreSQL draws with `uuidv7()` when the write passes none. A model whose rows are updated adds `updatedAt`, `updatedBy`. `User`, `Workspace`, `Project`, `ApiKey`, and `UserMobileNumber` add `deletedAt`, `deletedBy` and are the soft-deletable models.
 
-| Model | Collection | Holds |
+| Model | Table | Holds |
 | --- | --- | --- |
-| `ActivityLog` | `ActivityLogs` | The audit trail of user actions, with the `apiKeyId` of the request that caused each entry |
-| `AnalyticSnapshot` | `AnalyticSnapshots` | The last computed snapshot of each analytic signal |
-| `AnalyticSnapshotItem` | `AnalyticSnapshotItems` | The ranked items of one snapshot run |
-| `ApiKey` | `ApiKeys` | API key credentials: key, hash, type, active flag, and an optional start and end |
-| `AuthSocialNonce` | `AuthSocialNonces` | Hashed social sign-in nonces until they expire |
-| `CommonPassword` | `CommonPasswords` | Common passwords the password policy rejects |
-| `Country` | `Countries` | Country reference data: names, codes, phone codes, continent, timezone |
-| `Device` | `Devices` | Devices identified by fingerprint |
-| `DeviceOwnership` | `DeviceOwnerships` | The link between a user and a device, with its push token |
-| `FeatureFlag` | `FeatureFlags` | Feature toggles with a rollout percent and metadata |
-| `FeatureFlagTarget` | `FeatureFlagTargets` | A user a flag targets |
-| `ForgotPassword` | `ForgotPasswords` | Password reset tokens |
-| `Mfa` | `Mfas` | A user's MFA state: backup codes, attempt counter, and lockout |
-| `MfaChallenge` | `MfaChallenges` | A one-time challenge for one purpose: `login`, `passwordless`, `registration`, `reauthentication`, or `resetPassword` |
-| `MfaPasskey` | `MfaPasskeys` | A registered passkey credential |
-| `MfaTotp` | `MfaTotps` | A user's TOTP secret and its confirmation state |
-| `Notification` | `Notifications` | Notification records |
-| `NotificationDelivery` | `NotificationDeliveries` | The per-channel delivery outcome of a notification |
-| `NotificationUserSetting` | `NotificationUserSettings` | A user's preference per channel and type |
-| `Outbox` | `Outboxes` | The side-effect rows the outbox dispatches, scrubbed after `outbox.retentionInMs` and never deleted |
-| `PasswordHistory` | `PasswordHistories` | Previous password hashes for reuse checks |
-| `Policy` | `Policies` | The `(subject, action[])` row a role grants, evaluated through CASL |
-| `Project` | `Projects` | Projects inside a workspace |
-| `ProjectMember` | `ProjectMembers` | Project membership and role |
-| `Role` | `Roles` | A role with its type and an immutability flag |
-| `Session` | `Sessions` | Refresh sessions, each tied to the device ownership it signed in from, with its revocation state |
-| `TermPolicy` | `TermPolicies` | Term policy documents and versions |
-| `TermPolicyRecipient` | `TermPolicyRecipients` | One marker per user and term policy for the publication email |
-| `TermPolicyUserAcceptance` | `TermPolicyUserAcceptances` | A user's acceptance of one policy version |
-| `User` | `Users` | User accounts |
-| `UserMobileNumber` | `UserMobileNumbers` | A user's mobile numbers and their verification state; a deleted number is rewritten to `deleted-{id}` |
-| `UserSocial` | `UserSocials` | The social provider and subject linked to a user, with the sealed provider token and the client id it was issued to |
-| `Verification` | `Verifications` | Email, mobile number, and reauthentication verification tokens |
-| `Workspace` | `Workspaces` | Workspaces |
-| `WorkspaceInvite` | `WorkspaceInvites` | Workspace invitations |
-| `WorkspaceJoinRequest` | `WorkspaceJoinRequests` | Requests to join a public workspace |
-| `WorkspaceMember` | `WorkspaceMembers` | Workspace membership and role |
+| `ActivityLog` | `activity_logs` | The audit trail of user actions, with the `apiKeyId` of the request that caused each entry |
+| `AnalyticSnapshot` | `analytic_snapshots` | The last computed snapshot of each analytic signal |
+| `AnalyticSnapshotItem` | `analytic_snapshot_items` | The ranked items of one snapshot run |
+| `ApiKey` | `api_keys` | API key credentials: key, hash, type, active flag, and an optional start and end |
+| `AuthSocialNonce` | `auth_social_nonces` | Hashed social sign-in nonces until they expire |
+| `CommonPassword` | `common_passwords` | Common passwords the password policy rejects |
+| `Country` | `countries` | Country reference data: names, codes, phone codes, continent, timezone |
+| `Device` | `devices` | Devices identified by fingerprint |
+| `DeviceOwnership` | `device_ownerships` | The link between a user and a device, with its push token |
+| `FeatureFlag` | `feature_flags` | Feature toggles with a rollout percent and metadata |
+| `FeatureFlagTarget` | `feature_flag_targets` | A user a flag targets |
+| `ForgotPassword` | `forgot_passwords` | Password reset tokens |
+| `Mfa` | `mfas` | A user's MFA state: attempt counter and lockout |
+| `MfaBackupCode` | `mfa_backup_codes` | The hash of one backup code, and when it was used |
+| `MfaChallenge` | `mfa_challenges` | A one-time challenge for one purpose: `login`, `passwordless`, `registration`, `reauthentication`, or `resetPassword` |
+| `MfaPasskey` | `mfa_passkeys` | A registered passkey credential |
+| `MfaTotp` | `mfa_totps` | A user's TOTP secret and its confirmation state |
+| `Notification` | `notifications` | Notification records |
+| `NotificationDelivery` | `notification_deliveries` | The per-channel delivery outcome of a notification |
+| `NotificationUserSetting` | `notification_user_settings` | A user's preference per channel and type |
+| `Outbox` | `outboxes` | The side-effect rows the outbox dispatches, scrubbed after `outbox.retentionInMs` and never deleted |
+| `PasswordHistory` | `password_histories` | Previous password hashes for reuse checks |
+| `Policy` | `policies` | The `(subject, action[])` row a role grants, evaluated through CASL |
+| `Project` | `projects` | Projects inside a workspace |
+| `ProjectMember` | `project_members` | Project membership and role |
+| `Role` | `roles` | A role with its type and an immutability flag |
+| `Session` | `sessions` | Refresh sessions, each tied to the device ownership it signed in from, with its revocation state |
+| `TermPolicy` | `term_policies` | Term policy documents and versions |
+| `TermPolicyContent` | `term_policy_contents` | The content file of a term policy in one language: its S3 object, MIME type, and size |
+| `TermPolicyRecipient` | `term_policy_recipients` | One marker per user and term policy for the publication email |
+| `TermPolicyUserAcceptance` | `term_policy_user_acceptances` | A user's acceptance of one policy version |
+| `User` | `users` | User accounts |
+| `UserMobileNumber` | `user_mobile_numbers` | A user's mobile numbers and their verification state; a deleted number is rewritten to `deleted-{id}` |
+| `UserPhoto` | `user_photos` | A user's one profile photo: its S3 object and MIME type |
+| `UserSocial` | `user_socials` | The social provider and subject linked to a user, with the sealed provider token and the client id it was issued to |
+| `Verification` | `verifications` | Email, mobile number, and reauthentication verification tokens |
+| `Workspace` | `workspaces` | Workspaces |
+| `WorkspaceInvite` | `workspace_invites` | Workspace invitations |
+| `WorkspaceJoinRequest` | `workspace_join_requests` | Requests to join a public workspace |
+| `WorkspaceMember` | `workspace_members` | Workspace membership and role |
 
 ## Relations and referential actions
 
-Prisma on MongoDB emulates every referential action in the client with extra queries. Every relation is named on both sides and declares `onDelete` and `onUpdate`. `NoAction` is not used. The parent is the referenced model and the child is the model that holds the relation scalar; `prisma/schema.prisma` is the full list of relations.
+PostgreSQL enforces every referential action as a foreign key. Every relation is named on both sides and declares `onDelete` and `onUpdate`. `NoAction` is not used. The parent is the referenced model and the child is the model that holds the relation scalar; `prisma/schema.prisma` is the full list of relations.
 
 | Relation | `onDelete` | Meaning |
 | --- | --- | --- |
+| `MfaBackupCode.mfa` | `Cascade` | An `Mfa` row's backup codes are deleted with it |
 | `Policy.role` | `Cascade` | A role's policies are deleted with it |
+| `TermPolicyContent.termPolicy` | `Cascade` | A term policy's contents are deleted with it |
 | `User.lastWorkspace` | `SetNull` | A preference pointer, cleared when the `workspace` seed's `remove()` hard-deletes a seeded workspace; no application code hard-deletes a `Workspace` |
-| every other relation (44 of 46) | `Restrict` | A parent with children is not deleted |
+| every other relation (45 of 49) | `Restrict` | A parent with children is not deleted |
 
-- Every relation declares `onUpdate: Restrict`, and `onUpdate` never fires because an `ObjectId` id never changes.
+- Every relation declares `onUpdate: Restrict`, and `onUpdate` never fires because an id never changes.
 - The soft-deletable parents (`User`, `Workspace`, `Project`, `ApiKey`, `UserMobileNumber`) are never hard-deleted by application code. `migration:remove` deletes children before parents: `workspace` and `user` (with every row that depends on a user, `ActivityLog` included) run before `apiKey`. The one exception is `User.lastWorkspace`: `migration:remove` deletes workspaces before users, and `SetNull` clears the pointer ([Rows removed by `remove`](#rows-removed-by-remove)).
 - A `Role` that users hold, and a `TermPolicy` that has recipients or acceptances, are refused by `Restrict`.
 
-## Composite types
+## JSON snapshots
 
-A composite type is an embedded sub-document, declared with `type` in `prisma/schema.prisma` and stored inline in its parent with no collection of its own.
+A JSON snapshot is an object of a fixed shape, stored in a `Json` column (`jsonb`) of its parent with no table of its own. `prisma/schema.prisma` types the column as `Json` alone, and the shapes below are the ones the application writes.
 
 ### GeoLocation
 
@@ -107,41 +112,11 @@ The client description parsed from the `User-Agent` header with `ua-parser-js`. 
 | Field | Type | Holds |
 | --- | --- | --- |
 | `ua` | `String?` | The raw user-agent string |
-| `browser` | `UserAgentBrowser?` | `name`, `version`, `major`, `type`, all `String?` |
-| `cpu` | `UserAgentCpu?` | `architecture` as `String?` |
-| `device` | `UserAgentDevice?` | `type`, `vendor`, `model`, all `String?` |
-| `engine` | `UserAgentEngine?` | `name`, `version`, both `String?` |
-| `os` | `UserAgentOs?` | `name`, `version`, both `String?` |
-
-### UserPhoto
-
-A user's profile photo in S3. Used by `User.photo`, optional.
-
-| Field | Type | Holds |
-| --- | --- | --- |
-| `bucket` | `String` | The bucket name |
-| `key` | `String` | The object key |
-| `cdnUrl` | `String?` | The CDN URL, `null` for a bucket with no CDN |
-| `completedUrl` | `String` | The full S3 URL |
-| `mime` | `String` | The MIME type, such as `image/jpeg` |
-| `extension` | `String` | The file extension, such as `jpg` |
-| `access` | `EnumAwsS3Accessibility` | `public` or `private` |
-
-### TermPolicyContent
-
-A localized content file of a term policy, stored in S3. Used by `TermPolicy.contents`, a list.
-
-| Field | Type | Holds |
-| --- | --- | --- |
-| `language` | `String` | The language code, such as `en` |
-| `bucket` | `String` | The bucket name |
-| `key` | `String` | The object key |
-| `cdnUrl` | `String?` | The CDN URL, `null` for a bucket with no CDN |
-| `completedUrl` | `String` | The full S3 URL |
-| `mime` | `String` | The MIME type, such as `text/x-handlebars-template` |
-| `extension` | `String` | The file extension, such as `hbs` |
-| `access` | `EnumAwsS3Accessibility` | `public` or `private` |
-| `size` | `Int` | The size in bytes |
+| `browser` | object or `null` | `name`, `version`, `major`, `type`, all `String?` |
+| `cpu` | object or `null` | `architecture` as `String?` |
+| `device` | object or `null` | `type`, `vendor`, `model`, all `String?` |
+| `engine` | object or `null` | `name`, `version`, both `String?` |
+| `os` | object or `null` | `name`, `version`, both `String?` |
 
 ### MfaChallengeDevice
 
@@ -162,9 +137,9 @@ The table lists the enums of `prisma/schema.prisma` alphabetically with the mode
 | --- | --- | --- |
 | `EnumAnalyticSnapshotSignal` | `impossibleTravel`, `deviceProliferation`, `sharedFingerprint`, `riskScore`, `concurrentSessions`, `devicePerUser`, `workspaceMembership`, `mfaAdoption` | `AnalyticSnapshot.signal`, `AnalyticSnapshotItem.signal` |
 | `EnumApiKeyType` | `system`, `default` | `ApiKey.type` |
-| `EnumAwsS3Accessibility` | `public`, `private` | `access` of the `UserPhoto` and `TermPolicyContent` composite types |
+| `EnumAwsS3Accessibility` | `public`, `private` | `UserPhoto.access`, `TermPolicyContent.access` |
 | `EnumDeviceNotificationProvider` | `fcm`, `apns` | `DeviceOwnership.notificationProvider` |
-| `EnumDevicePlatform` | `ios`, `android`, `web` | `Device.platform`, `platform` of the `MfaChallengeDevice` composite type |
+| `EnumDevicePlatform` | `ios`, `android`, `web` | `Device.platform`, `platform` of the `MfaChallengeDevice` snapshot |
 | `EnumMfaChallengePurpose` | `login`, `passwordless`, `registration`, `reauthentication`, `resetPassword` | `MfaChallenge.purpose` |
 | `EnumMfaPasskeyDeviceType` | `singleDevice`, `multiDevice` | `MfaPasskey.deviceType` |
 | `EnumNotificationChannel` | `push`, `email`, `sms`, `inApp`, `silent` | `NotificationDelivery.channel`, `NotificationUserSetting.channel` |
@@ -194,7 +169,7 @@ The table lists the enums of `prisma/schema.prisma` alphabetically with the mode
 
 ## Seeded rows
 
-`pnpm migration:seed` writes these rows. The `role` seed lower-cases the role names and the `user` seed lower-cases the emails. Every other value keeps the case the data file gives it: `Indonesia`, `IDN`, and `Asia/Jakarta`, the flag keys, the API key and secret, and the password. The API key alone gains the `<env>_` prefix ([apiKey](#apikey)). Every seeded row names the seed actor, the superadmin with the fixed id `6aac171205d6fc2f45c6d616` (`MigrationUserSuperAdminId`), as `createdBy` and, where the model has it, as `updatedBy`. The exception is the `userTermPolicyAccepted` activity row, whose `createdBy` is the account itself.
+`pnpm migration:seed` writes these rows. The `role` seed lower-cases the role names and the `user` seed lower-cases the emails. Every other value keeps the case the data file gives it: `Indonesia`, `IDN`, and `Asia/Jakarta`, the flag keys, the API key and secret, and the password. The API key alone gains the `<env>_` prefix ([apiKey](#apikey)). Every seeded row names the seed actor, the superadmin with the fixed id `e838f465-4713-4cec-9519-00ca2288e5f3` (`MigrationUserSuperAdminId`), as `createdBy` and, where the model has it, as `updatedBy`. The exception is the `userTermPolicyAccepted` activity row, whose `createdBy` is the account itself.
 
 | Seed | `local` | `development`, `staging`, `production` |
 | --- | --- | --- |
@@ -271,7 +246,7 @@ The `policy` seed writes one row per `EnumPolicySubject` for the `admin` role, e
 | `cookies`        | `1`     | `en`     | `published` |
 | `marketing`      | `1`     | `en`     | `published` |
 
-- Each missing row is created with a `publishedAt` stamp and one `en` entry in `contents`.
+- Each missing row is created with a `publishedAt` stamp and one `en` `TermPolicyContent` row.
 - The bodies are Handlebars templates in `src/modules/term-policy/templates/`, one per type: `term-policy.term.en.hbs`, `term-policy.privacy.en.hbs`, `term-policy.cookies.en.hbs`, and `term-policy.marketing.en.hbs`.
 - The seed uploads each body to the private bucket, copies it to the public path, and stores the item. It fails while the S3 keys are not those of a real AWS account.
 - The seed has no prerequisite. It fails when a required type (`termsOfService`, `privacy`) is not published afterward.
@@ -344,9 +319,9 @@ The seed upserts the SES email template of each notification kind and writes no 
 | `featureFlag` | every `FeatureFlagTarget` and `FeatureFlag` row |
 | `role` | every `Role` row |
 | `policy` | every `Policy` row of the roles `superadmin`, `admin`, and `user` |
-| `termPolicy` | every `TermPolicyUserAcceptance`, `TermPolicyRecipient`, and `TermPolicy` row |
+| `termPolicy` | every `TermPolicyUserAcceptance`, `TermPolicyRecipient`, and `TermPolicy` row; `Cascade` deletes the `TermPolicyContent` rows |
 | `commonPassword` | every `CommonPassword` row |
-| `user` | every user and every row that depends on one: `NotificationDelivery`, `TermPolicyRecipient`, `Notification`, `NotificationUserSetting`, `ProjectMember`, `WorkspaceJoinRequest`, `WorkspaceInvite`, `WorkspaceMember`, `MfaChallenge`, `MfaTotp`, `Mfa`, `Session`, `DeviceOwnership`, `Verification`, `UserMobileNumber`, `PasswordHistory`, `ForgotPassword`, `ActivityLog`, `TermPolicyUserAcceptance`, `FeatureFlagTarget`, `UserSocial`, `MfaPasskey`, and `User`, in one transaction. `Device` rows stay, and so do `Workspace` and `Project` rows, whose audit fields (`createdBy`, `updatedBy`, `deletedBy`) carry no relation to `User` |
+| `user` | every user and every row that depends on one: `NotificationDelivery`, `TermPolicyRecipient`, `Notification`, `NotificationUserSetting`, `ProjectMember`, `WorkspaceJoinRequest`, `WorkspaceInvite`, `WorkspaceMember`, `MfaChallenge`, `MfaTotp`, `Mfa`, `Session`, `DeviceOwnership`, `Verification`, `UserMobileNumber`, `PasswordHistory`, `ForgotPassword`, `ActivityLog`, `TermPolicyUserAcceptance`, `FeatureFlagTarget`, `UserSocial`, `MfaPasskey`, `UserPhoto`, and `User`, in one transaction. `Cascade` deletes the `MfaBackupCode` rows. `Device` rows stay, and so do `Workspace` and `Project` rows, whose audit fields (`createdBy`, `updatedBy`, `deletedBy`) carry no relation to `User` |
 | `workspace` | only the seeded workspaces, found by the name `{username}'s workspace` with an owner membership of that user, and their project members, invites, join requests, projects, activity logs, and members, in one transaction |
 | `templateEmailNotification` | the SES email template of each notification kind |
 | `awsS3Config` | nothing |

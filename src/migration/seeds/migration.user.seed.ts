@@ -341,7 +341,6 @@ export class MigrationUserSeed
                                 },
                                 mfa: {
                                     create: {
-                                        backupCodes: [],
                                         lockedUntil: null,
                                         createdBy: MigrationUserSuperAdminId,
                                         updatedBy: MigrationUserSuperAdminId,
@@ -416,6 +415,7 @@ export class MigrationUserSeed
                     await tx.featureFlagTarget.deleteMany({});
                     await tx.userSocial.deleteMany({});
                     await tx.mfaPasskey.deleteMany({});
+                    await tx.userPhoto.deleteMany({});
                     await tx.user.deleteMany({});
                 },
                 { timeout: this.seedTransactionTimeoutInMs }

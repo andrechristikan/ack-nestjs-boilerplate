@@ -316,7 +316,16 @@ describe('UserProcessImportByAdminUseCase', () => {
                 resultEffect,
             ]);
             expect(
+                workspaceService.createOwnerMembersForUsersInTx
+            ).toHaveBeenCalledWith(tx, [owned]);
+            expect(
                 workspaceService.createOwnedForUsersInTx
+            ).toHaveBeenCalledBefore(userService.createManyInTx);
+            expect(userService.createManyInTx).toHaveBeenCalledBefore(
+                workspaceService.createOwnerMembersForUsersInTx
+            );
+            expect(
+                workspaceService.createOwnerMembersForUsersInTx
             ).toHaveBeenCalledBefore(outboxService.addManyInTx);
             expect(outboxService.addInTx).not.toHaveBeenCalled();
         });
@@ -350,9 +359,6 @@ describe('UserProcessImportByAdminUseCase', () => {
             );
             expect(userService.createManyInTx).toHaveBeenCalledBefore(
                 notificationService.createDefaultsManyInTx
-            );
-            expect(mfaService.createManyInTx).toHaveBeenCalledBefore(
-                workspaceService.createOwnedForUsersInTx
             );
         });
 

@@ -78,7 +78,7 @@ describe('AuthSocialService', () => {
         const now = new Date('2026-01-01T00:00:00.000Z');
         const expiredAt = new Date('2026-01-01T00:05:00.000Z');
         const row: AuthSocialNonce = {
-            id: '64b7f0c2a1b2c3d4e5f60718',
+            id: '019b0000-0000-7000-8000-000000000001',
             nonceHash: plainNonceHash,
             expiredAt,
             createdAt: now,

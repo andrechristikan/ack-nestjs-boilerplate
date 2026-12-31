@@ -4,7 +4,11 @@ import type { IPaginationQueryOffsetParams } from '@common/pagination/interfaces
 import { PaginationService } from '@common/pagination/services/pagination.service';
 import { PaginationOffsetUtil } from '@common/pagination/utils/pagination.offset.util';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
-import type { Prisma } from '@generated/prisma-client/client';
+import { Prisma } from '@generated/prisma-client/client';
+import { AnalyticDeviceProliferationQuerySchema } from '@modules/analytic/dtos/analytic.device-proliferation-query.dto';
+import { AnalyticImpossibleTravelQuerySchema } from '@modules/analytic/dtos/analytic.impossible-travel-query.dto';
+import { AnalyticLoginSpikeIpCountQuerySchema } from '@modules/analytic/dtos/analytic.login-spike-ip-count-query.dto';
+import { AnalyticLoginSpikeIpQuerySchema } from '@modules/analytic/dtos/analytic.login-spike-ip-query.dto';
 import { EnumAnalyticGroupKey } from '@modules/analytic/enums/analytic.enum';
 import type { IAnalyticAnomalyRepository } from '@modules/analytic/interfaces/analytic.anomaly-repository.interface';
 import type {
@@ -16,16 +20,12 @@ import type {
     IAnalyticNearLockout,
     IAnalyticSnapshotItemInput,
 } from '@modules/analytic/interfaces/analytic.interface';
-import { AnalyticPipelineUtil } from '@modules/analytic/utils/analytic.pipeline.util';
+import { AnalyticSqlUtil } from '@modules/analytic/utils/analytic.sql.util';
 import {
     UserAdminNearLockoutSelect,
     UserLoginAnalyticActions,
 } from '@modules/user/constants/user.constant';
 import { Injectable } from '@nestjs/common';
-import { AnalyticDeviceProliferationPipelineSchema } from '@modules/analytic/dtos/analytic.device-proliferation-pipeline.dto';
-import { AnalyticImpossibleTravelPipelineSchema } from '@modules/analytic/dtos/analytic.impossible-travel-pipeline.dto';
-import { AnalyticLoginSpikeIpCountPipelineSchema } from '@modules/analytic/dtos/analytic.login-spike-ip-count-pipeline.dto';
-import { AnalyticLoginSpikeIpPipelineSchema } from '@modules/analytic/dtos/analytic.login-spike-ip-pipeline.dto';
 
 @Injectable()
 export class AnalyticAnomalyRepository implements IAnalyticAnomalyRepository {
@@ -33,58 +33,35 @@ export class AnalyticAnomalyRepository implements IAnalyticAnomalyRepository {
         private readonly databaseService: DatabaseService,
         private readonly paginationService: PaginationService,
         private readonly paginationOffsetUtil: PaginationOffsetUtil,
-        private readonly analyticPipelineUtil: AnalyticPipelineUtil
+        private readonly analyticSqlUtil: AnalyticSqlUtil
     ) {}
 
-    private loginSpikeIpStages(
+    private loginSpikeIp(
         range: IAnalyticDateRange,
         minUniqueAccounts: number
-    ): Prisma.InputJsonValue[] {
-        const start = this.analyticPipelineUtil.toDate(range.startDate);
-        const end = this.analyticPipelineUtil.toDate(range.endDate);
+    ): Prisma.Sql {
+        const start = this.analyticSqlUtil.toDate(range.startDate);
+        const end = this.analyticSqlUtil.toDate(range.endDate);
 
-        return [
-            {
-                $match: {
-                    action: { $in: UserLoginAnalyticActions },
-                    createdAt: {
-                        $gte: start,
-                        $lt: end,
-                    },
-                },
-            },
-            {
-                $group: {
-                    _id: {
-                        $ifNull: ['$ipAddress', EnumAnalyticGroupKey.unknown],
-                    },
-                    users: { $addToSet: '$userId' },
-                    attempts: { $sum: 1 },
-                },
-            },
-            {
-                $project: {
-                    ipAddress: '$_id',
-                    uniqueUsers: { $size: '$users' },
-                    attempts: 1,
-                },
-            },
-            { $match: { uniqueUsers: { $gte: minUniqueAccounts } } },
-        ];
+        return Prisma.sql`
+            SELECT
+                coalesce(host("ipAddress"), ${EnumAnalyticGroupKey.unknown}) AS "ipAddress",
+                count(DISTINCT "userId")::int AS "uniqueUsers",
+                count(*)::int AS attempts
+            FROM activity_logs
+            WHERE action = ANY(${UserLoginAnalyticActions}::"EnumActivityLogAction"[])
+                AND "createdAt" >= ${start} AND "createdAt" < ${end}
+            GROUP BY 1
+            HAVING count(DISTINCT "userId") >= ${minUniqueAccounts}`;
     }
 
     async findImpossibleTravel(
         range: IAnalyticDateRange,
         thresholds: IAnalyticImpossibleTravelThresholds
     ): Promise<IAnalyticSnapshotItemInput<IAnalyticImpossibleTravel>[]> {
-        const pipeline = this.analyticPipelineUtil.impossibleTravelStages(
-            range,
-            thresholds
-        );
-        const result = await this.databaseService.client.session.aggregateRaw({
-            pipeline,
-        });
-        const parsed = AnalyticImpossibleTravelPipelineSchema.safeParse(result);
+        const query = this.analyticSqlUtil.impossibleTravel(range, thresholds);
+        const rows = await this.databaseService.client.$queryRaw(query);
+        const parsed = AnalyticImpossibleTravelQuerySchema.safeParse(rows);
         if (!parsed.success) {
             throw new AppUnknownException(parsed.error);
         }
@@ -106,81 +83,46 @@ export class AnalyticAnomalyRepository implements IAnalyticAnomalyRepository {
     async findDeviceProliferation(
         zScoreThreshold: number
     ): Promise<IAnalyticDeviceProliferationResult> {
-        const window = { documents: ['unbounded', 'unbounded'] };
-        const result =
-            await this.databaseService.client.deviceOwnership.aggregateRaw({
-                pipeline: [
-                    { $match: { isRevoked: false } },
-                    {
-                        $group: {
-                            _id: '$userId',
-                            deviceCount: { $sum: 1 },
-                        },
-                    },
-                    {
-                        $setWindowFields: {
-                            output: {
-                                avg: { $avg: '$deviceCount', window },
-                                stdDev: { $stdDevPop: '$deviceCount', window },
-                            },
-                        },
-                    },
-                    {
-                        $addFields: {
-                            zScore: {
-                                $cond: [
-                                    { $eq: ['$stdDev', 0] },
-                                    0,
-                                    {
-                                        $divide: [
-                                            {
-                                                $subtract: [
-                                                    '$deviceCount',
-                                                    '$avg',
-                                                ],
-                                            },
-                                            '$stdDev',
-                                        ],
-                                    },
-                                ],
-                            },
-                        },
-                    },
-                    {
-                        $facet: {
-                            stats: [
-                                { $limit: 1 },
-                                { $project: { _id: 0, avg: 1, stdDev: 1 } },
-                            ],
-                            rows: [
-                                {
-                                    $match: {
-                                        zScore: { $gt: zScoreThreshold },
-                                    },
-                                },
-                                { $sort: { deviceCount: -1, _id: 1 } },
-                                { $project: { deviceCount: 1, zScore: 1 } },
-                            ],
-                        },
-                    },
-                ],
-            });
-        const parsed =
-            AnalyticDeviceProliferationPipelineSchema.safeParse(result);
+        const rows = await this.databaseService.client.$queryRaw`
+            WITH per_user AS (
+                SELECT "userId", count(*)::int AS "deviceCount"
+                FROM device_ownerships
+                WHERE NOT "isRevoked"
+                GROUP BY "userId"
+            ), stats AS (
+                SELECT
+                    coalesce(avg("deviceCount"), 0)::float8 AS avg,
+                    coalesce(stddev_pop("deviceCount"), 0)::float8 AS "stdDev"
+                FROM per_user
+            ), scored AS (
+                SELECT "userId", "deviceCount", ("deviceCount" - avg) / nullif("stdDev", 0) AS "zScore"
+                FROM per_user CROSS JOIN stats
+            )
+            SELECT stats.avg, stats."stdDev", scored.*
+            FROM stats
+            LEFT JOIN scored ON scored."zScore" > ${zScoreThreshold}::float8
+            ORDER BY scored."deviceCount" DESC, scored."userId"`;
+        const parsed = AnalyticDeviceProliferationQuerySchema.safeParse(rows);
         if (!parsed.success) {
             throw new AppUnknownException(parsed.error);
         }
 
-        const [row] = parsed.data;
+        const [first] = parsed.data;
 
         return {
-            avg: row?.stats[0]?.avg ?? 0,
-            stdDev: row?.stats[0]?.stdDev ?? 0,
-            rows: (row?.rows ?? []).map(item => ({
-                userId: item._id,
-                deviceCount: item.deviceCount,
-                zScore: item.zScore,
-            })),
+            avg: first?.avg ?? 0,
+            stdDev: first?.stdDev ?? 0,
+            rows: parsed.data.flatMap(row =>
+                row.userId === null
+                    ? []
+                    : [
+                          {
+                              userId: row.userId,
+                              deviceCount: row.deviceCount,
+                              zScore: row.zScore,
+                          },
+                      ]
+            ),
         };
     }
 
@@ -188,13 +130,10 @@ export class AnalyticAnomalyRepository implements IAnalyticAnomalyRepository {
         range: IAnalyticDateRange,
         minUniqueAccounts: number
     ): Promise<number> {
-        const stages = this.loginSpikeIpStages(range, minUniqueAccounts);
-        const result =
-            await this.databaseService.client.activityLog.aggregateRaw({
-                pipeline: [...stages, { $count: 'n' }],
-            });
-        const parsed =
-            AnalyticLoginSpikeIpCountPipelineSchema.safeParse(result);
+        const source = this.loginSpikeIp(range, minUniqueAccounts);
+        const rows = await this.databaseService.client
+            .$queryRaw`SELECT count(*)::int AS n FROM (${source}) g`;
+        const parsed = AnalyticLoginSpikeIpCountQuerySchema.safeParse(rows);
         if (!parsed.success) {
             throw new AppUnknownException(parsed.error);
         }
@@ -207,26 +146,18 @@ export class AnalyticAnomalyRepository implements IAnalyticAnomalyRepository {
         minUniqueAccounts: number,
         params: IPaginationQueryOffsetParams
     ): Promise<IResponsePaginationReturn<IAnalyticLoginSpikeIp>> {
-        const stages = this.loginSpikeIpStages(range, minUniqueAccounts);
-        const result =
-            await this.databaseService.client.activityLog.aggregateRaw({
-                pipeline: [
-                    ...stages,
-                    this.analyticPipelineUtil.pageStage(params, '_id'),
-                ],
-            });
-        const parsed = AnalyticLoginSpikeIpPipelineSchema.safeParse(result);
+        const source = this.loginSpikeIp(range, minUniqueAccounts);
+        const query = this.analyticSqlUtil.page(source, params, 'ipAddress');
+        const [rows, total] = await Promise.all([
+            this.databaseService.client.$queryRaw(query),
+            this.countLoginSpikeIp(range, minUniqueAccounts),
+        ]);
+        const parsed = AnalyticLoginSpikeIpQuerySchema.safeParse(rows);
         if (!parsed.success) {
             throw new AppUnknownException(parsed.error);
         }
 
-        const [row] = parsed.data;
-
-        return this.paginationOffsetUtil.page(
-            row?.data ?? [],
-            row?.total[0]?.n ?? 0,
-            params
-        );
+        return this.paginationOffsetUtil.page(parsed.data, total, params);
     }
 
     async countNearLockout(minAttempt: number, now: Date): Promise<number> {

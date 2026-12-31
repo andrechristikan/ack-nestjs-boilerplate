@@ -5,12 +5,14 @@ import { Prisma } from '@generated/prisma-client/client';
 import { DatabaseClient } from '@common/database/constants/database.constant';
 import { DatabaseRepositoryBase } from '@common/database/bases/database.repository.base';
 import type { IDatabaseErrorContract } from '@common/database/interfaces/database.interface';
-import type { DatabaseUtil } from '@common/database/utils/database.util';
+import { DatabaseUtil } from '@common/database/utils/database.util';
+import { HelperDateService } from '@common/helper/services/helper.date.service';
+import { RequestStoreService } from '@common/request/services/request.store.service';
 import { DatabaseClientFactory } from '@common/database/factories/database.client.factory';
 import type { IDatabaseClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import type { IDatabaseData } from '@common/database/interfaces/database.extension.interface';
-import type { DatabaseExtensionFactory } from '@common/database/factories/database.extension.factory';
+import { DatabaseExtensionFactory } from '@common/database/factories/database.extension.factory';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import {
     TestUnitKitConfigValues,
@@ -60,17 +62,17 @@ export function extractDatabaseExtension(
     }) as IExtension;
 }
 
-export interface IUnavailableExtensionQueryArgs {
+export interface IOperationExtensionQueryArgs {
     model?: string;
     operation: string;
     args: unknown;
     query: (args: unknown) => Promise<unknown>;
 }
 
-export interface IUnavailableExtension {
+export interface IOperationExtension {
     query: {
         $allOperations: (
-            input: IUnavailableExtensionQueryArgs
+            input: IOperationExtensionQueryArgs
         ) => Promise<unknown>;
     };
 }
@@ -78,14 +80,49 @@ export interface IUnavailableExtension {
 /** The stub client's $extends returns its argument, so the unavailable extension's hook is reachable. */
 export function extractDatabaseUnavailableExtension(
     factory: DatabaseExtensionFactory
-): IUnavailableExtension {
+): IOperationExtension {
     const applyExtension = factory.buildUnavailable() as unknown as (client: {
         $extends: (ext: unknown) => unknown;
     }) => unknown;
 
     return applyExtension({
         $extends: (ext: unknown) => ext,
-    }) as IUnavailableExtension;
+    }) as IOperationExtension;
+}
+
+/** The stub client's $extends returns its argument, so the query log extension's hook is reachable. */
+export function extractDatabaseQueryLogExtension(
+    factory: DatabaseExtensionFactory
+): IOperationExtension {
+    const applyExtension = factory.buildQueryLog() as unknown as (client: {
+        $extends: (ext: unknown) => unknown;
+    }) => unknown;
+
+    return applyExtension({
+        $extends: (ext: unknown) => ext,
+    }) as IOperationExtension;
+}
+
+export async function createDatabaseExtensionFactory(
+    configValues: Record<string, boolean | number>,
+    requestStoreService: MockProxy<RequestStoreService>
+): Promise<DatabaseExtensionFactory> {
+    const configService = buildConfigService({
+        ...TestUnitKitConfigValues,
+        ...configValues,
+    });
+
+    const module = await Test.createTestingModule({
+        providers: [
+            DatabaseExtensionFactory,
+            { provide: RequestStoreService, useValue: requestStoreService },
+            HelperDateService,
+            DatabaseUtil,
+            { provide: ConfigService, useValue: configService },
+        ],
+    }).compile();
+
+    return module.get(DatabaseExtensionFactory);
 }
 
 export async function createDatabaseService(

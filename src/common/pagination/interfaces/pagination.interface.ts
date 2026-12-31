@@ -14,10 +14,14 @@ export type IPaginationQueryFilter = Record<
     string | number | boolean | Array<string | number | boolean> | Date
 >;
 
-export type IPaginationOrderBy = Record<
-    string,
-    EnumPaginationOrderDirectionType
->;
+export type IPaginationOrderByValue =
+    | EnumPaginationOrderDirectionType
+    | {
+          sort: EnumPaginationOrderDirectionType;
+          nulls: Prisma.NullsOrder;
+      };
+
+export type IPaginationOrderBy = Record<string, IPaginationOrderByValue>;
 
 export interface IPaginationQuery {
     search?: string;
@@ -31,7 +35,7 @@ export interface IPaginationQuery {
 }
 
 export type IPaginationOrderByTerm<TKey extends string> = {
-    [K in TKey]: Record<K, EnumPaginationOrderDirectionType>;
+    [K in TKey]: Record<K, IPaginationOrderByValue>;
 }[TKey];
 
 export type IPaginationOrderByPresets<

@@ -30,6 +30,7 @@ import type {
     ApiKey,
     Project,
     ProjectMember,
+    UserPhoto,
     Workspace,
     WorkspaceMember,
 } from '@generated/prisma-client/client';
@@ -79,6 +80,26 @@ export function buildRequestLog(): IRequestLog {
 
 export function buildRequestContext(): IRequestContext {
     return { requestLog: buildRequestLog(), language: 'en' };
+}
+
+export function buildUserPhoto(userId: string, key: string): UserPhoto {
+    const at = new Date('2026-01-01T00:00:00.000Z');
+
+    return {
+        id: `photo-${userId}`,
+        userId,
+        bucket: 'bucket',
+        key,
+        cdnUrl: null,
+        completedUrl: `https://cdn.example.com/${key}`,
+        mime: 'image/png',
+        extension: 'png',
+        access: 'public',
+        createdAt: at,
+        createdBy: userId,
+        updatedAt: at,
+        updatedBy: userId,
+    };
 }
 
 export function buildUser(id: string, email: string): IUser {

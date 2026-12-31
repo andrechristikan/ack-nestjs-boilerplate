@@ -1,70 +1,45 @@
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { DatabaseService } from '@common/database/services/database.service';
 import { EnumPaginationOrderDirectionType } from '@common/pagination/enums/pagination.enum';
 import type { IAnalyticProjectCreation } from '@modules/analytic/interfaces/analytic.interface';
 import type { IAnalyticProjectRepository } from '@modules/analytic/interfaces/analytic.project-repository.interface';
-import { AnalyticPipelineUtil } from '@modules/analytic/utils/analytic.pipeline.util';
 import { Injectable } from '@nestjs/common';
-import { AnalyticProjectCreationPipelineSchema } from '@modules/analytic/dtos/analytic.project-creation-pipeline.dto';
 
 @Injectable()
 export class AnalyticProjectRepository implements IAnalyticProjectRepository {
-    constructor(
-        private readonly databaseService: DatabaseService,
-        private readonly analyticPipelineUtil: AnalyticPipelineUtil
-    ) {}
+    constructor(private readonly databaseService: DatabaseService) {}
 
     async findCreation(
         startDate: Date,
         endDate: Date,
         perWorkspaceLimit: number
     ): Promise<IAnalyticProjectCreation> {
-        const start = this.analyticPipelineUtil.toDate(startDate);
-        const end = this.analyticPipelineUtil.toDate(endDate);
-        const result = await this.databaseService.client.project.aggregateRaw({
-            pipeline: [
-                {
-                    $match: {
-                        deletedAt: null,
-                        createdAt: { $gte: start, $lt: end },
+        const where = {
+            deletedAt: null,
+            createdAt: { gte: startDate, lt: endDate },
+        };
+        const [created, rows] = await Promise.all([
+            this.databaseService.client.project.count({ where }),
+            this.databaseService.client.project.groupBy({
+                by: ['workspaceId'],
+                where,
+                _count: { workspaceId: true },
+                orderBy: [
+                    {
+                        _count: {
+                            workspaceId: EnumPaginationOrderDirectionType.desc,
+                        },
                     },
-                },
-                {
-                    $facet: {
-                        created: [{ $count: 'n' }],
-                        perWorkspace: [
-                            {
-                                $group: {
-                                    _id: '$workspaceId',
-                                    count: { $sum: 1 },
-                                },
-                            },
-                            this.analyticPipelineUtil.sortStage(
-                                [
-                                    {
-                                        count: EnumPaginationOrderDirectionType.desc,
-                                    },
-                                ],
-                                '_id'
-                            ),
-                            { $limit: perWorkspaceLimit },
-                        ],
-                    },
-                },
-            ],
-        });
-        const parsed = AnalyticProjectCreationPipelineSchema.safeParse(result);
-        if (!parsed.success) {
-            throw new AppUnknownException(parsed.error);
-        }
-
-        const [row] = parsed.data;
+                    { workspaceId: EnumPaginationOrderDirectionType.asc },
+                ],
+                take: perWorkspaceLimit,
+            }),
+        ]);
 
         return {
-            created: row?.created[0]?.n ?? 0,
-            perWorkspace: (row?.perWorkspace ?? []).map(item => ({
-                workspaceId: item._id,
-                count: item.count,
+            created,
+            perWorkspace: rows.map(row => ({
+                workspaceId: row.workspaceId,
+                count: row._count.workspaceId,
             })),
         };
     }

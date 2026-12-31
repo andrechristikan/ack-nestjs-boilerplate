@@ -12,8 +12,8 @@ describe('ProjectGetByIdByAdminUseCase', () => {
     let useCase: ProjectGetByIdByAdminUseCase;
 
     const project: Project = {
-        id: '507f1f77bcf86cd799439011',
-        workspaceId: '507f1f77bcf86cd799439012',
+        id: '019b0000-0000-7000-8000-000000000011',
+        workspaceId: '019b0000-0000-7000-8000-000000000012',
         name: 'Website Revamp',
         slug: 'p-abc123',
         description: null,
@@ -40,11 +40,13 @@ describe('ProjectGetByIdByAdminUseCase', () => {
         it('wraps the resolved project in the response envelope', async () => {
             projectService.getByIdByAdmin.mockResolvedValue(project);
 
-            const result = await useCase.execute('507f1f77bcf86cd799439011');
+            const result = await useCase.execute(
+                '019b0000-0000-7000-8000-000000000011'
+            );
 
             expect(result).toEqual({ data: project });
             expect(projectService.getByIdByAdmin).toHaveBeenCalledWith(
-                '507f1f77bcf86cd799439011'
+                '019b0000-0000-7000-8000-000000000011'
             );
         });
     });

@@ -70,7 +70,7 @@ describe('FeatureFlagService', () => {
     };
 
     const baseFlag: IFeatureFlag = {
-        id: '507f1f77bcf86cd799439011',
+        id: '019b0000-0000-7000-8000-000000000011',
         key: EnumFeatureFlagKey.loginWithGoogle,
         description: 'Enables Google sign-in',
         isEnable: true,
@@ -738,13 +738,13 @@ describe('FeatureFlagService', () => {
             await expect(
                 service.updateStatusByAdminInTx(
                     tx,
-                    '507f1f77bcf86cd799439011',
+                    '019b0000-0000-7000-8000-000000000011',
                     statusUpdate
                 )
             ).rejects.toBe(failure);
             expect(featureFlagRepository.updateStatusInTx).toHaveBeenCalledWith(
                 tx,
-                '507f1f77bcf86cd799439011',
+                '019b0000-0000-7000-8000-000000000011',
                 statusUpdate
             );
             expect(featureFlagRepository.findOneById).not.toHaveBeenCalled();
@@ -757,7 +757,7 @@ describe('FeatureFlagService', () => {
 
             const result = await service.updateStatusByAdminInTx(
                 tx,
-                '507f1f77bcf86cd799439011',
+                '019b0000-0000-7000-8000-000000000011',
                 statusUpdate
             );
 
@@ -765,7 +765,7 @@ describe('FeatureFlagService', () => {
             expect(featureFlagRepository.findOneById).not.toHaveBeenCalled();
             expect(featureFlagRepository.updateStatusInTx).toHaveBeenCalledWith(
                 tx,
-                '507f1f77bcf86cd799439011',
+                '019b0000-0000-7000-8000-000000000011',
                 statusUpdate
             );
             expect(featureFlagCache.buildFeatureFlagKeys).toHaveBeenCalledWith(
@@ -788,7 +788,7 @@ describe('FeatureFlagService', () => {
 
             const result = await service.updateMetadataByAdminInTx(
                 tx,
-                '507f1f77bcf86cd799439011',
+                '019b0000-0000-7000-8000-000000000011',
                 metadataUpdate
             );
 
@@ -797,7 +797,7 @@ describe('FeatureFlagService', () => {
                 featureFlagRepository.updateMetadataInTx
             ).toHaveBeenCalledWith(
                 tx,
-                '507f1f77bcf86cd799439011',
+                '019b0000-0000-7000-8000-000000000011',
                 metadataUpdate
             );
             expect(featureFlagCache.buildFeatureFlagKeys).toHaveBeenCalledWith(

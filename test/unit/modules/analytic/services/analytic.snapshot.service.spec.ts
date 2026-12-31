@@ -21,7 +21,7 @@ import {
 
 describe('AnalyticSnapshotService', () => {
     const signal = EnumAnalyticSnapshotSignal.impossibleTravel;
-    const runId = '66a000000000000000000001';
+    const runId = '019b0000-0000-7000-8000-000000000001';
     const startedAt = new Date('2026-01-01T00:00:00.000Z');
     const computedAt = new Date('2026-01-01T00:00:05.000Z');
     const windowStart = new Date('2025-12-02T00:00:00.000Z');
@@ -32,7 +32,7 @@ describe('AnalyticSnapshotService', () => {
         skip: 40,
     };
     const header: AnalyticSnapshot = {
-        id: '66a000000000000000000010',
+        id: '019b0000-0000-7000-8000-000000000010',
         signal,
         runId: 'stored-run',
         startedAt: new Date('2025-12-31T23:45:00.000Z'),

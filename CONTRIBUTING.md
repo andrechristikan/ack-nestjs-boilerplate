@@ -46,7 +46,7 @@ Where to start: improve the pages under `docs/`, fix a typo, or ask in [Discussi
 
 - The step-by-step setup, from clone to a running API, is the [Installation][ref-doc-installation] tutorial.
 - Every script and Compose command is in the [Commands Reference][ref-doc-commands].
-- The tools are Node.js 26.13.x+ and pnpm 12.5.x+ (`engines` in `package.json`), plus Docker 28.5.x+ with Compose 2.40.x+ for the local MongoDB, Redis, JWKS server, and BullBoard.
+- The tools are Node.js 26.13.x+ and pnpm 12.5.x+ (`engines` in `package.json`), plus Docker 28.5.x+ with Compose 2.40.x+ for the local PostgreSQL, Redis, JWKS server, and BullBoard.
 
 ## Development Tooling
 
@@ -223,7 +223,7 @@ A PR is rejected if:
 Open an issue using the Bug Report template. Include:
 
 - Description, steps to reproduce, expected vs actual behavior
-- Environment (Node, pnpm, Mongo setup, Docker vs manual, project version or commit)
+- Environment (Node, pnpm, PostgreSQL setup, Docker vs manual, project version or commit)
 - Relevant logs, API request/response, or error identity when useful
 
 ## Requesting Features

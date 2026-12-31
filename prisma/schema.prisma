@@ -1,5 +1,5 @@
 datasource db {
-  provider = "mongodb"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -11,7 +11,7 @@ generator client {
 }
 
 model ApiKey {
-  id       String         @id @default(auto()) @map("_id") @db.ObjectId
+  id       String         @id @default(dbgenerated("uuidv7()")) @db.Uuid
   type     EnumApiKeyType @default(default)
   name     String
   key      String
@@ -21,11 +21,11 @@ model ApiKey {
   endAt    DateTime?
 
   createdAt DateTime  @default(now())
-  createdBy String?   @db.ObjectId
+  createdBy String?   @db.Uuid
   updatedAt DateTime  @updatedAt
-  updatedBy String?   @db.ObjectId
+  updatedBy String?   @db.Uuid
   deletedAt DateTime?
-  deletedBy String?   @db.ObjectId
+  deletedBy String?   @db.Uuid
 
   activityLogs ActivityLog[] @relation("ApiKeyActivityLogs")
 
@@ -34,48 +34,48 @@ model ApiKey {
   @@index(fields: [isActive, type, deletedAt, createdAt(sort: Desc), id(sort: Desc)])
   @@index(fields: [deletedAt, createdAt(sort: Desc), id(sort: Desc)])
   @@index(fields: [deletedAt, name, id])
-  @@map("ApiKeys")
+  @@map("api_keys")
 }
 
 model Role {
-  id          String       @id @default(auto()) @map("_id") @db.ObjectId
+  id          String       @id @default(dbgenerated("uuidv7()")) @db.Uuid
   name        String
   description String?
   type        EnumRoleType @default(user)
   isImmutable Boolean      @default(false)
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
   updatedAt DateTime @updatedAt
-  updatedBy String?  @db.ObjectId
+  updatedBy String?  @db.Uuid
 
   policies Policy[] @relation("RolePolicy")
   users    User[]   @relation("UserRole")
 
   @@unique(fields: [name])
   @@index(fields: [type, createdAt(sort: Desc), id(sort: Desc)])
-  @@map("Roles")
+  @@map("roles")
 }
 
 model Policy {
-  id      String             @id @default(auto()) @map("_id") @db.ObjectId
-  roleId  String             @db.ObjectId
+  id      String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  roleId  String             @db.Uuid
   subject EnumPolicySubject
   action  EnumPolicyAction[]
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
   updatedAt DateTime @updatedAt
-  updatedBy String?  @db.ObjectId
+  updatedBy String?  @db.Uuid
 
   role Role @relation("RolePolicy", fields: [roleId], references: [id], onDelete: Cascade, onUpdate: Restrict)
 
   @@unique(fields: [roleId, subject])
-  @@map("Policies")
+  @@map("policies")
 }
 
 model Country {
-  id         String   @id @default(auto()) @map("_id") @db.ObjectId
+  id         String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
   name       String
   alpha2Code String
   alpha3Code String
@@ -84,9 +84,9 @@ model Country {
   timezone   String
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
   updatedAt DateTime @updatedAt
-  updatedBy String?  @db.ObjectId
+  updatedBy String?  @db.Uuid
 
   mobileNumbers UserMobileNumber[] @relation("UserMobileNumberCountry")
   users         User[]             @relation("UserCountry")
@@ -94,62 +94,62 @@ model Country {
   @@unique(fields: [alpha2Code])
   @@unique(fields: [alpha3Code])
   @@index(fields: [name])
-  @@map("Countries")
+  @@map("countries")
 }
 
 model UserMobileNumber {
-  id         String    @id @default(auto()) @map("_id") @db.ObjectId
-  userId     String    @db.ObjectId
-  countryId  String    @db.ObjectId
+  id         String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId     String    @db.Uuid
+  countryId  String    @db.Uuid
   phoneCode  String
   number     String
   isVerified Boolean   @default(false)
   verifiedAt DateTime?
 
   createdAt DateTime  @default(now())
-  createdBy String?   @db.ObjectId
+  createdBy String?   @db.Uuid
   updatedAt DateTime  @updatedAt
-  updatedBy String?   @db.ObjectId
+  updatedBy String?   @db.Uuid
   deletedAt DateTime?
-  deletedBy String?   @db.ObjectId
+  deletedBy String?   @db.Uuid
 
   country       Country        @relation("UserMobileNumberCountry", fields: [countryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   user          User           @relation("UserMobileNumberUser", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   verifications Verification[] @relation("UserMobileNumberVerification")
 
   @@unique(fields: [userId, countryId, phoneCode, number])
-  @@map("UserMobileNumbers")
+  @@map("user_mobile_numbers")
 }
 
 model UserSocial {
-  id             String                 @id @default(auto()) @map("_id") @db.ObjectId
-  userId         String                 @db.ObjectId
+  id             String                 @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId         String                 @db.Uuid
   provider       EnumUserSocialProvider
   subject        String
   encryptedToken String?
   tokenClientId  String?
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
   updatedAt DateTime @updatedAt
-  updatedBy String?  @db.ObjectId
+  updatedBy String?  @db.Uuid
 
   user User @relation("UserSocialUser", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique(fields: [provider, subject])
   @@unique(fields: [userId, provider])
   @@index(fields: [userId, createdAt(sort: Desc), id(sort: Desc)])
-  @@map("UserSocials")
+  @@map("user_socials")
 }
 
 model User {
-  id                     String             @id @default(auto()) @map("_id") @db.ObjectId
+  id                     String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
   name                   String?
   username               String
   isVerified             Boolean            @default(false)
   verifiedAt             DateTime?
   email                  String
-  roleId                 String             @db.ObjectId
+  roleId                 String             @db.Uuid
   password               String?
   passwordExpired        DateTime?
   passwordCreated        DateTime?
@@ -160,26 +160,26 @@ model User {
   signUpWith             EnumUserSignUpWith
   status                 EnumUserStatus     @default(active)
   gender                 EnumUserGender?
-  countryId              String             @db.ObjectId
+  countryId              String             @db.Uuid
   lastLoginAt            DateTime?
-  lastIpAddress          String?
+  lastIpAddress          String?            @db.Inet
   lastLoginFrom          EnumUserLoginFrom?
   lastLoginWith          EnumUserLoginWith?
-  lastWorkspaceId        String?            @db.ObjectId
+  lastWorkspaceId        String?            @db.Uuid
   lastWorkspaceChangedAt DateTime?
-  photo                  UserPhoto?
 
   createdAt DateTime  @default(now())
-  createdBy String?   @db.ObjectId
+  createdBy String?   @db.Uuid
   updatedAt DateTime  @updatedAt
-  updatedBy String?   @db.ObjectId
+  updatedBy String?   @db.Uuid
   deletedAt DateTime?
-  deletedBy String?   @db.ObjectId
+  deletedBy String?   @db.Uuid
 
   role                          Role                       @relation("UserRole", fields: [roleId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   country                       Country                    @relation("UserCountry", fields: [countryId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   mfa                           Mfa?                       @relation("UserMfa")
   mfaTotp                       MfaTotp?                   @relation("UserMfaTotp")
+  photo                         UserPhoto?                 @relation("UserPhoto")
   lastWorkspace                 Workspace?                 @relation("UserLastWorkspace", fields: [lastWorkspaceId], references: [id], onDelete: SetNull, onUpdate: Restrict)
   mobileNumbers                 UserMobileNumber[]         @relation("UserMobileNumberUser")
   socials                       UserSocial[]               @relation("UserSocialUser")
@@ -217,13 +217,35 @@ model User {
   @@index(fields: [deletedAt, passwordAttempt])
   @@index(fields: [deletedAt, passwordLockedUntil])
   @@index(fields: [deletedAt, lastLoginAt(sort: Desc)])
-  @@map("Users")
+  @@map("users")
+}
+
+model UserPhoto {
+  id           String                 @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId       String                 @db.Uuid
+  bucket       String
+  key          String
+  cdnUrl       String?
+  completedUrl String
+  mime         String
+  extension    String
+  access       EnumAwsS3Accessibility
+
+  createdAt DateTime @default(now())
+  createdBy String?  @db.Uuid
+  updatedAt DateTime @updatedAt
+  updatedBy String?  @db.Uuid
+
+  user User @relation("UserPhoto", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique(fields: [userId])
+  @@map("user_photos")
 }
 
 model Verification {
-  id             String                          @id @default(auto()) @map("_id") @db.ObjectId
-  userId         String                          @db.ObjectId
-  mobileNumberId String?                         @db.ObjectId
+  id             String                          @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId         String                          @db.Uuid
+  mobileNumberId String?                         @db.Uuid
   to             String
   type           EnumVerificationType
   action         EnumUserReauthenticationAction?
@@ -234,9 +256,9 @@ model Verification {
   reference      String
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
   updatedAt DateTime @updatedAt
-  updatedBy String?  @db.ObjectId
+  updatedBy String?  @db.Uuid
 
   user         User              @relation("UserVerifications", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   mobileNumber UserMobileNumber? @relation("UserMobileNumberVerification", fields: [mobileNumberId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -248,18 +270,18 @@ model Verification {
   @@index(fields: [mobileNumberId])
   @@index(fields: [type, createdAt])
   @@index(fields: [expiredAt])
-  @@map("Verifications")
+  @@map("verifications")
 }
 
 model PasswordHistory {
-  id        String                  @id @default(auto()) @map("_id") @db.ObjectId
-  userId    String                  @db.ObjectId
+  id        String                  @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId    String                  @db.Uuid
   password  String
   type      EnumPasswordHistoryType
   expiredAt DateTime
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
 
   user User @relation("UserPasswordHistories", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
@@ -267,46 +289,46 @@ model PasswordHistory {
   @@index(fields: [userId, createdAt(sort: Desc), id(sort: Desc)])
   @@index(fields: [type, createdAt(sort: Desc)])
   @@index(fields: [expiredAt])
-  @@map("PasswordHistories")
+  @@map("password_histories")
 }
 
 model CommonPassword {
-  id    String @id @default(auto()) @map("_id") @db.ObjectId
+  id    String @id @default(dbgenerated("uuidv7()")) @db.Uuid
   value String @unique
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
 
-  @@map("CommonPasswords")
+  @@map("common_passwords")
 }
 
 model AuthSocialNonce {
-  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  id        String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
   nonceHash String
   expiredAt DateTime
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
 
   @@index(fields: [nonceHash])
   @@index(fields: [expiredAt])
-  @@map("AuthSocialNonces")
+  @@map("auth_social_nonces")
 }
 
 model ActivityLog {
-  id          String                @id @default(auto()) @map("_id") @db.ObjectId
-  userId      String                @db.ObjectId
-  workspaceId String?               @db.ObjectId
-  apiKeyId    String?               @db.ObjectId
+  id          String                @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId      String                @db.Uuid
+  workspaceId String?               @db.Uuid
+  apiKeyId    String?               @db.Uuid
   action      EnumActivityLogAction
-  ipAddress   String?
-  userAgent   UserAgent
+  ipAddress   String?               @db.Inet
+  userAgent   Json
   description String
-  geoLocation GeoLocation?
+  geoLocation Json?
   metadata    Json?
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
 
   user      User       @relation("UserActivityLogs", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   workspace Workspace? @relation("WorkspaceActivityLogs", fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -318,27 +340,27 @@ model ActivityLog {
   @@index(fields: [workspaceId, createdAt(sort: Desc), id(sort: Desc)])
   @@index(fields: [action, createdAt(sort: Desc), id(sort: Desc)])
   @@index(fields: [createdAt(sort: Desc), workspaceId])
-  @@map("ActivityLogs")
+  @@map("activity_logs")
 }
 
 model Session {
-  id                String       @id @default(auto()) @map("_id") @db.ObjectId
-  userId            String       @db.ObjectId
-  deviceOwnershipId String       @db.ObjectId
+  id                String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId            String    @db.Uuid
+  deviceOwnershipId String    @db.Uuid
   jtiDigest         String
-  ipAddress         String?
-  userAgent         UserAgent
-  geoLocation       GeoLocation?
+  ipAddress         String?   @db.Inet
+  userAgent         Json
+  geoLocation       Json?
   expiredAt         DateTime
-  lastActiveAt      DateTime     @default(now())
+  lastActiveAt      DateTime  @default(now())
   revokedAt         DateTime?
-  isRevoked         Boolean      @default(false)
-  revokedById       String?      @db.ObjectId
+  isRevoked         Boolean   @default(false)
+  revokedById       String?   @db.Uuid
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
   updatedAt DateTime @updatedAt
-  updatedBy String?  @db.ObjectId
+  updatedBy String?  @db.Uuid
 
   revokedBy       User?           @relation("SessionRevokedByUser", fields: [revokedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   user            User            @relation("UserSessions", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -351,43 +373,43 @@ model Session {
   @@index(fields: [isRevoked, expiredAt])
   @@index(fields: [expiredAt])
   @@index(fields: [createdAt(sort: Desc)])
-  @@map("Sessions")
+  @@map("sessions")
 }
 
 model Device {
-  id           String             @id @default(auto()) @map("_id") @db.ObjectId
+  id           String             @id @default(dbgenerated("uuidv7()")) @db.Uuid
   fingerprint  String
   name         String?
   platform     EnumDevicePlatform
   lastActiveAt DateTime           @default(now())
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
   updatedAt DateTime @updatedAt
-  updatedBy String?  @db.ObjectId
+  updatedBy String?  @db.Uuid
 
   ownerships DeviceOwnership[] @relation("DeviceOwnershipDevice")
 
   @@unique(fields: [fingerprint])
   @@index(fields: [createdAt(sort: Desc)])
-  @@map("Devices")
+  @@map("devices")
 }
 
 model DeviceOwnership {
-  id                   String                          @id @default(auto()) @map("_id") @db.ObjectId
-  deviceId             String                          @db.ObjectId
-  userId               String                          @db.ObjectId
+  id                   String                          @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  deviceId             String                          @db.Uuid
+  userId               String                          @db.Uuid
   revokedAt            DateTime?
   isRevoked            Boolean                         @default(false)
-  revokedById          String?                         @db.ObjectId
+  revokedById          String?                         @db.Uuid
   lastActiveAt         DateTime                        @default(now())
   notificationToken    String?
   notificationProvider EnumDeviceNotificationProvider?
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
   updatedAt DateTime @updatedAt
-  updatedBy String?  @db.ObjectId
+  updatedBy String?  @db.Uuid
 
   revokedBy User?     @relation("DeviceOwnershipRevokedByUser", fields: [revokedById], references: [id], onDelete: Restrict, onUpdate: Restrict)
   device    Device    @relation("DeviceOwnershipDevice", fields: [deviceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -400,30 +422,49 @@ model DeviceOwnership {
   @@index(fields: [userId, createdAt])
   @@index(fields: [isRevoked, lastActiveAt])
   @@index(fields: [notificationToken, lastActiveAt])
-  @@map("DeviceOwnerships")
+  @@map("device_ownerships")
 }
 
 model Mfa {
-  id          String    @id @default(auto()) @map("_id") @db.ObjectId
-  userId      String    @db.ObjectId
-  backupCodes String[]  @default([])
+  id          String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId      String    @db.Uuid
   attempt     Int       @default(0)
   lockedUntil DateTime?
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
   updatedAt DateTime @updatedAt
-  updatedBy String?  @db.ObjectId
+  updatedBy String?  @db.Uuid
 
   user User @relation("UserMfa", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
+  backupCodes MfaBackupCode[] @relation("MfaBackupCodes")
+
   @@unique(fields: [userId])
-  @@map("Mfas")
+  @@map("mfas")
+}
+
+model MfaBackupCode {
+  id       String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  mfaId    String    @db.Uuid
+  codeHash String
+  usedAt   DateTime?
+
+  createdAt DateTime @default(now())
+  createdBy String?  @db.Uuid
+  updatedAt DateTime @updatedAt
+  updatedBy String?  @db.Uuid
+
+  mfa Mfa @relation("MfaBackupCodes", fields: [mfaId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@unique(fields: [mfaId, codeHash])
+  @@index(fields: [mfaId, usedAt])
+  @@map("mfa_backup_codes")
 }
 
 model MfaTotp {
-  id            String    @id @default(auto()) @map("_id") @db.ObjectId
-  userId        String    @db.ObjectId
+  id            String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId        String    @db.Uuid
   secret        String?
   pendingSecret String?
   confirmedAt   DateTime?
@@ -431,19 +472,19 @@ model MfaTotp {
   lastUsedStep  Int?
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
   updatedAt DateTime @updatedAt
-  updatedBy String?  @db.ObjectId
+  updatedBy String?  @db.Uuid
 
   user User @relation("UserMfaTotp", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique(fields: [userId])
-  @@map("MfaTotps")
+  @@map("mfa_totps")
 }
 
 model MfaPasskey {
-  id           String                   @id @default(auto()) @map("_id") @db.ObjectId
-  userId       String                   @db.ObjectId
+  id           String                   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId       String                   @db.Uuid
   credentialId String
   publicKey    String
   counter      Int
@@ -454,76 +495,100 @@ model MfaPasskey {
   lastUsedAt   DateTime?
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
   updatedAt DateTime @updatedAt
-  updatedBy String?  @db.ObjectId
+  updatedBy String?  @db.Uuid
 
   user User @relation("UserMfaPasskeys", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique(fields: [credentialId])
   @@index(fields: [userId, createdAt(sort: Desc), id(sort: Desc)])
-  @@map("MfaPasskeys")
+  @@map("mfa_passkeys")
 }
 
 model MfaChallenge {
-  id                String                  @id @default(auto()) @map("_id") @db.ObjectId
-  userId            String?                 @db.ObjectId
+  id                String                  @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId            String?                 @db.Uuid
   purpose           EnumMfaChallengePurpose
   tokenHash         String
   webAuthnChallenge String?
-  device            MfaChallengeDevice?
+  device            Json?
   loginFrom         EnumUserLoginFrom?
   loginWith         EnumUserLoginWith?
   expiredAt         DateTime
   consumedAt        DateTime?
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
   updatedAt DateTime @updatedAt
-  updatedBy String?  @db.ObjectId
+  updatedBy String?  @db.Uuid
 
   user User? @relation("UserMfaChallenges", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique(fields: [tokenHash])
   @@index(fields: [expiredAt])
-  @@map("MfaChallenges")
+  @@map("mfa_challenges")
 }
 
 model TermPolicy {
-  id          String               @id @default(auto()) @map("_id") @db.ObjectId
+  id          String               @id @default(dbgenerated("uuidv7()")) @db.Uuid
   type        EnumTermPolicyType
-  contents    TermPolicyContent[]
   version     Int                  @default(1)
   status      EnumTermPolicyStatus @default(draft)
   publishedAt DateTime?
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
   updatedAt DateTime @updatedAt
-  updatedBy String?  @db.ObjectId
+  updatedBy String?  @db.Uuid
 
+  contents        TermPolicyContent[]        @relation("TermPolicyContents")
   userAcceptances TermPolicyUserAcceptance[] @relation("TermPolicyUserAcceptanceTermPolicy")
   recipients      TermPolicyRecipient[]      @relation("TermPolicyRecipientTermPolicy")
 
   @@unique(fields: [type, version])
   @@index(fields: [type, status, version(sort: Desc)])
-  @@map("TermPolicies")
+  @@map("term_policies")
+}
+
+model TermPolicyContent {
+  id           String                 @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  termPolicyId String                 @db.Uuid
+  language     String
+  bucket       String
+  key          String
+  cdnUrl       String?
+  completedUrl String
+  mime         String
+  extension    String
+  access       EnumAwsS3Accessibility
+  size         Int
+
+  createdAt DateTime @default(now())
+  createdBy String?  @db.Uuid
+  updatedAt DateTime @updatedAt
+  updatedBy String?  @db.Uuid
+
+  termPolicy TermPolicy @relation("TermPolicyContents", fields: [termPolicyId], references: [id], onDelete: Cascade, onUpdate: Restrict)
+
+  @@unique(fields: [termPolicyId, language])
+  @@map("term_policy_contents")
 }
 
 model TermPolicyRecipient {
-  id             String    @id @default(auto()) @map("_id") @db.ObjectId
-  termPolicyId   String    @db.ObjectId
-  userId         String    @db.ObjectId
-  notificationId String    @db.ObjectId
+  id             String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  termPolicyId   String    @db.Uuid
+  userId         String    @db.Uuid
+  notificationId String    @db.Uuid
   batchId        String
   sentAt         DateTime?
   claimedAt      DateTime?
   claimNonce     String?
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
   updatedAt DateTime @updatedAt
-  updatedBy String?  @db.ObjectId
+  updatedBy String?  @db.Uuid
 
   user         User         @relation("UserTermPolicyRecipients", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   termPolicy   TermPolicy   @relation("TermPolicyRecipientTermPolicy", fields: [termPolicyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -532,17 +597,17 @@ model TermPolicyRecipient {
   @@unique(fields: [termPolicyId, userId])
   @@index(fields: [termPolicyId, batchId, userId])
   @@index(fields: [userId])
-  @@map("TermPolicyRecipients")
+  @@map("term_policy_recipients")
 }
 
 model TermPolicyUserAcceptance {
-  id           String   @id @default(auto()) @map("_id") @db.ObjectId
-  userId       String   @db.ObjectId
-  termPolicyId String   @db.ObjectId
+  id           String   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId       String   @db.Uuid
+  termPolicyId String   @db.Uuid
   acceptedAt   DateTime @default(now())
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
 
   user       User       @relation("TermPolicyUserAcceptanceUser", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   termPolicy TermPolicy @relation("TermPolicyUserAcceptanceTermPolicy", fields: [termPolicyId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -551,11 +616,11 @@ model TermPolicyUserAcceptance {
   @@index(fields: [termPolicyId, acceptedAt(sort: Desc)])
   @@index(fields: [userId, createdAt(sort: Desc), id(sort: Desc)])
   @@index(fields: [acceptedAt])
-  @@map("TermPolicyUserAcceptances")
+  @@map("term_policy_user_acceptances")
 }
 
 model FeatureFlag {
-  id             String  @id @default(auto()) @map("_id") @db.ObjectId
+  id             String  @id @default(dbgenerated("uuidv7()")) @db.Uuid
   key            String
   description    String
   isEnable       Boolean @default(true)
@@ -563,34 +628,34 @@ model FeatureFlag {
   metadata       Json?
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
   updatedAt DateTime @updatedAt
-  updatedBy String?  @db.ObjectId
+  updatedBy String?  @db.Uuid
 
   targets FeatureFlagTarget[] @relation("FeatureFlagTargetFeatureFlag")
 
   @@unique(fields: [key])
-  @@map("FeatureFlags")
+  @@map("feature_flags")
 }
 
 model FeatureFlagTarget {
-  id            String @id @default(auto()) @map("_id") @db.ObjectId
-  featureFlagId String @db.ObjectId
-  userId        String @db.ObjectId
+  id            String @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  featureFlagId String @db.Uuid
+  userId        String @db.Uuid
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
 
   featureFlag FeatureFlag @relation("FeatureFlagTargetFeatureFlag", fields: [featureFlagId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   user        User        @relation("FeatureFlagTargetUser", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique(fields: [featureFlagId, userId])
-  @@map("FeatureFlagTargets")
+  @@map("feature_flag_targets")
 }
 
 model ForgotPassword {
-  id        String    @id @default(auto()) @map("_id") @db.ObjectId
-  userId    String    @db.ObjectId
+  id        String    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId    String    @db.Uuid
   to        String
   token     String
   expiredAt DateTime
@@ -599,9 +664,9 @@ model ForgotPassword {
   reference String
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
   updatedAt DateTime @updatedAt
-  updatedBy String?  @db.ObjectId
+  updatedBy String?  @db.Uuid
 
   user User @relation("UserForgotPassword", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
@@ -610,12 +675,12 @@ model ForgotPassword {
   @@index(fields: [userId, createdAt(sort: Desc)])
   @@index(fields: [createdAt(sort: Desc)])
   @@index(fields: [expiredAt])
-  @@map("ForgotPasswords")
+  @@map("forgot_passwords")
 }
 
 model Notification {
-  id       String                   @id @default(auto()) @map("_id") @db.ObjectId
-  userId   String                   @db.ObjectId
+  id       String                   @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId   String                   @db.Uuid
   type     EnumNotificationType
   priority EnumNotificationPriority @default(normal)
   title    String
@@ -625,9 +690,9 @@ model Notification {
   readAt   DateTime?
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
   updatedAt DateTime @updatedAt
-  updatedBy String?  @db.ObjectId
+  updatedBy String?  @db.Uuid
 
   user                 User                   @relation("UserNotifications", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   deliveries           NotificationDelivery[] @relation("NotificationDeliveries")
@@ -635,60 +700,60 @@ model Notification {
 
   @@index(fields: [userId, createdAt(sort: Desc), id(sort: Desc)])
   @@index(fields: [userId, isRead, createdAt(sort: Desc), id(sort: Desc)])
-  @@map("Notifications")
+  @@map("notifications")
 }
 
 model NotificationDelivery {
-  id                String                  @id @default(auto()) @map("_id") @db.ObjectId
-  notificationId    String                  @db.ObjectId
+  id                String                  @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  notificationId    String                  @db.Uuid
   channel           EnumNotificationChannel
   sentAt            DateTime?
   processedAt       DateTime?
   failureTokenCount Int                     @default(0)
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
   updatedAt DateTime @updatedAt
-  updatedBy String?  @db.ObjectId
+  updatedBy String?  @db.Uuid
 
   notification Notification @relation("NotificationDeliveries", fields: [notificationId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique(fields: [notificationId, channel])
   @@index(fields: [createdAt, channel])
-  @@map("NotificationDeliveries")
+  @@map("notification_deliveries")
 }
 
 model NotificationUserSetting {
-  id       String                  @id @default(auto()) @map("_id") @db.ObjectId
-  userId   String                  @db.ObjectId
+  id       String                  @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  userId   String                  @db.Uuid
   channel  EnumNotificationChannel
   type     EnumNotificationType
   isActive Boolean                 @default(true)
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
   updatedAt DateTime @updatedAt
-  updatedBy String?  @db.ObjectId
+  updatedBy String?  @db.Uuid
 
   user User @relation("UserNotificationSettings", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
 
   @@unique(fields: [userId, channel, type])
-  @@map("NotificationUserSettings")
+  @@map("notification_user_settings")
 }
 
 model Workspace {
-  id          String  @id @default(auto()) @map("_id") @db.ObjectId
+  id          String  @id @default(dbgenerated("uuidv7()")) @db.Uuid
   name        String
   slug        String
   description String?
   isPublic    Boolean @default(false)
 
   createdAt DateTime  @default(now())
-  createdBy String?   @db.ObjectId
+  createdBy String?   @db.Uuid
   updatedAt DateTime  @updatedAt
-  updatedBy String?   @db.ObjectId
+  updatedBy String?   @db.Uuid
   deletedAt DateTime?
-  deletedBy String?   @db.ObjectId
+  deletedBy String?   @db.Uuid
 
   members            WorkspaceMember[]      @relation("WorkspaceMembers")
   invites            WorkspaceInvite[]      @relation("WorkspaceInvites")
@@ -702,20 +767,20 @@ model Workspace {
   @@index(fields: [deletedAt, createdAt(sort: Desc), id(sort: Desc)])
   @@index(fields: [name, id])
   @@index(fields: [createdAt(sort: Desc), id(sort: Desc)])
-  @@map("Workspaces")
+  @@map("workspaces")
 }
 
 model WorkspaceMember {
-  id          String                  @id @default(auto()) @map("_id") @db.ObjectId
-  workspaceId String                  @db.ObjectId
-  userId      String                  @db.ObjectId
+  id          String                  @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  workspaceId String                  @db.Uuid
+  userId      String                  @db.Uuid
   role        EnumWorkspaceMemberRole
   joinedAt    DateTime                @default(now())
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
   updatedAt DateTime @updatedAt
-  updatedBy String?  @db.ObjectId
+  updatedBy String?  @db.Uuid
 
   workspace Workspace @relation("WorkspaceMembers", fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   user      User      @relation("UserWorkspaceMembers", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -725,29 +790,29 @@ model WorkspaceMember {
   @@index(fields: [workspaceId, role, createdAt(sort: Desc), id(sort: Desc)])
   @@index(fields: [workspaceId, createdAt(sort: Desc), id(sort: Desc)])
   @@index(fields: [workspaceId, joinedAt, id])
-  @@map("WorkspaceMembers")
+  @@map("workspace_members")
 }
 
 model WorkspaceInvite {
-  id               String                    @id @default(auto()) @map("_id") @db.ObjectId
-  workspaceId      String                    @db.ObjectId
+  id               String                    @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  workspaceId      String                    @db.Uuid
   email            String
   workspaceRole    EnumWorkspaceMemberRole
-  projectId        String?                   @db.ObjectId
+  projectId        String?                   @db.Uuid
   projectRole      EnumProjectMemberRole?
   token            String
   reference        String
   expiredAt        DateTime
   status           EnumWorkspaceInviteStatus @default(pending)
-  invitedByUserId  String                    @db.ObjectId
+  invitedByUserId  String                    @db.Uuid
   acceptedAt       DateTime?
-  acceptedByUserId String?                   @db.ObjectId
+  acceptedByUserId String?                   @db.Uuid
   nonce            String
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
   updatedAt DateTime @updatedAt
-  updatedBy String?  @db.ObjectId
+  updatedBy String?  @db.Uuid
 
   workspace  Workspace @relation("WorkspaceInvites", fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   project    Project?  @relation("ProjectInvites", fields: [projectId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -763,25 +828,25 @@ model WorkspaceInvite {
   @@index(fields: [status, expiredAt])
   @@index(fields: [projectId])
   @@index(fields: [createdAt])
-  @@map("WorkspaceInvites")
+  @@map("workspace_invites")
 }
 
 model WorkspaceJoinRequest {
-  id               String                         @id @default(auto()) @map("_id") @db.ObjectId
-  workspaceId      String                         @db.ObjectId
-  userId           String                         @db.ObjectId
+  id               String                         @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  workspaceId      String                         @db.Uuid
+  userId           String                         @db.Uuid
   status           EnumWorkspaceJoinRequestStatus @default(pending)
   message          String?
   rejectReasonCode EnumWorkspaceJoinRejectReason?
-  reviewedByUserId String?                        @db.ObjectId
+  reviewedByUserId String?                        @db.Uuid
   reviewedAt       DateTime?
   expiredAt        DateTime
   nonce            String
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
   updatedAt DateTime @updatedAt
-  updatedBy String?  @db.ObjectId
+  updatedBy String?  @db.Uuid
 
   workspace  Workspace @relation("WorkspaceJoinRequests", fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   user       User      @relation("UserWorkspaceJoinRequests", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -793,22 +858,22 @@ model WorkspaceJoinRequest {
   @@index(fields: [userId, status])
   @@index(fields: [status, expiredAt])
   @@index(fields: [createdAt])
-  @@map("WorkspaceJoinRequests")
+  @@map("workspace_join_requests")
 }
 
 model Project {
-  id          String  @id @default(auto()) @map("_id") @db.ObjectId
-  workspaceId String  @db.ObjectId
+  id          String  @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  workspaceId String  @db.Uuid
   name        String
   slug        String
   description String?
 
   createdAt DateTime  @default(now())
-  createdBy String?   @db.ObjectId
+  createdBy String?   @db.Uuid
   updatedAt DateTime  @updatedAt
-  updatedBy String?   @db.ObjectId
+  updatedBy String?   @db.Uuid
   deletedAt DateTime?
-  deletedBy String?   @db.ObjectId
+  deletedBy String?   @db.Uuid
 
   workspace Workspace         @relation("WorkspaceProjects", fields: [workspaceId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   members   ProjectMember[]   @relation("ProjectMembers")
@@ -817,20 +882,20 @@ model Project {
   @@unique(fields: [workspaceId, slug])
   @@index(fields: [workspaceId, deletedAt, createdAt(sort: Desc), id(sort: Desc)])
   @@index(fields: [createdAt(sort: Desc), id(sort: Desc)])
-  @@map("Projects")
+  @@map("projects")
 }
 
 model ProjectMember {
-  id        String                @id @default(auto()) @map("_id") @db.ObjectId
-  projectId String                @db.ObjectId
-  userId    String                @db.ObjectId
+  id        String                @id @default(dbgenerated("uuidv7()")) @db.Uuid
+  projectId String                @db.Uuid
+  userId    String                @db.Uuid
   role      EnumProjectMemberRole
   joinedAt  DateTime              @default(now())
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
   updatedAt DateTime @updatedAt
-  updatedBy String?  @db.ObjectId
+  updatedBy String?  @db.Uuid
 
   project Project @relation("ProjectMembers", fields: [projectId], references: [id], onDelete: Restrict, onUpdate: Restrict)
   user    User    @relation("UserProjectMembers", fields: [userId], references: [id], onDelete: Restrict, onUpdate: Restrict)
@@ -840,11 +905,11 @@ model ProjectMember {
   @@index(fields: [projectId, role, createdAt(sort: Desc), id(sort: Desc)])
   @@index(fields: [projectId, createdAt(sort: Desc), id(sort: Desc)])
   @@index(fields: [projectId, joinedAt, id])
-  @@map("ProjectMembers")
+  @@map("project_members")
 }
 
 model Outbox {
-  id             String           @id @default(auto()) @map("_id") @db.ObjectId
+  id             String           @id @default(dbgenerated("uuidv7()")) @db.Uuid
   queue          String
   name           String
   data           Json
@@ -860,19 +925,19 @@ model Outbox {
   scrubbedAt     DateTime?
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
   updatedAt DateTime @updatedAt
-  updatedBy String?  @db.ObjectId
+  updatedBy String?  @db.Uuid
 
   @@unique(fields: [queue, name, idempotencyKey])
   @@index(fields: [status, sweptAt, createdAt])
   @@index(fields: [status, sweptAt, enqueuedAt])
   @@index(fields: [status, scrubbedAt, updatedAt])
-  @@map("Outboxes")
+  @@map("outboxes")
 }
 
 model AnalyticSnapshot {
-  id          String                     @id @default(auto()) @map("_id") @db.ObjectId
+  id          String                     @id @default(dbgenerated("uuidv7()")) @db.Uuid
   signal      EnumAnalyticSnapshotSignal
   runId       String
   startedAt   DateTime
@@ -883,16 +948,16 @@ model AnalyticSnapshot {
   computedAt  DateTime
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
   updatedAt DateTime @updatedAt
-  updatedBy String?  @db.ObjectId
+  updatedBy String?  @db.Uuid
 
   @@unique(fields: [signal])
-  @@map("AnalyticSnapshots")
+  @@map("analytic_snapshots")
 }
 
 model AnalyticSnapshotItem {
-  id           String                     @id @default(auto()) @map("_id") @db.ObjectId
+  id           String                     @id @default(dbgenerated("uuidv7()")) @db.Uuid
   signal       EnumAnalyticSnapshotSignal
   runId        String
   runStartedAt DateTime
@@ -902,13 +967,13 @@ model AnalyticSnapshotItem {
   data         Json
 
   createdAt DateTime @default(now())
-  createdBy String?  @db.ObjectId
+  createdBy String?  @db.Uuid
 
   @@index(fields: [signal, runId, value, id])
   @@index(fields: [signal, runId, occurredAt, id])
   @@index(fields: [signal, runId, key, id])
   @@index(fields: [signal, runStartedAt])
-  @@map("AnalyticSnapshotItems")
+  @@map("analytic_snapshot_items")
 }
 
 enum EnumAwsS3Accessibility {
@@ -1253,77 +1318,4 @@ enum EnumAnalyticSnapshotSignal {
   devicePerUser
   workspaceMembership
   mfaAdoption
-}
-
-type MfaChallengeDevice {
-  fingerprint                String
-  name                       String?
-  platform                   EnumDevicePlatform
-  encryptedNotificationToken String?
-}
-
-type UserPhoto {
-  bucket       String
-  key          String
-  cdnUrl       String?
-  completedUrl String
-  mime         String
-  extension    String
-  access       EnumAwsS3Accessibility
-}
-
-type TermPolicyContent {
-  language     String
-  bucket       String
-  key          String
-  cdnUrl       String?
-  completedUrl String
-  mime         String
-  extension    String
-  access       EnumAwsS3Accessibility
-  size         Int
-}
-
-type UserAgentBrowser {
-  name    String?
-  version String?
-  major   String?
-  type    String?
-}
-
-type UserAgentCpu {
-  architecture String?
-}
-
-type UserAgentDevice {
-  type   String?
-  vendor String?
-  model  String?
-}
-
-type UserAgentEngine {
-  name    String?
-  version String?
-}
-
-type UserAgentOs {
-  name    String?
-  version String?
-}
-
-type UserAgent {
-  ua      String?
-  browser UserAgentBrowser?
-  cpu     UserAgentCpu?
-  device  UserAgentDevice?
-  engine  UserAgentEngine?
-  os      UserAgentOs?
-}
-
-type GeoLocation {
-  latitude  Float
-  longitude Float
-  country   String
-  region    String
-  city      String
 }

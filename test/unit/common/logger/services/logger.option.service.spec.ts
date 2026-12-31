@@ -58,8 +58,8 @@ describe('LoggerOptionService', () => {
     });
 
     describe('createOptions', () => {
-        const userId = '507f1f77bcf86cd799439011';
-        const sessionId = '507f1f77bcf86cd799439012';
+        const userId = '019b0000-0000-7000-8000-000000000011';
+        const sessionId = '019b0000-0000-7000-8000-000000000012';
         const template = '/api/v1/admin/user/:userId/session/revoke/:sessionId';
         const url = `/api/v1/admin/user/${userId}/session/revoke/${sessionId}?page=2&token=abc#top`;
 

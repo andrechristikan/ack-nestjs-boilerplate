@@ -9,7 +9,7 @@ describe('ProjectAdminListRequestSchema', () => {
             perPage: 20,
             search: 'revamp',
             orderBy: 'latest',
-            workspaceId: '507f1f77bcf86cd799439011',
+            workspaceId: '019b0000-0000-7000-8000-000000000011',
         });
 
         expect(result).toEqual({
@@ -17,7 +17,7 @@ describe('ProjectAdminListRequestSchema', () => {
             perPage: 20,
             search: 'revamp',
             orderBy: 'latest',
-            workspaceId: '507f1f77bcf86cd799439011',
+            workspaceId: '019b0000-0000-7000-8000-000000000011',
         });
     });
 
@@ -27,16 +27,12 @@ describe('ProjectAdminListRequestSchema', () => {
         expect(result).toEqual({});
     });
 
-    it('rejects a workspaceId that is not a MongoDB ObjectId', () => {
+    it('rejects a workspaceId that is not a UUID', () => {
         const result = ProjectAdminListRequestSchema.safeParse({
             workspaceId: 'not-an-id',
         });
 
         expect(result.error?.issues).toEqual([
-            expect.objectContaining({
-                path: ['workspaceId'],
-                code: 'too_small',
-            }),
             expect.objectContaining({
                 path: ['workspaceId'],
                 code: 'invalid_format',

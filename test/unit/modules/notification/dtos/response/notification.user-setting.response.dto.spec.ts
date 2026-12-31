@@ -6,15 +6,15 @@ import { NotificationUserSettingResponseSchema } from '@modules/notification/dto
 
 describe('NotificationUserSettingResponseSchema', () => {
     const setting = {
-        id: '507f1f77bcf86cd799439011',
-        userId: '507f1f77bcf86cd799439011',
+        id: '019b0000-0000-7000-8000-000000000011',
+        userId: '019b0000-0000-7000-8000-000000000011',
         type: EnumNotificationType.userActivity,
         channel: EnumNotificationChannel.email,
         isActive: true,
         createdAt: new Date('2026-01-01T00:00:00.000Z'),
-        createdBy: '507f1f77bcf86cd799439011',
+        createdBy: '019b0000-0000-7000-8000-000000000011',
         updatedAt: new Date('2026-01-01T00:00:00.000Z'),
-        updatedBy: '507f1f77bcf86cd799439011',
+        updatedBy: '019b0000-0000-7000-8000-000000000011',
     };
     const payload = { settings: [setting] };
 

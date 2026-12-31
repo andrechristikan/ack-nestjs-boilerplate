@@ -5,7 +5,7 @@ import { DatabaseUnavailableException } from '@common/database/exceptions/databa
 
 describe('DatabaseUnavailableException', () => {
     describe('constructor', () => {
-        it('declares the database module contract for an unreachable MongoDB', () => {
+        it('declares the database module contract for an unreachable PostgreSQL', () => {
             const exception = new DatabaseUnavailableException();
 
             expect(exception).toBeInstanceOf(AppBaseException);
@@ -24,7 +24,7 @@ describe('DatabaseUnavailableException', () => {
         });
 
         it('carries the caught error as rawError and cause', () => {
-            const error = new Error('Server selection timeout');
+            const error = new Error("Can't reach database server");
 
             const exception = new DatabaseUnavailableException(error);
 

@@ -37,10 +37,9 @@ The lifecycle scripts run on their own, so each sits in the row of the command t
 | `pnpm install` | `preinstall` (`npx only-allow pnpm`) first, then the install, then `prepare` (`husky`, which installs the git hooks). `engines` and `.npmrc` reject npm and yarn | After a clone, and after a change to `package.json` or the lockfile |
 | `pnpm generate` | `pnpm db:generate && pnpm generate:package` | After a clone, a `package.json` version bump, or a schema change. It writes `src/generated/prisma-client` and `src/generated/package/package.ts` |
 | `pnpm generate:package` | `node scripts/generate-package.ts` | Writes `src/generated/package/package.ts` alone |
-| `pnpm generate:secret` | `node scripts/generate-secret.ts all` | Writes the JWT keys, the JWKS files, both encryption secrets, and the MongoDB keyfile under `keys/`. `--direct-insert` also writes the JWT and encryption values into `.env` |
+| `pnpm generate:secret` | `node scripts/generate-secret.ts all` | Writes the JWT keys, the JWKS files, and both encryption secrets under `keys/`. `--direct-insert` also writes the JWT and encryption values into `.env` |
 | `pnpm generate:secret:jwt` | `node scripts/generate-secret.ts jwt` | The JWT key pairs and JWKS files alone. `--direct-insert` writes the keys and key ids into `.env` |
 | `pnpm generate:secret:encryption` | `node scripts/generate-secret.ts encryption` | `APP_ENCRYPTION_SECRET` and `MFA_TOTP_ENCRYPTION_SECRET` in `keys/encryption-secret.env`. `--direct-insert` writes them into `.env` |
-| `pnpm generate:secret:mongo` | `node scripts/generate-secret.ts mongo` | The MongoDB replica set keyfile `keys/mongo-keyfile`. It never writes `.env` |
 
 ## Run and build
 
@@ -77,7 +76,8 @@ The lifecycle scripts run on their own, so each sits in the row of the command t
 
 | Script | Runs | When |
 | --- | --- | --- |
-| `pnpm db:migrate` | `prisma db push` | Applies `prisma/schema.prisma` to MongoDB. The project has no migration files |
+| `pnpm db:migrate` | `prisma migrate dev` | Applies the files under `prisma/migrations/` to the local PostgreSQL, and writes and applies a new one after a change to `prisma/schema.prisma` |
+| `pnpm db:migrate:prod` | `prisma migrate deploy` | Applies the committed migration files alone, on a hosted or deployed database |
 | `pnpm db:generate` | `prisma generate` | Writes the Prisma client into `src/generated/prisma-client` |
 | `pnpm db:format` | `prisma format` | Formats the schema file |
 | `pnpm db:studio` | `prisma studio` | Opens Prisma Studio on the database |
@@ -85,7 +85,7 @@ The lifecycle scripts run on their own, so each sits in the row of the command t
 | `pnpm migration` | `node dist/migration.js` | Runs one seed command: [Seed commands](#seed-commands) |
 | `pnpm migration:seed` | `node dist/migration.js <seed> --type seed` for `apiKey`, `country`, `featureFlag`, `role`, `policy`, `termPolicy`, `user`, `workspace`, and `commonPassword`, in that order | Seeds the initial rows. A seed that throws stops the run |
 | `pnpm migration:remove` | The same seeds with `--type remove`, in the order `workspace`, `user`, `apiKey`, `featureFlag`, `country`, `policy`, `role`, `termPolicy`, `commonPassword` | Removes seeded data. The `user` removal deletes every user and the rows that depend on users: sessions, activity logs, notifications, workspace members, and MFA rows |
-| `pnpm migration:fresh` | `prisma db push --force-reset && pnpm run migration:seed` | Drops all data, pushes the schema, and seeds. `migration:seed` runs `dist/migration.js`, which only `pnpm migration:build` creates, so run the build first |
+| `pnpm migration:fresh` | `prisma migrate reset --force && pnpm run migration:seed` | Drops all data, applies the migrations, and seeds. `migration:seed` runs `dist/migration.js`, which only `pnpm migration:build` creates, so run the build first |
 
 ## Seed commands
 
@@ -121,14 +121,14 @@ Both run on the host Vault runs on, and neither defaults the environment: [Vault
 
 | Command | What it does |
 | --- | --- |
-| `docker compose --env-file .env.docker --profile deps up -d` | Starts MongoDB, `redis-queue`, `redis-cache`, BullBoard, and the JWKS server of the local stack |
+| `docker compose --env-file .env.docker --profile deps up -d` | Starts PostgreSQL, `redis-queue`, `redis-cache`, BullBoard, and the JWKS server of the local stack |
 | `docker compose --env-file .env.docker --profile deps --profile apis up -d` | Adds the `apis` container, which bind-mounts `src/` and `prisma/` and runs `pnpm generate` then `pnpm start:dev` |
 | `docker compose --env-file .env.docker --profile deps --profile apis restart apis` | Restarts `apis` after `pnpm db:generate` |
 | `docker compose --env-file .env.docker ps` | Lists the services and their health |
 | `docker compose --env-file .env.docker logs -f` | Follows the logs |
 | `docker compose --env-file .env.docker --profile deps --profile apis down` | Stops the local stack |
 | `docker compose --env-file .env.docker -f ci/docker-compose.yml --profile deps up -d` | Starts the dependencies of a deployed environment |
-| `docker compose --env-file .env.docker -f ci/docker-compose.yml --profile deps --profile apis up -d` | Starts `migrate`, which pushes the schema, then `apis` |
+| `docker compose --env-file .env.docker -f ci/docker-compose.yml --profile deps --profile apis up -d` | Starts `migrate`, which applies the migrations, then `apis` |
 | `docker compose --env-file .env.docker -f ci/docker-compose.yml --profile vault up -d vault vault-bootstrap` | Starts Vault and its bootstrap job |
 
 <!-- REFERENCES -->

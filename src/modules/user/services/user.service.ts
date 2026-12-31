@@ -51,6 +51,7 @@ import type {
     IUserList,
     IUserProfile,
     IUserRecipient,
+    IUserWithPhoto,
 } from '@modules/user/interfaces/user.interface';
 import type { IUserCreateVerificationEntry } from '@modules/user/interfaces/user.create.interface';
 import { UserVerificationService } from '@modules/user/services/user.verification.service';
@@ -499,7 +500,7 @@ export class UserService {
     }
 
     /** Returns the live row of any status, or `null` when the user is deleted or missing. */
-    async getOneLive(userId: string): Promise<User | null> {
+    async getOneLive(userId: string): Promise<IUserWithPhoto | null> {
         return this.userRepository.findOneById(userId);
     }
 

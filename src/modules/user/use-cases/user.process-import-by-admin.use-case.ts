@@ -101,12 +101,25 @@ export class UserProcessImportByAdminUseCase implements IAppUseCase<
         let collision: WorkspaceSlugAlreadyExistsException | null = null;
 
         for (let attempt = 0; attempt < attempts; attempt++) {
+            const ownedUsers = this.workspaceUtil.buildOwnedUsers(
+                inputs,
+                attempt
+            );
+
             try {
                 await this.databaseService.withTransaction(
                     async tx => {
                         // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
+                        await this.workspaceService.createOwnedForUsersInTx(
+                            tx,
+                            ownedUsers
+                        );
                         await this.userService.createManyInTx(tx, inputs);
                         await Promise.all([
+                            this.workspaceService.createOwnerMembersForUsersInTx(
+                                tx,
+                                ownedUsers
+                            ),
                             this.mfaService.createManyInTx(tx, inputs),
                             this.passwordHistoryService.createManyInTx(
                                 tx,
@@ -118,15 +131,6 @@ export class UserProcessImportByAdminUseCase implements IAppUseCase<
                                 activityLog.actorUserId
                             ),
                         ]);
-
-                        const ownedUsers = this.workspaceUtil.buildOwnedUsers(
-                            inputs,
-                            attempt
-                        );
-                        await this.workspaceService.createOwnedForUsersInTx(
-                            tx,
-                            ownedUsers
-                        );
                         const stages =
                             this.userImportService.buildImportByAdminStages(
                                 inputs

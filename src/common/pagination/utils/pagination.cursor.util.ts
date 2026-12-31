@@ -22,6 +22,7 @@ import type {
     IPaginationCursorScalar,
     IPaginationCursorToken,
     IPaginationOrderBy,
+    IPaginationOrderByValue,
 } from '@common/pagination/interfaces/pagination.interface';
 
 @Injectable()
@@ -42,7 +43,14 @@ export class PaginationCursorUtil {
     private terms(
         orderBy: IPaginationOrderBy[]
     ): [string, EnumPaginationOrderDirectionType][] {
-        return orderBy.flatMap(term => Object.entries(term));
+        return orderBy.flatMap(term =>
+            Object.entries(term).map(
+                ([field, value]): [
+                    string,
+                    EnumPaginationOrderDirectionType,
+                ] => [field, this.direction(value)]
+            )
+        );
     }
 
     private canonicalize(value: unknown): string {
@@ -78,6 +86,12 @@ export class PaginationCursorUtil {
         }
 
         return !Array.isArray(value) || value.length > 0;
+    }
+
+    direction(
+        value: IPaginationOrderByValue
+    ): EnumPaginationOrderDirectionType {
+        return typeof value === 'object' ? value.sort : value;
     }
 
     seal(token: IPaginationCursorToken): string {

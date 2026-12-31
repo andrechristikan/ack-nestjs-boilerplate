@@ -1,7 +1,10 @@
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { hostname } from 'os';
-import type { GeoLocation, UserAgent } from '@generated/prisma-client/client';
+import type {
+    IRequestGeoLocation,
+    IRequestUserAgent,
+} from '@common/request/interfaces/request.interface';
 import { RequestContextService } from '@common/request/services/request.context.service';
 
 describe('RequestContextService', () => {
@@ -23,13 +26,13 @@ describe('RequestContextService', () => {
 
     describe('resolveCity', () => {
         it('returns the geo-location city when present', () => {
-            const geoLocation = {
+            const geoLocation: IRequestGeoLocation = {
                 latitude: 1,
                 longitude: 2,
                 country: 'US',
                 region: 'CA',
                 city: 'San Francisco',
-            } as GeoLocation;
+            };
 
             expect(service.resolveCity(geoLocation)).toBe('San Francisco');
         });
@@ -45,7 +48,7 @@ describe('RequestContextService', () => {
                 country: 'US',
                 region: 'CA',
                 city: null,
-            } as unknown as GeoLocation;
+            } as unknown as IRequestGeoLocation;
 
             expect(service.resolveCity(geoLocation)).toBe('Unknown Location');
         });
@@ -53,33 +56,33 @@ describe('RequestContextService', () => {
 
     describe('resolveDevice', () => {
         it('returns "vendor model" when both are present', () => {
-            const userAgent = {
+            const userAgent: IRequestUserAgent = {
                 ua: 'ua',
                 browser: null,
                 cpu: null,
                 device: { type: null, vendor: 'Apple', model: 'iPhone' },
                 engine: null,
                 os: null,
-            } as unknown as UserAgent;
+            };
 
             expect(service.resolveDevice(userAgent)).toBe('Apple iPhone');
         });
 
         it('falls back to the OS name when device vendor/model is incomplete', () => {
-            const userAgent = {
+            const userAgent: IRequestUserAgent = {
                 ua: 'ua',
                 browser: null,
                 cpu: null,
                 device: { type: null, vendor: 'Apple', model: null },
                 engine: null,
                 os: { name: 'macOS', version: null },
-            } as unknown as UserAgent;
+            };
 
             expect(service.resolveDevice(userAgent)).toBe('macOS');
         });
 
         it('falls back to the browser name when OS name is absent', () => {
-            const userAgent = {
+            const userAgent: IRequestUserAgent = {
                 ua: 'ua',
                 browser: {
                     name: 'Chrome',
@@ -91,20 +94,20 @@ describe('RequestContextService', () => {
                 device: null,
                 engine: null,
                 os: null,
-            } as unknown as UserAgent;
+            };
 
             expect(service.resolveDevice(userAgent)).toBe('Chrome');
         });
 
         it('falls back to "Unknown Device" when nothing resolves', () => {
-            const userAgent = {
+            const userAgent: IRequestUserAgent = {
                 ua: null,
                 browser: null,
                 cpu: null,
                 device: null,
                 engine: null,
                 os: null,
-            } as unknown as UserAgent;
+            };
 
             expect(service.resolveDevice(userAgent)).toBe('Unknown Device');
         });

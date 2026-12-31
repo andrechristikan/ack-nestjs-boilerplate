@@ -2,7 +2,7 @@ import { UserUpdateProfilePhotoRequestSchema } from '@modules/user/dtos/request/
 
 describe('UserUpdateProfilePhotoRequestSchema', () => {
     const payload = {
-        key: 'users/507f1f77bcf86cd799439011/profile/aB3xY9zQ1mN7pR2sT4vW.jpg',
+        key: 'users/019b0000-0000-7000-8000-000000000011/profile/aB3xY9zQ1mN7pR2sT4vW.jpg',
     };
 
     it('accepts a key alone', () => {

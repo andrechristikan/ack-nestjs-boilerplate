@@ -1,18 +1,14 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Prisma } from '@generated/prisma-client/client';
+import type { Prisma } from '@generated/prisma-client/client';
 import { AppBaseException } from '@app/exceptions/app.base.exception';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
-import {
-    DatabaseClient,
-    DatabaseQueryTargetRegex,
-} from '@common/database/constants/database.constant';
+import { DatabaseClient } from '@common/database/constants/database.constant';
 import { DatabaseUnavailableException } from '@common/database/exceptions/database.unavailable.exception';
 import { DatabaseClientFactory } from '@common/database/factories/database.client.factory';
 import type {
     IDatabaseClient,
-    IDatabaseQueryLog,
     IDatabaseTransactionCallbacks,
     IDatabaseTransactionClient,
     IDatabaseTransactionOptions,
@@ -23,7 +19,6 @@ import { DatabaseUtil } from '@common/database/utils/database.util';
 export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     private readonly logger: Logger = new Logger(DatabaseService.name);
     private readonly debugEnabled: boolean;
-    private readonly slowQueryThresholdInMs: number;
     private readonly callbacksByTx: WeakMap<
         IDatabaseTransactionClient,
         IDatabaseTransactionCallbacks
@@ -40,16 +35,13 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
         this.debugEnabled = this.configService.get<boolean>(
             'database.debugEnabled'
         )!;
-        this.slowQueryThresholdInMs = this.configService.get<number>(
-            'database.slowQueryThresholdInMs'
-        )!;
         this.client = this.databaseClient;
     }
 
     private async connect(): Promise<void> {
         try {
             await this.client.$connect();
-            await this.client.$runCommandRaw({ ping: 1 });
+            await this.client.$queryRaw`SELECT 1`;
             this.logger.log('Successfully connected to the database');
         } catch (error: unknown) {
             if (error instanceof AppBaseException) {
@@ -79,33 +71,10 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     }
 
     private async setupLogging(): Promise<void> {
-        this.databaseClientFactory.$on('query', this.logQuery.bind(this));
-
         if (this.debugEnabled) {
             this.databaseClientFactory.$on('error', this.logError.bind(this));
             this.databaseClientFactory.$on('warn', this.logWarn.bind(this));
             this.databaseClientFactory.$on('info', this.logInfo.bind(this));
-        }
-    }
-
-    private describeQuery(event: Prisma.QueryEvent): IDatabaseQueryLog {
-        const match = DatabaseQueryTargetRegex.exec(event.query);
-
-        return {
-            model: match?.[1] ?? null,
-            action: match?.[2] ?? null,
-            duration: event.duration,
-            isSlow: event.duration >= this.slowQueryThresholdInMs,
-        };
-    }
-
-    private logQuery(event: Prisma.QueryEvent): void {
-        const queryLog = this.describeQuery(event);
-
-        if (queryLog.isSlow) {
-            this.logger.warn(queryLog, 'A slow Prisma query was executed');
-        } else if (this.debugEnabled) {
-            this.logger.verbose(queryLog, 'A Prisma query was executed');
         }
     }
 

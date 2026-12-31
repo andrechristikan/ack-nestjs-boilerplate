@@ -11,14 +11,15 @@ import type {
 } from '@common/pagination/interfaces/pagination.interface';
 import { PaginationService } from '@common/pagination/services/pagination.service';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
-import { Prisma } from '@generated/prisma-client/client';
 import type { EnumDeviceNotificationProvider } from '@generated/prisma-client/client';
 import { DeviceOwnershipRefSelect } from '@modules/device/constants/device.constant';
 import { SessionRefSelect } from '@modules/session/constants/session.constant';
 import type {
     IDeviceOwnership,
+    IDeviceOwnershipInclude,
     IDeviceOwnershipLoginUpsert,
     IDeviceOwnershipWithSession,
+    IDeviceOwnershipWithSessionInclude,
     IDeviceRefresh,
 } from '@modules/device/interfaces/device.interface';
 import { UserRefSelect } from '@modules/user/constants/user.constant';
@@ -46,7 +47,7 @@ export class DeviceOwnershipRepository
     private ownershipInclude(
         today: Date,
         idleSince: Date
-    ): Prisma.DeviceOwnershipInclude {
+    ): IDeviceOwnershipInclude {
         return {
             device: true,
             user: {
@@ -75,7 +76,7 @@ export class DeviceOwnershipRepository
         today: Date,
         idleSince: Date,
         sessionId: string
-    ): Prisma.DeviceOwnershipInclude {
+    ): IDeviceOwnershipWithSessionInclude {
         const ownershipInclude = this.ownershipInclude(today, idleSince);
 
         return {

@@ -61,7 +61,7 @@ Rule: `database.md`; `transaction.md`, Access.
 - Every database error no contract names answering 503: a bug answers "try again later", and clients retry a request that cannot pass.
 - The P1001, P1002, P1008, P1017, and P2024 codes: a probe on Prisma 6.19.x raised none of them for an outage.
 
-### Every `ObjectId` field carries a relation
+### Every `@db.Uuid` field carries a relation
 
 Rule: `repository.md`, Schema.
 
@@ -118,16 +118,17 @@ Rule: `repository.md`, Schema.
 
 - An index kept for the seed's hard delete: the seed runs rarely and scans once, while the index costs a write on every login, refresh, and device touch.
 
-### A result is one statement: the builder, else one aggregation pipeline
+### A result is the builder, else one `$queryRaw` statement in analytics
 
 Rule: `repository.md`, Queries; `analytic.md`, One statement.
 
 - A two-step read, the first query's rows driving a second, or a parent and its child as two calls a service stitches: one more round-trip per read, and the pair is not one snapshot.
-- Several statements per computation, or rows grouped in the process: round trips, and the read loads the whole range into the API process.
+- Rows grouped in the process: the read loads the whole range into the API process.
 - The builder only, with a scalar copy for each value it cannot group by: a column per card, copied at create, kept only so the builder can reach it.
-- A pipeline where one builder call fetches the result: the generated types are lost on that read.
-- A `$facet` pipeline per offset list: the Prisma types are lost on every admin list, and the list needs its count either way.
-- `findRaw`, `$queryRaw`, or `$executeRaw`: the result leaves the generated types and the select constants, so no type checks it.
+- `$queryRaw` where the builder expresses the result: the generated types are lost on that read.
+- One raw statement per builder list: the Prisma types are lost, and the list needs its count either way.
+- `$queryRaw` outside analytics: the result leaves the generated types, and no list there needs what the builder lacks.
+- TypedSQL: `prisma generate --sql` reads a running, migrated database, so CI, the image build, and a fresh checkout would each need one.
 
 ### A cascade over several workspaces reads each model once by `workspaceId: { in }`, in a job as in a request
 
@@ -151,7 +152,7 @@ Rule: `analytic.md`.
 - One document per signal holding the item list: it is bounded by the document size, cut at a row cap, and sorted in memory.
 - Replacing rows inside one transaction: thousands of writes run against the transaction lifetime.
 
-### A generated snapshot list is one pipeline
+### A generated snapshot list is one statement
 
 Rule: `pagination.md`; `analytic.md`.
 
@@ -204,24 +205,24 @@ Rule: `effects.md`, Cache invalidation.
 
 - A synchronous delete that fails the request: a failed delete after commit fails a request whose write already committed.
 
-### MongoDB is the only authority; Redis is a cache
+### PostgreSQL is the only authority; Redis is a cache
 
 Rule: `cache.md`.
 
 - Redis as the session authority: a Redis error after a login or refresh commit revokes the committed session or signs the user out.
 - Write-through as the consistency mechanism: a failed write-through leaves old data, while a failed delete leaves it only until the TTL.
 
-### MongoDB and the cache Redis are required, and an outage answers 503 from the kit owning the client
+### PostgreSQL and the cache Redis are required, and an outage answers 503 from the kit owning the client
 
 Rule: `discipline.md`, Hard rules; `cache.md`; `database.md`; `exceptions.md`, The hierarchy.
 
 - The cache falling back to the database and the rate limit to memory: Redis is a required dependency, and the fallback is a second path no outage exercises.
 - A classifier over Redis errors: every Redis error means the required dependency failed.
 - No rate limit while Redis is down: the API is unbounded for the whole outage.
-- Mongo-based rate limiting: it costs one write per request on every route, landing while MongoDB already carries the uncached reads.
-- Fail-open on a MongoDB outage: MongoDB is always on, so its outage answers an error, fast.
-- Booting while Redis or MongoDB is down: the half-booted app answers errors until restarted.
-- 500 for a MongoDB server-selection timeout: it is an outage the client can retry.
+- PostgreSQL-based rate limiting: it costs one write per request on every route, landing while PostgreSQL already carries the uncached reads.
+- Fail-open on a PostgreSQL outage: PostgreSQL is always on, so its outage answers an error, fast.
+- Booting while Redis or PostgreSQL is down: the half-booted app answers errors until restarted.
+- 500 for a PostgreSQL connection timeout: it is an outage the client can retry.
 - The driver's default server-selection timeout: a request waits 30 seconds before it fails.
 
 ### ioredis directly, for the cache and BullMQ

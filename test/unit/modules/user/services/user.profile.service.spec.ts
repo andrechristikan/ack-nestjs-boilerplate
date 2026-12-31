@@ -14,7 +14,7 @@ import {
     EnumUserSignUpWith,
     EnumUserStatus,
 } from '@generated/prisma-client/client';
-import type { Country, UserPhoto } from '@generated/prisma-client/client';
+import type { Country } from '@generated/prisma-client/client';
 import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
 import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
 import type {
@@ -39,6 +39,7 @@ import { UserQueue } from '@modules/user/queues/user.queue';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import {
     buildUser,
+    buildUserPhoto,
     buildRequestContext,
     buildApiKeyContext,
     buildUserContext,
@@ -137,15 +138,10 @@ describe('UserProfileService', () => {
         country,
     };
 
-    const previousPhoto: UserPhoto = {
-        bucket: 'bucket',
-        key: 'photo-profile/user-persimmon/previous.png',
-        cdnUrl: null,
-        completedUrl: 'https://cdn.example.com/previous.png',
-        mime: 'image/png',
-        extension: 'png',
-        access: 'public',
-    };
+    const previousPhoto = buildUserPhoto(
+        'user-persimmon',
+        'photo-profile/user-persimmon/previous.png'
+    );
 
     const tx = {} as IDatabaseTransactionClient;
     const deletePhotoEffect: IUserDeletePhotoEffect = {

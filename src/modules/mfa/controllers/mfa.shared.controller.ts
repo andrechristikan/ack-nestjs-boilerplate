@@ -1,4 +1,4 @@
-import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 import { Doc } from '@common/doc/decorators/doc.decorator';
 import {
     RequestContext,
@@ -331,7 +331,7 @@ export class MfaSharedController {
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
-        @Param('passkeyId', { schema: DatabaseMongoIdSchema })
+        @Param('passkeyId', { schema: DatabaseUuidSchema })
         passkeyId: string,
         @Body({ schema: MfaPasskeyUpdateRequestSchema })
         body: MfaPasskeyUpdateRequestDto
@@ -363,7 +363,7 @@ export class MfaSharedController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @UserContext() userContext: IUserContext,
-        @Param('passkeyId', { schema: DatabaseMongoIdSchema })
+        @Param('passkeyId', { schema: DatabaseUuidSchema })
         passkeyId: string,
         @Body({ schema: MfaPasskeyDeleteRequestSchema })
         body: MfaPasskeyDeleteRequestDto

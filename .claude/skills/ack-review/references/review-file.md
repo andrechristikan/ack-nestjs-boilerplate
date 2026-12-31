@@ -23,7 +23,7 @@ New names in this example, not in the checkout: the `country-inactive` feature f
 | `pnpm test:cov country` | exit 1 (global threshold), `Tests  12 passed (12)`, each changed file's row at 100 |
 | boot | `App name` line quoted |
 | `PATCH /admin/country/:id/inactive` | 200 |
-| MongoDB `Country` row | R1 |
+| PostgreSQL `Country` row | R1 |
 | queue job | held: the `redis-queue` MCP server does not answer |
 
 ### R1. The row stays active
@@ -38,7 +38,7 @@ New names in this example, not in the checkout: the `country-inactive` feature f
 
 | Ticket | Criterion | Proof | Status |
 | --- | --- | --- | --- |
-| 01 | the route sets `isActive: false` | Results: MongoDB `Country` row | R1 |
+| 01 | the route sets `isActive: false` | Results: PostgreSQL `Country` row | R1 |
 | 01 | the cache invalidation runs as a queued job | `country.set-inactive.use-case.ts:41` | 1 |
 
 ## Coverage
@@ -95,7 +95,7 @@ Each dispatch with `Fixed` appends its own section, headed with the findings and
 | `pnpm test:cov country` | exit 1 (global threshold), `Tests  14 passed (14)`, each changed file's row at 100 |
 | boot | `App name` line quoted |
 | `PATCH /admin/country/:id/inactive` | 200 |
-| MongoDB `Country` row | `isActive: false`, as the criterion expects |
+| PostgreSQL `Country` row | `isActive: false`, as the criterion expects |
 
 - 1: closed. `country.set-inactive.use-case.ts:38` adds the effect on `tx`; the spec asserts it.
 - R1: closed. The `Country` row reads `isActive: false` after the call.

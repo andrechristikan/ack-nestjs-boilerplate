@@ -8,7 +8,7 @@ describe('UserCreateSocialRequestSchema', () => {
     const payload = {
         username: 'developer123',
         name: 'john doe',
-        countryId: '507f1f77bcf86cd799439012',
+        countryId: '019b0000-0000-7000-8000-000000000012',
         marketing: true,
         cookies: true,
         inviteToken: 'a1b2c3d4e5',

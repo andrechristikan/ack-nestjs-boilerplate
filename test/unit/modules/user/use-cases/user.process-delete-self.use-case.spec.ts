@@ -42,6 +42,7 @@ import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 import {
     buildRequestLog,
     buildUser,
+    buildUserPhoto,
 } from '@test/unit/helpers/test.unit.request.helper';
 
 describe('UserProcessDeleteSelfUseCase', () => {
@@ -78,15 +79,10 @@ describe('UserProcessDeleteSelfUseCase', () => {
 
     const tx = {} as IDatabaseTransactionClient;
     const now = new Date('2026-03-05T00:00:00.000Z');
-    const photo = {
-        bucket: 'bucket',
-        key: 'photo-profile/user-cinder/current.png',
-        cdnUrl: null,
-        completedUrl: 'https://cdn.example.com/current.png',
-        mime: 'image/png',
-        extension: 'png',
-        access: 'public',
-    } as const;
+    const photo = buildUserPhoto(
+        'user-cinder',
+        'photo-profile/user-cinder/current.png'
+    );
     const baseUser: IUser = {
         ...buildUser('user-cinder', 'cinder@example.com'),
         photo,

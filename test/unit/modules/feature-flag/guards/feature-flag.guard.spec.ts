@@ -54,7 +54,9 @@ describe('FeatureFlagGuard', () => {
             reflector.get.mockReturnValue(EnumFeatureFlagKey.changePassword);
             const request: MockProxy<IRequestApp> = mock<IRequestApp>();
             request.headers = {};
-            requestStoreService.get.mockReturnValue('507f1f77bcf86cd799439011');
+            requestStoreService.get.mockReturnValue(
+                '019b0000-0000-7000-8000-000000000011'
+            );
             const executionContext = buildHttpExecutionContext(request);
             featureFlagService.validateFeatureFlag.mockResolvedValue(undefined);
 
@@ -70,7 +72,7 @@ describe('FeatureFlagGuard', () => {
             );
             expect(featureFlagService.validateFeatureFlag).toHaveBeenCalledWith(
                 EnumFeatureFlagKey.changePassword,
-                '507f1f77bcf86cd799439011',
+                '019b0000-0000-7000-8000-000000000011',
                 null
             );
         });

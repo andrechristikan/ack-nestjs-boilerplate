@@ -25,6 +25,7 @@ import { TermPolicyContentNotFoundException } from '@modules/term-policy/excepti
 import { TermPolicyNotFoundException } from '@modules/term-policy/exceptions/term-policy.not-found.exception';
 import { TermPolicyStatusInvalidException } from '@modules/term-policy/exceptions/term-policy.status-invalid.exception';
 import type {
+    ITermPolicy,
     ITermPolicyContent,
     ITermPolicyContentCheck,
     ITermPolicyContentConfirm,
@@ -75,7 +76,7 @@ export class TermPolicyContentService {
         }
     }
 
-    async getDraftById(termPolicyId: string): Promise<TermPolicy> {
+    async getDraftById(termPolicyId: string): Promise<ITermPolicy> {
         const termPolicy =
             await this.termPolicyRepository.findOneById(termPolicyId);
         if (!termPolicy) {
@@ -218,7 +219,6 @@ export class TermPolicyContentService {
 
         return {
             termPolicy,
-            contents,
             existingContent,
             checks: [check],
         };
@@ -231,7 +231,6 @@ export class TermPolicyContentService {
         authContext: IAuthJwtAccessContext,
         {
             termPolicy,
-            contents,
             existingContent,
             checks: [{ content }],
         }: ITermPolicyContentUploadPrepared<ITermPolicyContent>
@@ -239,9 +238,9 @@ export class TermPolicyContentService {
         const updated = await this.termPolicyRepository.updateContentInTx(
             tx,
             termPolicy.id,
-            contents,
             content,
-            termPolicy.updatedAt
+            termPolicy.updatedAt,
+            authContext.userId
         );
 
         const effects: IOutboxEffect[] = [];
@@ -293,7 +292,6 @@ export class TermPolicyContentService {
 
         return {
             termPolicy,
-            contents,
             existingContent: null,
             checks: [check],
         };
@@ -312,7 +310,8 @@ export class TermPolicyContentService {
         const added = await this.termPolicyRepository.addContentInTx(
             tx,
             termPolicy.id,
-            content
+            content,
+            authContext.userId
         );
 
         const timestamp = this.helperDateService.now();
@@ -348,7 +347,7 @@ export class TermPolicyContentService {
             throw new TermPolicyContentNotFoundException();
         }
 
-        return { termPolicy, contents, existingContent };
+        return { termPolicy, existingContent };
     }
 
     async removeContentByAdminInTx(
@@ -358,16 +357,15 @@ export class TermPolicyContentService {
         authContext: IAuthJwtAccessContext,
         {
             termPolicy,
-            contents,
             existingContent,
         }: ITermPolicyContentPrepared<ITermPolicyContent>
     ): Promise<void> {
         const removed = await this.termPolicyRepository.removeContentInTx(
             tx,
             termPolicy.id,
-            contents,
             existingContent.language,
-            termPolicy.updatedAt
+            termPolicy.updatedAt,
+            authContext.userId
         );
 
         const deleteEffect = this.termPolicyQueue.deleteContentEffect([

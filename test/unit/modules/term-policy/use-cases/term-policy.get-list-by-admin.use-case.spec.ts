@@ -17,8 +17,10 @@ import { RequestStoreService } from '@common/request/services/request.store.serv
 import {
     EnumTermPolicyStatus,
     EnumTermPolicyType,
+    Prisma,
 } from '@generated/prisma-client/client';
 import type { TermPolicy } from '@generated/prisma-client/client';
+import { EnumTermPolicyOrderBy } from '@modules/term-policy/enums/term-policy.enum';
 import { TermPolicyService } from '@modules/term-policy/services/term-policy.service';
 import { TermPolicyGetListByAdminUseCase } from '@modules/term-policy/use-cases/term-policy.get-list-by-admin.use-case';
 import type { TermPolicyAdminListRequestDto } from '@modules/term-policy/dtos/request/term-policy.admin-list.request.dto';
@@ -112,6 +114,31 @@ describe('TermPolicyGetListByAdminUseCase', () => {
             );
             expect(termPolicyService.getListByAdmin).toHaveBeenCalledWith(
                 offsetParams,
+                undefined,
+                undefined
+            );
+        });
+
+        it('places the policies with no published date last under the recently published preset', async () => {
+            termPolicyService.getListByAdmin.mockResolvedValue(offsetPage);
+
+            await useCase.execute({
+                ...query,
+                orderBy: EnumTermPolicyOrderBy.recentlyPublished,
+            });
+
+            expect(termPolicyService.getListByAdmin).toHaveBeenCalledWith(
+                {
+                    ...offsetParams,
+                    orderBy: [
+                        {
+                            publishedAt: {
+                                sort: EnumPaginationOrderDirectionType.desc,
+                                nulls: Prisma.NullsOrder.last,
+                            },
+                        },
+                    ],
+                },
                 undefined,
                 undefined
             );

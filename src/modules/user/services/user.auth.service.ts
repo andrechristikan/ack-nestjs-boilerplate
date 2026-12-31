@@ -14,7 +14,7 @@ import {
     EnumUserLoginWith,
     EnumUserStatus,
 } from '@generated/prisma-client/client';
-import type { UserAgent } from '@generated/prisma-client/client';
+import type { IRequestUserAgent } from '@common/request/interfaces/request.interface';
 import { AuthJwtService } from '@modules/auth/services/auth.jwt.service';
 import { HelperHashService } from '@common/helper/services/helper.hash.service';
 import { UserUtil } from '@modules/user/utils/user.util';
@@ -70,7 +70,7 @@ export class UserAuthService {
         browser,
         device,
         os,
-    }: UserAgent): INotificationUserAgentDisplay {
+    }: IRequestUserAgent): INotificationUserAgentDisplay {
         return {
             browser: `${browser?.name ?? ''} ${browser?.version ?? ''}`,
             deviceDetail: `${device?.vendor ?? ''} ${device?.model ?? ''} (${device?.type ?? ''})`,

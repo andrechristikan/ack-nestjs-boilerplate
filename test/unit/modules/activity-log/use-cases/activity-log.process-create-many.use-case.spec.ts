@@ -8,9 +8,11 @@ import {
     TestUnitKitConfigValues,
     TestUnitKitProviders,
 } from '@test/unit/helpers/test.unit.kit.helper';
-import type { IRequestLog } from '@common/request/interfaces/request.interface';
+import type {
+    IRequestLog,
+    IRequestUserAgent,
+} from '@common/request/interfaces/request.interface';
 import { EnumActivityLogAction } from '@generated/prisma-client/client';
-import type { UserAgent } from '@generated/prisma-client/client';
 import { ActivityLogService } from '@modules/activity-log/services/activity-log.service';
 import type { IActivityLogCreateManyPayload } from '@modules/activity-log/interfaces/activity-log.interface';
 import { MessageService } from '@common/message/services/message.service';
@@ -21,7 +23,7 @@ describe('ActivityLogProcessCreateManyUseCase', () => {
     const activityLogService: MockProxy<ActivityLogService> =
         mock<ActivityLogService>();
 
-    const userAgent: UserAgent = {
+    const userAgent: IRequestUserAgent = {
         ua: null,
         browser: null,
         cpu: { architecture: null },
@@ -38,7 +40,7 @@ describe('ActivityLogProcessCreateManyUseCase', () => {
     const payload: IActivityLogCreateManyPayload = {
         rows: [
             {
-                id: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+                id: '019b0000-0000-7000-8000-000000000001',
                 userId: 'user-1',
                 createdBy: 'user-1',
                 workspaceId: null,

@@ -35,7 +35,7 @@ describe('DatabaseRepositoryBase', () => {
                 {
                     provide: ConfigService,
                     useValue: buildConfigService({
-                        'database.serverSelectionTimeoutInMs': 5000,
+                        'database.poolTimeoutInMs': 5000,
                         'database.connectTimeoutInMs': 5000,
                     }),
                 },

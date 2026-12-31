@@ -1,7 +1,7 @@
 import { DatabaseIdResponseSchema } from '@common/database/dtos/response/database.id.response.dto';
 
 describe('DatabaseIdResponseSchema', () => {
-    const id = '507f1f77bcf86cd799439011';
+    const id = '019b0000-0000-7000-8000-000000000011';
 
     it('parses a row into exactly the id field', () => {
         const result = DatabaseIdResponseSchema.parse({ id });

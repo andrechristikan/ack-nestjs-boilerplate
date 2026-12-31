@@ -30,9 +30,7 @@ export type {
     IAnalyticStatusCount,
     IAnalyticStatusCountList,
     IAnalyticWorkspaceSummary,
-    IAnalyticPipelineDate,
-    IAnalyticPipelineObjectId,
-    IAnalyticPipelineSortStage,
+    IAnalyticGroupOrder,
     IAnalyticChurnCount,
     IAnalyticVerifiedGroupCount,
     IAnalyticGroupCount,
@@ -80,7 +78,6 @@ export type {
     IAnalyticSnapshotSummary,
     IAnalyticSnapshotItem,
     IAnalyticSnapshotValueFilter,
-    IAnalyticSnapshotListPipeline,
     IAnalyticRefreshSnapshotPayload,
     IAnalyticRefreshSnapshotQueueResponse,
 } from '@modules/analytic/interfaces/analytic.snapshot.interface';

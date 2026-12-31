@@ -14,7 +14,7 @@ import {
 import { RequestUploadTimeout } from '@common/request/constants/request.constant';
 import { EnumRequestThrottleRoute } from '@common/request/enums/request.enum';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
-import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 import {
     Response,
     ResponsePagination,
@@ -382,7 +382,7 @@ export class UserSharedController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @UserContext() userContext: IUserContext,
-        @Param('mobileNumberId', { schema: DatabaseMongoIdSchema })
+        @Param('mobileNumberId', { schema: DatabaseUuidSchema })
         mobileNumberId: string,
         @Body({ schema: UserUpdateMobileNumberRequestSchema })
         body: UserUpdateMobileNumberRequestDto
@@ -414,7 +414,7 @@ export class UserSharedController {
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
         @UserContext() userContext: IUserContext,
-        @Param('mobileNumberId', { schema: DatabaseMongoIdSchema })
+        @Param('mobileNumberId', { schema: DatabaseUuidSchema })
         mobileNumberId: string,
         @Body({ schema: UserDeleteMobileNumberRequestSchema })
         body: UserDeleteMobileNumberRequestDto
@@ -445,7 +445,7 @@ export class UserSharedController {
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
-        @Param('mobileNumberId', { schema: DatabaseMongoIdSchema })
+        @Param('mobileNumberId', { schema: DatabaseUuidSchema })
         mobileNumberId: string
     ): Promise<IResponseReturn<void>> {
         return this.userSendVerificationMobileNumberUseCase.execute(
@@ -471,7 +471,7 @@ export class UserSharedController {
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
-        @Param('mobileNumberId', { schema: DatabaseMongoIdSchema })
+        @Param('mobileNumberId', { schema: DatabaseUuidSchema })
         mobileNumberId: string,
         @Body({ schema: UserVerifyMobileNumberRequestSchema })
         body: UserVerifyMobileNumberRequestDto

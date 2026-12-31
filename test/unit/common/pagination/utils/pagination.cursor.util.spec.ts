@@ -21,6 +21,7 @@ import { EnumPaginationStatusCodeError } from '@common/pagination/enums/paginati
 import { PaginationCursorTooLongException } from '@common/pagination/exceptions/pagination.cursor-too-long.exception';
 import { PaginationInvalidCursorFormatException } from '@common/pagination/exceptions/pagination.invalid-cursor-format.exception';
 import type { IPaginationOrderBy } from '@common/pagination/interfaces/pagination.interface';
+import { Prisma } from '@generated/prisma-client/client';
 
 describe('PaginationCursorUtil', () => {
     const secret = Buffer.alloc(48, 7).toString('base64url');
@@ -212,6 +213,20 @@ describe('PaginationCursorUtil', () => {
                 ).toEqual({ OR: expected });
             }
         );
+
+        it('reads the direction of a term that places its nulls', () => {
+            expect(
+                util.keyset(
+                    [
+                        { name: { sort: asc, nulls: Prisma.NullsOrder.last } },
+                        { id: { sort: desc, nulls: Prisma.NullsOrder.last } },
+                    ],
+                    { name: 'a', id: 'x' }
+                )
+            ).toEqual({
+                OR: [{ name: { gt: 'a' } }, { name: 'a', id: { lt: 'x' } }],
+            });
+        });
 
         it('carries equality on a prior boolean term into the next term', () => {
             expect(

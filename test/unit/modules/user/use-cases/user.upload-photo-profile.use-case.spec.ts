@@ -3,7 +3,6 @@ import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { EnumAwsS3Accessibility } from '@generated/prisma-client/client';
-import type { UserPhoto } from '@generated/prisma-client/client';
 import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
 import type { IAwsS3 } from '@common/aws/interfaces/aws.interface';
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
@@ -15,6 +14,7 @@ import { UserProfileService } from '@modules/user/services/user.profile.service'
 import { UserUploadPhotoProfileUseCase } from '@modules/user/use-cases/user.upload-photo-profile.use-case';
 import {
     buildUser,
+    buildUserPhoto,
     buildRequestContext,
     buildApiKeyContext,
     buildUserContext,
@@ -43,15 +43,10 @@ describe('UserUploadPhotoProfileUseCase', () => {
         access: EnumAwsS3Accessibility.public,
         size: 2048,
     };
-    const previousPhoto: UserPhoto = {
-        bucket: 'bucket',
-        key: 'photo-profile/user-sable/previous.png',
-        cdnUrl: null,
-        completedUrl: 'https://cdn.example.com/previous.png',
-        mime: 'image/png',
-        extension: 'png',
-        access: EnumAwsS3Accessibility.public,
-    };
+    const previousPhoto = buildUserPhoto(
+        'user-sable',
+        'photo-profile/user-sable/previous.png'
+    );
 
     const userContext = buildUserContext({
         ...buildUser('user-sable', 'user-sable@example.com'),

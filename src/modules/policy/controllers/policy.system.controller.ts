@@ -1,5 +1,5 @@
 import { Doc } from '@common/doc/decorators/doc.decorator';
-import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 import { Response } from '@common/response/decorators/response.decorator';
 import type { IResponseReturn } from '@common/response/interfaces/response.interface';
 import { ApiKeySystemProtected } from '@modules/api-key/decorators/api-key.decorator';
@@ -24,7 +24,7 @@ export class PolicySystemController {
     @ApiKeySystemProtected()
     @Get('/list')
     async listByRole(
-        @Param('roleId', { schema: DatabaseMongoIdSchema })
+        @Param('roleId', { schema: DatabaseUuidSchema })
         roleId: string
     ): Promise<IResponseReturn<PolicyListResponseDto>> {
         return this.policyListByRoleUseCase.execute(roleId);

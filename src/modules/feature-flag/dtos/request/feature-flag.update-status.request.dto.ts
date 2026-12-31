@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { faker } from '@faker-js/faker';
-import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 
 /** @public */
 export const FeatureFlagUpdateStatusRequestSchema = z.strictObject({
@@ -13,12 +13,12 @@ export const FeatureFlagUpdateStatusRequestSchema = z.strictObject({
         example: 50,
     }),
     targetUserIds: z
-        .array(DatabaseMongoIdSchema)
+        .array(DatabaseUuidSchema)
         .max(1000)
         .meta({
             description:
                 'Target user ids allow-list, at most 1000; [] clears it',
-            example: [faker.database.mongodbObjectId()],
+            example: [faker.string.uuid()],
         }),
 });
 

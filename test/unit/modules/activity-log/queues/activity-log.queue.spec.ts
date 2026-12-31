@@ -13,7 +13,7 @@ import {
     TestUnitKitProviders,
 } from '@test/unit/helpers/test.unit.kit.helper';
 import { EnumActivityLogAction } from '@generated/prisma-client/client';
-import type { UserAgent } from '@generated/prisma-client/client';
+import type { IRequestUserAgent } from '@common/request/interfaces/request.interface';
 import { ActivityLogActionContract } from '@modules/activity-log/contracts/activity-log.action.contract';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { getQueueToken } from '@nestjs/bullmq';
@@ -46,7 +46,7 @@ describe('ActivityLogQueue', () => {
     const activityLogQueue: MockProxy<Queue> = mock<Queue>();
     const createdAt = new Date('2026-01-01T00:00:00.000Z');
 
-    const userAgent: UserAgent = {
+    const userAgent: IRequestUserAgent = {
         ua: null,
         browser: null,
         cpu: { architecture: null },
@@ -104,7 +104,7 @@ describe('ActivityLogQueue', () => {
         messageService.setMessage.mockReturnValue('Description');
         activityLogQueue.getJobSchedulers.mockResolvedValue([]);
         vi.spyOn(module.get(DatabaseUtil), 'createId').mockReturnValue(
-            'aaaaaaaaaaaaaaaaaaaaaaaa'
+            '019b0000-0000-7000-8000-000000000001'
         );
 
         queue = module.get(ActivityLogQueue);
@@ -204,7 +204,7 @@ describe('ActivityLogQueue', () => {
                 data: {
                     rows: [
                         {
-                            id: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+                            id: '019b0000-0000-7000-8000-000000000001',
                             userId: 'actor-1',
                             createdBy: 'actor-1',
                             workspaceId: null,
@@ -243,7 +243,7 @@ describe('ActivityLogQueue', () => {
                 data: {
                     rows: [
                         {
-                            id: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+                            id: '019b0000-0000-7000-8000-000000000001',
                             userId: 'actor-1',
                             createdBy: 'actor-1',
                             workspaceId: null,
@@ -746,7 +746,7 @@ describe('ActivityLogQueue', () => {
             );
 
             expect(result).toEqual({
-                id: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+                id: '019b0000-0000-7000-8000-000000000001',
                 userId: 'user-1',
                 createdBy: 'creator-1',
                 workspaceId: null,

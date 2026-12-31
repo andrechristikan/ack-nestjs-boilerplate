@@ -5,13 +5,13 @@ describe('FeatureFlagUpdateStatusRequestSchema', () => {
         const result = FeatureFlagUpdateStatusRequestSchema.parse({
             isEnable: true,
             rolloutPercent: 50,
-            targetUserIds: ['507f1f77bcf86cd799439011'],
+            targetUserIds: ['019b0000-0000-7000-8000-000000000011'],
         });
 
         expect(result).toEqual({
             isEnable: true,
             rolloutPercent: 50,
-            targetUserIds: ['507f1f77bcf86cd799439011'],
+            targetUserIds: ['019b0000-0000-7000-8000-000000000011'],
         });
     });
 
@@ -103,18 +103,14 @@ describe('FeatureFlagUpdateStatusRequestSchema', () => {
         ]);
     });
 
-    it('rejects a targetUserIds entry that is not a 24-character hex string', () => {
+    it('rejects a targetUserIds entry that is not a UUID', () => {
         const result = FeatureFlagUpdateStatusRequestSchema.safeParse({
             isEnable: true,
             rolloutPercent: 50,
-            targetUserIds: ['not-a-mongo-id'],
+            targetUserIds: ['not-a-uuid'],
         });
 
         expect(result.error?.issues).toEqual([
-            expect.objectContaining({
-                path: ['targetUserIds', 0],
-                code: 'too_small',
-            }),
             expect.objectContaining({
                 path: ['targetUserIds', 0],
                 code: 'invalid_format',
@@ -150,7 +146,7 @@ describe('FeatureFlagUpdateStatusRequestSchema', () => {
     });
 
     it('accepts 1000 targetUserIds and rejects 1001', () => {
-        const id = '507f1f77bcf86cd799439011';
+        const id = '019b0000-0000-7000-8000-000000000011';
 
         expect(() =>
             FeatureFlagUpdateStatusRequestSchema.parse({

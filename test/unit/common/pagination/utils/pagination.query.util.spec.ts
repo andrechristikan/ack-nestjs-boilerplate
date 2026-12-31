@@ -339,6 +339,17 @@ describe('PaginationQueryUtil', () => {
                 { id: EnumPaginationOrderDirectionType.asc },
             ]);
         });
+
+        it('appends the tiebreak field by direction alone after a term that places its nulls', () => {
+            const orderBy: IPaginationOrderBy[] = [
+                { name: { sort: desc, nulls: Prisma.NullsOrder.last } },
+            ];
+
+            expect(util.resolveTiebreak(orderBy, 'id')).toEqual([
+                { name: { sort: desc, nulls: Prisma.NullsOrder.last } },
+                { id: desc },
+            ]);
+        });
     });
 
     describe('buildSearchObject', () => {

@@ -1,4 +1,3 @@
-import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
 import { DatabaseService } from '@common/database/services/database.service';
 import type { IPaginationQueryOffsetParams } from '@common/pagination/interfaces/pagination.interface';
 import { PaginationOffsetUtil } from '@common/pagination/utils/pagination.offset.util';
@@ -15,50 +14,35 @@ import type {
     IAnalyticWorkspaceSummary,
 } from '@modules/analytic/interfaces/analytic.interface';
 import type { IAnalyticWorkspaceRepository } from '@modules/analytic/interfaces/analytic.workspace-repository.interface';
-import { AnalyticPipelineUtil } from '@modules/analytic/utils/analytic.pipeline.util';
+import { AnalyticSqlUtil } from '@modules/analytic/utils/analytic.sql.util';
 import { Injectable } from '@nestjs/common';
-import { AnalyticWorkspaceActivityVolumePipelineSchema } from '@modules/analytic/dtos/analytic.workspace-activity-volume-pipeline.dto';
-import { AnalyticWorkspaceMembershipPipelineSchema } from '@modules/analytic/dtos/analytic.workspace-membership-pipeline.dto';
-import { AnalyticWorkspaceSummaryPipelineSchema } from '@modules/analytic/dtos/analytic.workspace-summary-pipeline.dto';
 
 @Injectable()
 export class AnalyticWorkspaceRepository implements IAnalyticWorkspaceRepository {
     constructor(
         private readonly databaseService: DatabaseService,
         private readonly paginationOffsetUtil: PaginationOffsetUtil,
-        private readonly analyticPipelineUtil: AnalyticPipelineUtil
+        private readonly analyticSqlUtil: AnalyticSqlUtil
     ) {}
 
-    private liveWorkspaceStages(): Prisma.InputJsonValue[] {
-        return [
-            {
-                $lookup: {
-                    from: 'Workspaces',
-                    localField: '_id',
-                    foreignField: '_id',
-                    pipeline: [
-                        { $match: { deletedAt: null } },
-                        { $project: { _id: 1 } },
-                    ],
-                    as: 'workspace',
+    private summarySelect(activityLogWhere: Prisma.ActivityLogWhereInput): {
+        _count: {
+            select: {
+                members: true;
+                projects: { where: Prisma.ProjectWhereInput };
+                activityLogs: { where: Prisma.ActivityLogWhereInput };
+            };
+        };
+    } {
+        return {
+            _count: {
+                select: {
+                    members: true,
+                    projects: { where: { deletedAt: null } },
+                    activityLogs: { where: activityLogWhere },
                 },
             },
-            { $match: { workspace: { $ne: [] } } },
-        ];
-    }
-
-    private optionalRangeMatch(
-        startDate: Date | null,
-        endDate: Date | null
-    ): Prisma.InputJsonObject {
-        if (startDate === null || endDate === null) {
-            return {};
-        }
-
-        const start = this.analyticPipelineUtil.toDate(startDate);
-        const end = this.analyticPipelineUtil.toDate(endDate);
-
-        return { createdAt: { $gte: start, $lt: end } };
+        };
     }
 
     async countCreated(startDate: Date, endDate: Date): Promise<number> {
@@ -114,25 +98,17 @@ export class AnalyticWorkspaceRepository implements IAnalyticWorkspaceRepository
     async findMembership(): Promise<
         IAnalyticSnapshotItemInput<IAnalyticWorkspaceCount>[]
     > {
-        const liveStages = this.liveWorkspaceStages();
-        const result =
-            await this.databaseService.client.workspaceMember.aggregateRaw({
-                pipeline: [
-                    { $group: { _id: '$workspaceId', count: { $sum: 1 } } },
-                    ...liveStages,
-                ],
-            });
-        const parsed =
-            AnalyticWorkspaceMembershipPipelineSchema.safeParse(result);
-        if (!parsed.success) {
-            throw new AppUnknownException(parsed.error);
-        }
+        const rows = await this.databaseService.client.workspaceMember.groupBy({
+            by: ['workspaceId'],
+            where: { workspace: { deletedAt: null } },
+            _count: { _all: true },
+        });
 
-        return parsed.data.map(row => ({
-            key: row._id,
-            value: row.count,
+        return rows.map(({ workspaceId, _count: { _all: count } }) => ({
+            key: workspaceId,
+            value: count,
             occurredAt: null,
-            data: { workspaceId: row._id, count: row.count },
+            data: { workspaceId, count },
         }));
     }
 
@@ -142,41 +118,41 @@ export class AnalyticWorkspaceRepository implements IAnalyticWorkspaceRepository
         excludedActions: EnumActivityLogAction[],
         params: IPaginationQueryOffsetParams
     ): Promise<IResponsePaginationReturn<IAnalyticWorkspaceCount>> {
-        const start = this.analyticPipelineUtil.toDate(startDate);
-        const end = this.analyticPipelineUtil.toDate(endDate);
-        const liveStages = this.liveWorkspaceStages();
-        const result =
-            await this.databaseService.client.activityLog.aggregateRaw({
-                pipeline: [
-                    {
-                        $match: {
-                            workspaceId: { $ne: null },
-                            action: { $nin: excludedActions },
-                            createdAt: { $gte: start, $lt: end },
-                        },
-                    },
-                    { $group: { _id: '$workspaceId', count: { $sum: 1 } } },
-                    ...liveStages,
-                    this.analyticPipelineUtil.pageStage(params, '_id'),
-                ],
-            });
-        const parsed =
-            AnalyticWorkspaceActivityVolumePipelineSchema.safeParse(result);
-        if (!parsed.success) {
-            throw new AppUnknownException(parsed.error);
-        }
-
-        const [row] = parsed.data;
-        const data = (row?.data ?? []).map(item => ({
-            workspaceId: item._id,
-            count: item.count,
+        const activityLogWhere = {
+            action: { notIn: excludedActions },
+            createdAt: { gte: startDate, lt: endDate },
+        };
+        const order = this.analyticSqlUtil.groupOrder(params.orderBy, 'count');
+        const [rows, total] = await Promise.all([
+            this.databaseService.client.activityLog.groupBy({
+                by: ['workspaceId'],
+                where: {
+                    ...activityLogWhere,
+                    workspaceId: { not: null },
+                    workspace: { deletedAt: null },
+                },
+                _count: { workspaceId: true },
+                orderBy: order.map(({ isCount, direction }) =>
+                    isCount
+                        ? { _count: { workspaceId: direction } }
+                        : { workspaceId: direction }
+                ),
+                skip: params.skip,
+                take: params.limit,
+            }),
+            this.databaseService.client.workspace.count({
+                where: {
+                    deletedAt: null,
+                    activityLogs: { some: activityLogWhere },
+                },
+            }),
+        ]);
+        const data = rows.map(row => ({
+            workspaceId: row.workspaceId!,
+            count: row._count.workspaceId,
         }));
 
-        return this.paginationOffsetUtil.page(
-            data,
-            row?.total[0]?.n ?? 0,
-            params
-        );
+        return this.paginationOffsetUtil.page(data, total, params);
     }
 
     async groupMemberRoles(workspaceId: string): Promise<IAnalyticRoleCount[]> {
@@ -195,86 +171,23 @@ export class AnalyticWorkspaceRepository implements IAnalyticWorkspaceRepository
         endDate: Date | null,
         excludedActions: EnumActivityLogAction[]
     ): Promise<IAnalyticWorkspaceSummary> {
-        const id = this.analyticPipelineUtil.toObjectId(workspaceId);
-        const rangeMatch = this.optionalRangeMatch(startDate, endDate);
-        const activityMatch = {
-            action: { $nin: excludedActions },
-            ...rangeMatch,
-        };
-        const result = await this.databaseService.client.workspace.aggregateRaw(
-            {
-                pipeline: [
-                    { $match: { _id: id } },
-                    {
-                        $lookup: {
-                            from: 'WorkspaceMembers',
-                            localField: '_id',
-                            foreignField: 'workspaceId',
-                            pipeline: [{ $count: 'n' }],
-                            as: 'members',
-                        },
-                    },
-                    {
-                        $lookup: {
-                            from: 'Projects',
-                            localField: '_id',
-                            foreignField: 'workspaceId',
-                            pipeline: [
-                                { $match: { deletedAt: null } },
-                                { $count: 'n' },
-                            ],
-                            as: 'projects',
-                        },
-                    },
-                    {
-                        $lookup: {
-                            from: 'ActivityLogs',
-                            localField: '_id',
-                            foreignField: 'workspaceId',
-                            pipeline: [
-                                { $match: activityMatch },
-                                { $count: 'n' },
-                            ],
-                            as: 'activity',
-                        },
-                    },
-                    {
-                        $project: {
-                            _id: 0,
-                            memberCount: {
-                                $ifNull: [
-                                    { $arrayElemAt: ['$members.n', 0] },
-                                    0,
-                                ],
-                            },
-                            projectCount: {
-                                $ifNull: [
-                                    { $arrayElemAt: ['$projects.n', 0] },
-                                    0,
-                                ],
-                            },
-                            activityCount: {
-                                $ifNull: [
-                                    { $arrayElemAt: ['$activity.n', 0] },
-                                    0,
-                                ],
-                            },
-                        },
-                    },
-                ],
-            }
-        );
-        const parsed = AnalyticWorkspaceSummaryPipelineSchema.safeParse(result);
-        if (!parsed.success) {
-            throw new AppUnknownException(parsed.error);
-        }
+        const select = this.summarySelect({
+            action: { notIn: excludedActions },
+            ...(startDate !== null &&
+                endDate !== null && {
+                    createdAt: { gte: startDate, lt: endDate },
+                }),
+        });
+        const workspace =
+            await this.databaseService.client.workspace.findUnique({
+                where: { id: workspaceId },
+                select,
+            });
 
-        return (
-            parsed.data[0] ?? {
-                memberCount: 0,
-                projectCount: 0,
-                activityCount: 0,
-            }
-        );
+        return {
+            memberCount: workspace?._count.members ?? 0,
+            projectCount: workspace?._count.projects ?? 0,
+            activityCount: workspace?._count.activityLogs ?? 0,
+        };
     }
 }

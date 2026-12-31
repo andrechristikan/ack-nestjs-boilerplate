@@ -13,6 +13,7 @@ import {
 } from '@test/unit/helpers/test.unit.kit.helper';
 import { generateSync } from 'otplib';
 import { EnumMfaPasskeyDeviceType } from '@generated/prisma-client/client';
+import type { MfaBackupCode } from '@generated/prisma-client/client';
 import type { IMfaFactorState } from '@modules/mfa/interfaces/mfa.interface';
 import type { MockProxy } from 'vitest-mock-extended';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
@@ -170,6 +171,24 @@ export async function createMfaTotpService(
     return module.get(MfaTotpService);
 }
 
+export function buildMfaBackupCodes(
+    mfaId: string,
+    codeHashes: string[]
+): MfaBackupCode[] {
+    const at = new Date('2026-01-01T00:00:00.000Z');
+
+    return codeHashes.map(codeHash => ({
+        id: `${mfaId}-${codeHash}`,
+        mfaId,
+        codeHash,
+        usedAt: null,
+        createdAt: at,
+        createdBy: null,
+        updatedAt: at,
+        updatedBy: null,
+    }));
+}
+
 export function buildMfaFactorState(userId: string): IMfaFactorState {
     const at = new Date('2026-01-01T00:00:00.000Z');
 
@@ -177,7 +196,10 @@ export function buildMfaFactorState(userId: string): IMfaFactorState {
         mfa: {
             id: `mfa-${userId}`,
             userId,
-            backupCodes: ['hash-one', 'hash-two'],
+            backupCodes: buildMfaBackupCodes(`mfa-${userId}`, [
+                'hash-one',
+                'hash-two',
+            ]),
             attempt: 0,
             lockedUntil: null,
             createdAt: at,

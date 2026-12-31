@@ -22,7 +22,7 @@ describe('FeatureFlagUpdateStatusByAdminUseCase', () => {
     let useCase: FeatureFlagUpdateStatusByAdminUseCase;
 
     const featureFlag: IFeatureFlag = {
-        id: '507f1f77bcf86cd799439011',
+        id: '019b0000-0000-7000-8000-000000000011',
         key: 'loginWithGoogle',
         description: 'Enables Google sign-in',
         isEnable: true,
@@ -58,13 +58,13 @@ describe('FeatureFlagUpdateStatusByAdminUseCase', () => {
             const body: FeatureFlagUpdateStatusRequestDto = {
                 isEnable: true,
                 rolloutPercent: 50,
-                targetUserIds: ['507f1f77bcf86cd799439012'],
+                targetUserIds: ['019b0000-0000-7000-8000-000000000012'],
             };
             const error = new UserNotFoundException();
             userService.assertAllExist.mockRejectedValue(error);
 
             await expect(
-                useCase.execute('507f1f77bcf86cd799439011', body)
+                useCase.execute('019b0000-0000-7000-8000-000000000011', body)
             ).rejects.toBe(error);
 
             expect(databaseService.withTransaction).not.toHaveBeenCalled();
@@ -90,7 +90,7 @@ describe('FeatureFlagUpdateStatusByAdminUseCase', () => {
             );
 
             const result = await useCase.execute(
-                '507f1f77bcf86cd799439011',
+                '019b0000-0000-7000-8000-000000000011',
                 body
             );
 
@@ -98,7 +98,7 @@ describe('FeatureFlagUpdateStatusByAdminUseCase', () => {
             expect(userService.assertAllExist).toHaveBeenCalledWith(['a', 'b']);
             expect(
                 featureFlagService.updateStatusByAdminInTx
-            ).toHaveBeenCalledWith(tx, '507f1f77bcf86cd799439011', {
+            ).toHaveBeenCalledWith(tx, '019b0000-0000-7000-8000-000000000011', {
                 isEnable: false,
                 rolloutPercent: 0,
                 targetUserIds: ['a', 'b'],
@@ -115,12 +115,12 @@ describe('FeatureFlagUpdateStatusByAdminUseCase', () => {
                 featureFlag
             );
 
-            await useCase.execute('507f1f77bcf86cd799439011', body);
+            await useCase.execute('019b0000-0000-7000-8000-000000000011', body);
 
             expect(userService.assertAllExist).toHaveBeenCalledWith([]);
             expect(
                 featureFlagService.updateStatusByAdminInTx
-            ).toHaveBeenCalledWith(tx, '507f1f77bcf86cd799439011', {
+            ).toHaveBeenCalledWith(tx, '019b0000-0000-7000-8000-000000000011', {
                 isEnable: true,
                 rolloutPercent: 100,
                 targetUserIds: [],

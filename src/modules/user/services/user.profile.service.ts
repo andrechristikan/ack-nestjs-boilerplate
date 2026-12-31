@@ -14,13 +14,13 @@ import type {
     IFileRandomFilenameOptions,
 } from '@common/file/interfaces/file.interface';
 import { FileService } from '@common/file/services/file.service';
-import type { UserPhoto } from '@generated/prisma-client/client';
 import { UserPhotoContentInvalidException } from '@modules/user/exceptions/user.photo-content-invalid.exception';
 import { UserPhotoKeyInvalidException } from '@modules/user/exceptions/user.photo-key-invalid.exception';
 import { UserPhotoSizeExceededException } from '@modules/user/exceptions/user.photo-size-exceeded.exception';
 import type {
     IUserGeneratePhotoProfile,
     IUserPhotoProfileCheck,
+    IUserPhotoRef,
     IUserUpdatePhotoProfile,
     IUserUpdateProfile,
 } from '@modules/user/interfaces/user.interface';
@@ -83,7 +83,7 @@ export class UserProfileService {
     private async deletePreviousPhotoInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
-        previousPhoto: UserPhoto | null,
+        previousPhoto: IUserPhotoRef | null,
         currentKey: string
     ): Promise<void> {
         if (previousPhoto === null || previousPhoto.key === currentKey) {
@@ -97,7 +97,7 @@ export class UserProfileService {
     async deleteOwnedPhotoInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
-        photo: UserPhoto | null
+        photo: IUserPhotoRef | null
     ): Promise<void> {
         if (photo === null) {
             return;
@@ -247,7 +247,7 @@ export class UserProfileService {
         requestContext: IRequestContext,
         apiKeyContext: IApiKeyContext,
         authContext: IAuthJwtAccessContext,
-        previousPhoto: UserPhoto | null,
+        previousPhoto: IUserPhotoRef | null,
         photo: IAwsS3
     ): Promise<void> {
         const userId = authContext.userId;

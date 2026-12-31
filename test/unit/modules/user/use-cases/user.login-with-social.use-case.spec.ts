@@ -1512,9 +1512,6 @@ describe('UserLoginWithSocialUseCase', () => {
             expect(userService.createInTx).toHaveBeenCalledBefore(
                 notificationService.createDefaultsManyInTx
             );
-            expect(mfaService.createManyInTx).toHaveBeenCalledBefore(
-                workspaceService.createOwnedForUsersInTx
-            );
         });
 
         it('runs every write on one transaction in sign-up order', async () => {
@@ -1563,11 +1560,17 @@ describe('UserLoginWithSocialUseCase', () => {
             expect(
                 termPolicyAcceptanceService.getPublishedForAcceptance
             ).toHaveBeenCalledBefore(databaseService.withTransaction);
-            expect(userService.createInTx).toHaveBeenCalledBefore(
-                workspaceService.createOwnedForUsersInTx
-            );
+            expect(
+                workspaceService.createOwnerMembersForUsersInTx
+            ).toHaveBeenCalledWith(tx, []);
             expect(
                 workspaceService.createOwnedForUsersInTx
+            ).toHaveBeenCalledBefore(userService.createInTx);
+            expect(userService.createInTx).toHaveBeenCalledBefore(
+                workspaceService.createOwnerMembersForUsersInTx
+            );
+            expect(
+                workspaceService.createOwnerMembersForUsersInTx
             ).toHaveBeenCalledBefore(workspaceInviteService.acceptOnSignUpInTx);
             expect(
                 workspaceInviteService.acceptOnSignUpInTx

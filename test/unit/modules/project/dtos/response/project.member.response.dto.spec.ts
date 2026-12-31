@@ -8,11 +8,11 @@ describe('ProjectMemberResponseSchema', () => {
     const joinedAt = new Date('2026-01-01T00:00:00.000Z');
 
     const user = {
-        id: '507f1f77bcf86cd799439014',
+        id: '019b0000-0000-7000-8000-000000000014',
         createdAt,
-        createdBy: '507f1f77bcf86cd799439012',
+        createdBy: '019b0000-0000-7000-8000-000000000012',
         updatedAt,
-        updatedBy: '507f1f77bcf86cd799439012',
+        updatedBy: '019b0000-0000-7000-8000-000000000012',
         deletedAt: null,
         deletedBy: null,
         email: 'jane@example.com',
@@ -30,12 +30,12 @@ describe('ProjectMemberResponseSchema', () => {
     };
 
     const row = {
-        id: '507f1f77bcf86cd799439011',
+        id: '019b0000-0000-7000-8000-000000000011',
         createdAt,
-        createdBy: '507f1f77bcf86cd799439012',
+        createdBy: '019b0000-0000-7000-8000-000000000012',
         updatedAt,
-        updatedBy: '507f1f77bcf86cd799439012',
-        projectId: '507f1f77bcf86cd799439013',
+        updatedBy: '019b0000-0000-7000-8000-000000000012',
+        projectId: '019b0000-0000-7000-8000-000000000013',
         userId: user.id,
         user,
         role: EnumProjectMemberRole.member,
@@ -61,7 +61,7 @@ describe('ProjectMemberResponseSchema', () => {
         const result = ProjectMemberResponseSchema.parse({
             ...row,
             deletedAt: new Date('2026-01-04T00:00:00.000Z'),
-            deletedBy: '507f1f77bcf86cd799439015',
+            deletedBy: '019b0000-0000-7000-8000-000000000015',
         });
 
         expect(result).toEqual(row);

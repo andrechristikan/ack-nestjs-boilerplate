@@ -3,9 +3,11 @@ import { DatabaseEmptyErrorContract } from '@common/database/contracts/database.
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { DatabaseUtil } from '@common/database/utils/database.util';
-import type { Mfa } from '@generated/prisma-client/client';
-import { MfaRefSelect } from '@modules/mfa/constants/mfa.constant';
-import type { IMfaCreate } from '@modules/mfa/interfaces/mfa.interface';
+import {
+    MfaRefSelect,
+    MfaWithBackupCodesInclude,
+} from '@modules/mfa/constants/mfa.constant';
+import type { IMfa, IMfaCreate } from '@modules/mfa/interfaces/mfa.interface';
 import type { IMfaRepository } from '@modules/mfa/interfaces/mfa.repository.interface';
 import { Injectable } from '@nestjs/common';
 
@@ -23,17 +25,21 @@ export class MfaRepository
         super();
     }
 
-    async findOneByUserId(userId: string): Promise<Mfa | null> {
+    async findOneByUserId(userId: string): Promise<IMfa | null> {
         return this.databaseService.client.mfa.findUnique({
             where: { userId },
+            include: MfaWithBackupCodesInclude,
         });
     }
 
     async findOneByUserIdInTx(
         tx: IDatabaseTransactionClient,
         userId: string
-    ): Promise<Mfa | null> {
-        return tx.mfa.findUnique({ where: { userId } });
+    ): Promise<IMfa | null> {
+        return tx.mfa.findUnique({
+            where: { userId },
+            include: MfaWithBackupCodesInclude,
+        });
     }
 
     async createManyInTx(
@@ -43,7 +49,6 @@ export class MfaRepository
         await tx.mfa.createMany({
             data: entries.map(({ userId, createdBy }) => ({
                 userId,
-                backupCodes: [],
                 lockedUntil: null,
                 createdBy,
             })),
@@ -97,16 +102,22 @@ export class MfaRepository
         userId: string,
         backupCodesHashed: string[]
     ): Promise<boolean> {
-        try {
-            const { count } = await tx.mfa.updateMany({
-                where: { userId, backupCodes: { isEmpty: true } },
-                data: { backupCodes: backupCodesHashed },
-            });
-
-            return count > 0;
-        } catch (error: unknown) {
-            throw this.toException(error);
+        const mfa = await tx.mfa.findUnique({
+            where: { userId, backupCodes: { none: { usedAt: null } } },
+            select: MfaRefSelect,
+        });
+        if (mfa === null) {
+            return false;
         }
+
+        const { count } = await tx.mfaBackupCode.createMany({
+            data: backupCodesHashed.map(codeHash => ({
+                mfaId: mfa.id,
+                codeHash,
+            })),
+        });
+
+        return count > 0;
     }
 
     async regenerateBackupCodesInTx(
@@ -114,9 +125,20 @@ export class MfaRepository
         userId: string,
         backupCodesHashed: string[]
     ): Promise<boolean> {
-        const { count } = await tx.mfa.updateMany({
+        const mfa = await tx.mfa.findUnique({
             where: { userId },
-            data: { backupCodes: backupCodesHashed },
+            select: MfaRefSelect,
+        });
+        if (mfa === null) {
+            return false;
+        }
+
+        await tx.mfaBackupCode.deleteMany({ where: { mfaId: mfa.id } });
+        const { count } = await tx.mfaBackupCode.createMany({
+            data: backupCodesHashed.map(codeHash => ({
+                mfaId: mfa.id,
+                codeHash,
+            })),
         });
 
         return count > 0;
@@ -126,23 +148,24 @@ export class MfaRepository
         tx: IDatabaseTransactionClient,
         userId: string
     ): Promise<void> {
-        await tx.mfa.updateMany({
-            where: { userId },
-            data: { backupCodes: [] },
-        });
+        await tx.mfaBackupCode.deleteMany({ where: { mfa: { userId } } });
     }
 
     async consumeBackupCodeInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
-        currentBackupCodes: string[],
-        remainingBackupCodes: string[],
+        backupCodeHash: string,
+        usedAt: Date,
         updatedBy: string
     ): Promise<boolean> {
         try {
-            const { count } = await tx.mfa.updateMany({
-                where: { userId, backupCodes: { equals: currentBackupCodes } },
-                data: { backupCodes: remainingBackupCodes, updatedBy },
+            const { count } = await tx.mfaBackupCode.updateMany({
+                where: {
+                    codeHash: backupCodeHash,
+                    usedAt: null,
+                    mfa: { userId },
+                },
+                data: { usedAt, updatedBy },
             });
 
             return count > 0;
@@ -155,9 +178,12 @@ export class MfaRepository
         tx: IDatabaseTransactionClient,
         userId: string
     ): Promise<void> {
-        await tx.mfa.updateMany({
-            where: { userId },
-            data: { backupCodes: [], attempt: 0, lockedUntil: null },
-        });
+        await Promise.all([
+            tx.mfaBackupCode.deleteMany({ where: { mfa: { userId } } }),
+            tx.mfa.updateMany({
+                where: { userId },
+                data: { attempt: 0, lockedUntil: null },
+            }),
+        ]);
     }
 }

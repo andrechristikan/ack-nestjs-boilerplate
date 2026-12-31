@@ -273,8 +273,8 @@ Config file: `src/configs/database.config.ts`, interface `IConfigDatabase`.
 | `database.debugEnabled` | `boolean` |  | `DATABASE_DEBUG_ENABLED` |
 | `database.seedTransactionTimeoutInMs` | `number` | `60s` |  |
 | `database.seedBatchSize` | `number` | `1000` |  |
-| `database.serverSelectionTimeoutInMs` | `number` | `5s` |  |
 | `database.connectTimeoutInMs` | `number` | `5s` |  |
+| `database.poolTimeoutInMs` | `number` | `5s` |  |
 | `database.slowQueryThresholdInMs` | `number` | `500ms` |  |
 
 ### doc
@@ -734,12 +734,9 @@ The `DOCKER_*` variables sit in `.env.docker`, a file Docker Compose reads and t
 | Variable | Local default | Effect | Required by `ci/docker-compose.yml` |
 | --- | --- | --- | --- |
 | `DOCKER_APIS_PORT` | `3000` | Host port of the `apis` container in `docker-compose.yml` | not read |
-| `DOCKER_MONGO_PORT` | `27017` | Host port of MongoDB and the port in the replica set member host `host.docker.internal:<port>` | not read |
-| `DOCKER_MONGO_ROOT_USERNAME` | `root` | Name of the MongoDB root account | yes |
-| `DOCKER_MONGO_ROOT_PASSWORD` | empty | Empty starts MongoDB without authentication. Set, MongoDB starts with `--keyFile` and `--auth` and the entrypoint creates the root user in `admin` | yes |
-| `DOCKER_MONGO_APP_USERNAME` | empty | With the password and the database set, the entrypoint creates this user with `readWrite` on that database | yes |
-| `DOCKER_MONGO_APP_PASSWORD` | empty | Password of the application user | yes |
-| `DOCKER_MONGO_APP_DATABASE` | empty | Database of the application user | yes |
+| `DOCKER_POSTGRES_DB` | not read | Database that PostgreSQL creates on the first start of an empty volume | yes |
+| `DOCKER_POSTGRES_USER` | not read | PostgreSQL account created with that database, its superuser and the account of `DATABASE_URL` | yes |
+| `DOCKER_POSTGRES_PASSWORD` | not read | Password of that account | yes |
 | `DOCKER_REDIS_QUEUE_PASSWORD` | empty | `--requirepass` of `redis-queue`, and the password BullBoard connects with | yes |
 | `DOCKER_REDIS_CACHE_PASSWORD` | empty | `--requirepass` of `redis-cache` | yes |
 | `DOCKER_BULLBOARD_USERNAME` | `admin` | BullBoard login name | yes |
@@ -747,9 +744,9 @@ The `DOCKER_*` variables sit in `.env.docker`, a file Docker Compose reads and t
 | `DOCKER_APIS_UID` | none | User id the `apis` and `migrate` containers run as: the id of the host account that owns `.env` | yes |
 | `DOCKER_APIS_GID` | none | Group id of that account | yes |
 
-- The local file reads each variable as `${DOCKER_X:-default}`, so an absent `.env.docker` entry takes the default.
-- `ci/docker-compose.yml` reads the eleven required variables as `${DOCKER_X:?message}` and stops every command, naming the empty one.
-- With authentication on, the credentials go into the application URLs: [Installation][ref-doc-installation].
+- The local file reads each variable that has a local default as `${DOCKER_X:-default}`, so an absent `.env.docker` entry takes the default. Its PostgreSQL account is fixed in `docker-compose.yml`.
+- `ci/docker-compose.yml` reads the nine required variables as `${DOCKER_X:?message}` and stops every command, naming the empty one.
+- The PostgreSQL credentials, and a Redis password once it is set, go into the application URLs: [Installation][ref-doc-installation].
 
 ## Harness variables
 
@@ -759,7 +756,7 @@ The `DOCKER_*` variables sit in `.env.docker`, a file Docker Compose reads and t
 | --- | --- |
 | `TYPESAFE_API_KEY` | Turns on TypeSafe's Jev routing |
 | `JEV_ROUTER_ENABLED` | `false` turns Jev off |
-| `MCP_MONGODB_URL` | Connection URL of the read-only MongoDB MCP server |
+| `MCP_POSTGRES_URL` | Connection URL of the read-only PostgreSQL MCP server |
 | `MCP_REDIS_CACHE_URL` | Connection URL of the read-only cache Redis MCP server |
 | `MCP_REDIS_QUEUE_URL` | Connection URL of the read-only queue Redis MCP server |
 

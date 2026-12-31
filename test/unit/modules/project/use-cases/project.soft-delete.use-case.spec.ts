@@ -53,8 +53,8 @@ describe('ProjectSoftDeleteUseCase', () => {
     let useCase: ProjectSoftDeleteUseCase;
 
     const project: Project = {
-        id: '507f1f77bcf86cd799439011',
-        workspaceId: '507f1f77bcf86cd799439012',
+        id: '019b0000-0000-7000-8000-000000000011',
+        workspaceId: '019b0000-0000-7000-8000-000000000012',
         name: 'Website Revamp',
         slug: 'p-abc123',
         description: null,
@@ -68,18 +68,18 @@ describe('ProjectSoftDeleteUseCase', () => {
 
     const softDeleted: IProjectRef = {
         id: project.id,
-        workspaceId: '507f1f77bcf86cd799439099',
+        workspaceId: '019b0000-0000-7000-8000-000000000099',
     };
 
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const userContext = buildUserContext(
-        buildUser('507f1f77bcf86cd799439015', 'jane@example.com')
+        buildUser('019b0000-0000-7000-8000-000000000015', 'jane@example.com')
     );
     const authContext = buildAuthJwtAccessContext(userContext.user.id);
     const workspaceContext = buildWorkspaceContext(
         { ...buildWorkspace(), id: project.workspaceId },
-        buildWorkspaceMember('507f1f77bcf86cd799439015')
+        buildWorkspaceMember('019b0000-0000-7000-8000-000000000015')
     );
     const projectContext = buildProjectContext(project, null);
 
@@ -151,7 +151,7 @@ describe('ProjectSoftDeleteUseCase', () => {
                 tx,
                 project,
                 deletedAt,
-                '507f1f77bcf86cd799439015'
+                '019b0000-0000-7000-8000-000000000015'
             );
             expect(
                 workspaceInviteService.clearProjectInTx
@@ -175,8 +175,8 @@ describe('ProjectSoftDeleteUseCase', () => {
                 workspaceContext,
                 {
                     action: EnumActivityLogAction.projectDeleted,
-                    userId: '507f1f77bcf86cd799439015',
-                    createdBy: '507f1f77bcf86cd799439015',
+                    userId: '019b0000-0000-7000-8000-000000000015',
+                    createdBy: '019b0000-0000-7000-8000-000000000015',
                     workspaceId: softDeleted.workspaceId,
                 }
             );

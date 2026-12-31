@@ -1,6 +1,6 @@
 ---
 title: Production
-description: How to deploy interchangeable apis instances in Docker with your own dependencies or with Docker Compose on one host, with the keys, variables, image, schema push, release workflows, production recommendations, cloud setup, and checks a deployment needs.
+description: How to deploy interchangeable apis instances in Docker with your own dependencies or with Docker Compose on one host, with the keys, variables, image, migrations, release workflows, production recommendations, cloud setup, and checks a deployment needs.
 ---
 
 # Production
@@ -15,7 +15,7 @@ This page shows how to deploy the application and lists the values a deployed en
 - [Keys and secrets](#keys-and-secrets)
 - [Variables set by hand](#variables-set-by-hand)
 - [The application image](#the-application-image)
-- [Schema push and seed](#schema-push-and-seed)
+- [Migrate and seed](#migrate-and-seed)
 - [Deploy the application](#deploy-the-application)
     - [Docker](#docker)
     - [Docker Compose](#docker-compose)
@@ -41,7 +41,7 @@ This page shows how to deploy the application and lists the values a deployed en
 - [Installation][ref-doc-installation]: the same stack on one machine, with the Docker dependencies that Docker Compose runs on a deployed host
 - [Configuration Reference][ref-doc-reference-configuration]: the keys and `DOCKER_*` variables that Variables set by hand and Docker Compose set
 - [Commands Reference][ref-doc-reference-commands]: the scripts and Compose commands the deployment runs
-- [Dependencies][ref-doc-dependencies]: how the application answers when MongoDB or Redis is down, which the deployment check reports as 503
+- [Dependencies][ref-doc-dependencies]: how the application answers when PostgreSQL or Redis is down, which the deployment check reports as 503
 - [TLS Guide][ref-doc-guide-tls]: the proxy, the dependency URLs, and the local client that Production recommendations apply
 - [Vault Guide][ref-doc-guide-vault]: running Vault as a network service, which Production recommendations list for env files kept in Vault
 - [Vault][ref-doc-vault]: how the bundled Vault serves the single Compose host
@@ -50,13 +50,13 @@ This page shows how to deploy the application and lists the values a deployed en
 
 ## Overview
 
-- The application ships as one image built from `ci/dockerfile`. A second target of the same file, `migrate`, pushes the schema.
-- The application always runs in Docker. MongoDB, two Redis instances, and a JWKS host are separate services it connects to, and two ways provide them:
-    - [Docker](#docker): your own dependencies on separate hosts, a managed or self-run MongoDB replica set, two Redis instances, and a JWKS host, with the application container started by `docker run`.
+- The application ships as one image built from `ci/dockerfile`. A second target of the same file, `migrate`, applies the database migrations.
+- The application always runs in Docker. PostgreSQL, two Redis instances, and a JWKS host are separate services it connects to, and two ways provide them:
+    - [Docker](#docker): your own dependencies on separate hosts, a managed or self-run PostgreSQL, two Redis instances, and a JWKS host, with the application container started by `docker run`.
     - [Docker Compose](#docker-compose): one host runs the dependencies and the application from `ci/docker-compose.yml`.
 - [CI/CD](#cicd): `release.yml` builds the image and replaces the container on an EC2 instance. It delivers the application only, for either way.
 - Both ways end with the application answering `GET /api/public/hello`.
-- Neither the image nor a workflow runs the seeds: [Schema push and seed](#schema-push-and-seed).
+- Neither the image nor a workflow runs the seeds: [Migrate and seed](#migrate-and-seed).
 - Every environment (`development`, `staging`, `production`) has its own `.env`, keys, and hosts.
 - Before you start: Docker Engine on each host, plus the Compose plugin for Docker Compose, and Node.js 26.13.x+ on the machine that generates the keys.
 
@@ -64,9 +64,9 @@ The two ways differ as follows:
 
 |  | Docker | Docker Compose |
 | --- | --- | --- |
-| Failure domain | Each dependency fails apart from the `apis` hosts | One host holds `apis`, MongoDB, both Redis instances, the JWKS server, BullBoard, and the optional `vault` profile |
+| Failure domain | Each dependency fails apart from the `apis` hosts | One host holds `apis`, PostgreSQL, both Redis instances, the JWKS server, BullBoard, and the optional `vault` profile |
 | Scaling `apis` | Instances on any number of hosts behind a load balancer | Containers of the same image on that host, joined to `app-network` |
-| MongoDB and Redis backups and upgrades | The provider's, or yours on the hosts you run | The `mongo_data` and `redis_queue_data` volumes are yours to back up, and an upgrade changes the pinned image tags |
+| PostgreSQL and Redis backups and upgrades | The provider's, or yours on the hosts you run | The `postgres_data` and `redis_queue_data` volumes are yours to back up, and an upgrade changes the image tags. A new PostgreSQL major version does not read the data of an older one, so it also takes a dump and a restore |
 | What is exposed | What the dependencies publish, reached from the application hosts over the network, with the TLS that the [TLS Guide][ref-doc-guide-tls] gives | `127.0.0.1:3000` and `127.0.0.1:3010`, which the operator's TLS proxy serves over HTTPS |
 | Setup effort | Provision and secure the dependencies, publish the JWKS files, then start the application | Write the Compose variable file, then one Compose command starts the dependencies and the application |
 
@@ -84,7 +84,7 @@ flowchart TB
         A2["apis instance N"]
     end
     subgraph SHARED["Shared by every instance"]
-        MONGO["MongoDB<br/>replica set"]
+        PG["PostgreSQL"]
         RC["Redis cache"]
         RQ["Redis queue"]
         JWKS["JWKS host"]
@@ -95,8 +95,8 @@ flowchart TB
 
 - The application runs as several interchangeable `apis` instances. No state another instance needs lives in process memory or on local disk, so a load balancer needs no session affinity.
 - Each instance serves HTTP and runs the BullMQ workers, so any instance takes any job. A recurring job is a BullMQ job scheduler, so one instance runs each tick.
-- With Docker, instances on any number of hosts share the external MongoDB replica set, the cache Redis, the queue Redis, and the JWKS URLs, behind a load balancer that reaches each host's proxy.
-- With Docker Compose, the `deps` profile of `ci/docker-compose.yml` runs MongoDB, both Redis instances, the JWKS server, and BullBoard, and the `apis` profile runs `migrate` and `apis`, all on `app-network`. No database, Redis, or JWKS port is published.
+- With Docker, instances on any number of hosts share the external PostgreSQL, the cache Redis, the queue Redis, and the JWKS URLs, behind a load balancer that reaches each host's proxy.
+- With Docker Compose, the `deps` profile of `ci/docker-compose.yml` runs PostgreSQL, both Redis instances, the JWKS server, and BullBoard, and the `apis` profile runs `migrate` and `apis`, all on `app-network`. No database, Redis, or JWKS port is published.
 - A further `apis` container on a Compose host is the `docker run` of step 6 of [Docker](#docker) with `--network app-network`, its own name, and its own loopback port, as `release.yml` starts it.
 - `apis` publishes `127.0.0.1:3000` and BullBoard publishes `127.0.0.1:3010`. TLS ends at a proxy on the same host: [TLS Guide][ref-doc-guide-tls]. The Compose files hold no proxy service and no bind-address variable.
 
@@ -106,10 +106,9 @@ A deployment needs these files:
 
 - `.env`, which carries the JWT key pairs, the key ids, and both encryption secrets.
 - `keys/access-jwks.json` and `keys/refresh-jwks.json`, which a JWKS host serves.
-- `keys/mongo-keyfile`, which only the Compose `mongo` service mounts.
-- `.env.docker`, which carries the Compose variables. A deployed host writes it by hand and never pulls it from Vault. `ci/docker-compose.yml` requires eleven of its variables: [Compose variables][ref-doc-reference-configuration-compose].
+- `.env.docker`, which carries the Compose variables. A deployed host writes it by hand and never pulls it from Vault. `ci/docker-compose.yml` requires nine of its variables: [Compose variables][ref-doc-reference-configuration-compose].
 
-One script writes the first three. Run it once per environment before the first start, because every run replaces the keys. Every `apis` instance of an environment shares the same `.env` keys and JWKS files, so copy the results to each instance and never generate them again per host.
+One script writes the first two. Run it once per environment before the first start, because every run replaces the keys. Every `apis` instance of an environment shares the same `.env` keys and JWKS files, so copy the results to each instance and never generate them again per host.
 
 1. Generate the files with one of two commands. They are alternatives, so run only one:
     - On a machine with Node.js 26.13.x+ and the repository dependencies:
@@ -180,7 +179,7 @@ docker build -f ci/dockerfile -t ack-nestjs-boilerplate-api .
 
 - `base` starts from the Node 26.13.x+ alpine image and enables corepack, so pnpm comes from `packageManager`.
 - `builder` installs dependencies with `--frozen-lockfile`, runs `pnpm generate`, then `pnpm build`, whose closing `pnpm typecheck` is the only type check. It then runs `chmod -R a+rX dist prisma package.json`, so `apis` and `migrate`, which run as the host owner of `.env`, read every file whatever mode the checkout gave it.
-- `migrate` extends `builder` and runs `prisma db push --skip-generate` through `node`, with no data-loss flag. Build it with `--target migrate`.
+- `migrate` extends `builder` and runs `prisma migrate deploy` through `node`. Build it with `--target migrate`.
 - `main` starts from `base`, sets `NODE_ENV=production`, installs production dependencies only, copies `dist/` and `package.json`, creates the user `ec2-user`, and starts as it.
 
 Facts about the image:
@@ -191,13 +190,13 @@ Facts about the image:
 - The workflows run Node `lts/*`, the root `dockerfile` floats on `node:lts-alpine`, and `ci/dockerfile` names one exact Node alpine tag from the 26.13.x+ line, which Dependabot bumps within the major. CI follows the LTS line, so CI reaches the next LTS before the `ci/` image does.
 - It exposes port 3000, and its health check calls `http://127.0.0.1:3000/api/public/hello`.
 - It carries no `keys/`. The build creates an empty `.env`.
-- It lacks the Prisma CLI and the Nest CLI, so the schema push runs from the `migrate` image.
+- It lacks the Prisma CLI and the Nest CLI, so the migrations run from the `migrate` image.
 - A schema or dependency change ships only in a rebuilt image.
 - The application validates and reads `APP_ENV`. `bootstrapApplication` overwrites `NODE_ENV` with that value.
 
-## Schema push and seed
+## Migrate and seed
 
-- The `migrate` image pushes the schema with `prisma db push --skip-generate`, never with a data-loss flag. Docker Compose runs it as the `migrate` service. With Docker, build it and run it once on an application host, with the image and the mounts `release.yml` uses (the account that owns `.env` as the user, `.env` mounted read-only) and no network flag, because any Docker bridge network reaches hosts outside Docker and no Compose network is needed:
+- The `migrate` image applies the committed files under `prisma/migrations/` with `prisma migrate deploy`, which runs only the ones the database has not recorded and never resets it. A schema change therefore ships with its migration file. Docker Compose runs it as the `migrate` service. With Docker, build it and run it once on an application host, with the image and the mounts `release.yml` uses (the account that owns `.env` as the user, `.env` mounted read-only) and no network flag, because any Docker bridge network reaches hosts outside Docker and no Compose network is needed:
 
     ```bash
     docker build -f ci/dockerfile --target migrate -t ack-nestjs-boilerplate-migrate .
@@ -229,21 +228,21 @@ Facts about the image:
 
 ## Deploy the application
 
-The application runs in Docker in both ways below. They differ in where MongoDB, the two Redis instances, and the JWKS host come from: the operator's own hosts or services in Docker, or Compose on the same host.
+The application runs in Docker in both ways below. They differ in where PostgreSQL, the two Redis instances, and the JWKS host come from: the operator's own hosts or services in Docker, or Compose on the same host.
 
 ### Docker
 
-MongoDB, two Redis instances, and a JWKS host run on their own hosts, managed or self-run. This way states what the application needs from them and starts the application container on one or several hosts. It covers neither how to run nor how to size those services.
+PostgreSQL, two Redis instances, and a JWKS host run on their own hosts, managed or self-run. This way states what the application needs from them and starts the application container on one or several hosts. It covers neither how to run nor how to size those services.
 
 | Service | Variable | Expected form |
 | --- | --- | --- |
-| MongoDB | `DATABASE_URL` | `mongodb://<host>:<port>/<database>?retryWrites=true&w=majority&replicaSet=<name>`, or `mongodb+srv://<host>/<database>?retryWrites=true&w=majority` |
+| PostgreSQL | `DATABASE_URL` | `postgresql://<user>:<password>@<host>:<port>/<database>?schema=public`, with `&sslmode=require&sslaccept=strict` for TLS |
 | Redis cache | `REDIS_CACHE_URL` | `redis://<host>:<port>/<database number>`, or `rediss://` for TLS |
 | Redis queue | `REDIS_QUEUE_URL` | `redis://<host>:<port>/<database number>`, or `rediss://` for TLS |
 | JWKS host | `AUTH_JWT_ACCESS_TOKEN_JWKS_URI` | A URL that answers `GET` with the content of `keys/access-jwks.json` |
 | JWKS host | `AUTH_JWT_REFRESH_TOKEN_JWKS_URI` | A URL that answers `GET` with the content of `keys/refresh-jwks.json` |
 
-- MongoDB is a replica set, because transactions need one. A server that requires authentication takes `<user>:<password>@` before the host and `authSource=<database where the user lives>` in the query.
+- PostgreSQL is version 18.0.x+, because the default of every `id` calls its `uuidv7()` function. The account in the URL owns the database, because `migrate` creates the tables with it.
 - The cache and the queue are two Redis instances. The cache evicts keys when it is full, and the queue holds BullMQ jobs and never evicts them. A password goes in the URL as `redis://:<password>@<host>:<port>/<database number>`.
 - A special character in a password is percent-encoded.
 - Each JWKS file holds one key whose `kid` equals the matching `AUTH_JWT_ACCESS_TOKEN_KID` or `AUTH_JWT_REFRESH_TOKEN_KID`. The API verifies tokens against the JWKS URIs.
@@ -254,7 +253,7 @@ Steps:
 2. Generate the keys and `.env`: [Keys and secrets](#keys-and-secrets).
 3. Publish the two JWKS files on the JWKS host at the URLs that go into `.env`.
 4. Set the variables of [Variables set by hand](#variables-set-by-hand) and the five in the table.
-5. Push the schema with the `migrate` image and seed from an application host's checkout: [Schema push and seed](#schema-push-and-seed).
+5. Apply the migrations with the `migrate` image and seed from an application host's checkout: [Migrate and seed](#migrate-and-seed).
 6. Start the application. This command builds the image and starts it with the hardening of `release.yml`: `.env` mounted read-only, the account that owns the file as the user, a read-only root with a `/tmp` tmpfs, every capability dropped, `no-new-privileges`, and the port published on `127.0.0.1` only. It leaves out the release's `app-network` and its 1 GB memory and 1 CPU limits, so add limits that fit the host. `stat -c` is the Linux form:
 
     ```bash
@@ -278,21 +277,21 @@ The connection to the dependencies is encrypted only where the URLs say so: [TLS
 
 One host runs the whole stack from the repository checkout with `ci/docker-compose.yml`. It is for one host only: to run `apis` on more than one host, move the deployment to [Docker](#docker).
 
-- The `deps` profile starts `mongo` (a single-node replica set), `redis-queue`, `redis-cache`, `jwks-server`, and `bullboard`.
-- The `apis` profile starts `migrate`, which pushes the schema, and then `apis`, which waits for `migrate` to complete and for the dependencies to report healthy.
+- The `deps` profile starts `postgres`, `redis-queue`, `redis-cache`, `jwks-server`, and `bullboard`.
+- The `apis` profile starts `migrate`, which applies the migrations, and then `apis`, which waits for `migrate` to complete and for the dependencies to report healthy.
 - `apis` and `migrate` mount the root `.env` read-only at `/app/.env`.
-- `apis`, `mongo`, both Redis services, `jwks-server`, `bullboard`, and `vault` restart unless stopped, so the stack returns after a host reboot. `migrate` runs once.
+- `apis`, `postgres`, both Redis services, `jwks-server`, `bullboard`, and `vault` restart unless stopped, so the stack returns after a host reboot. `migrate` runs once.
 - A missing file under `keys/` fails the start, because the bind mounts set `create_host_path: false`.
 
 Steps:
 
 1. Clone the repository on the host and stay in its root.
 2. Generate the keys and `.env`: [Keys and secrets](#keys-and-secrets).
-3. Write `.env.docker` with the eleven required variables: [Compose variables][ref-doc-reference-configuration-compose]. `DOCKER_APIS_UID` and `DOCKER_APIS_GID` hold the user and group id of the account that owns `.env`, which `stat -c '%u %g' .env` prints on Linux. Compose reads the whole file, so a host that starts only the `deps` profile still sets all eleven.
-4. Set the variables of [Variables set by hand](#variables-set-by-hand), with the URLs pointing at the Compose services and the credentials that `.env.docker` sets. The application account is the `DOCKER_MONGO_APP_*` user:
+3. Write `.env.docker` with the nine required variables: [Compose variables][ref-doc-reference-configuration-compose]. `DOCKER_APIS_UID` and `DOCKER_APIS_GID` hold the user and group id of the account that owns `.env`, which `stat -c '%u %g' .env` prints on Linux. Compose reads the whole file, so a host that starts only the `deps` profile still sets all nine.
+4. Set the variables of [Variables set by hand](#variables-set-by-hand), with the URLs pointing at the Compose services and the credentials that `.env.docker` sets. The three `DOCKER_POSTGRES_*` values take effect on the first start of an empty `postgres_data` volume, so choose them before step 5:
 
     ```bash
-    DATABASE_URL=mongodb://<app user>:<password>@mongo:27017/<app database>?authSource=<app database>&retryWrites=true&w=majority&replicaSet=rs0
+    DATABASE_URL=postgresql://<user>:<password>@postgres:5432/<database>?schema=public
     REDIS_CACHE_URL=redis://:<cache password>@redis-cache:6379/0
     REDIS_QUEUE_URL=redis://:<queue password>@redis-queue:6379/0
     AUTH_JWT_ACCESS_TOKEN_JWKS_URI=http://jwks-server/.well-known/access-jwks.json
@@ -312,7 +311,7 @@ Steps:
     docker compose --env-file .env.docker -f ci/docker-compose.yml --profile deps --profile apis up -d
     ```
 
-7. Seed the database. The Compose services publish no port, so the seeds run in the one-off container of [Schema push and seed](#schema-push-and-seed) on `app-network`.
+7. Seed the database. The Compose services publish no port, so the seeds run in the one-off container of [Migrate and seed](#migrate-and-seed) on `app-network`.
 8. Check the deployment on `127.0.0.1:3000`: [Check the deployment](#check-the-deployment). The service list shows `apis` as `healthy`:
 
     ```bash
@@ -323,21 +322,20 @@ Steps:
 | --- | --- | --- |
 | `apis` | `127.0.0.1:3000` | Plain HTTP, behind the TLS proxy |
 | `bullboard` | `127.0.0.1:3010` | Behind the `DOCKER_BULLBOARD_*` login, reached through the TLS proxy |
-| `mongo`, `redis-queue`, `redis-cache`, `jwks-server` | none | Reachable on `app-network` only |
+| `postgres`, `redis-queue`, `redis-cache`, `jwks-server` | none | Reachable on `app-network` only |
 
 ### Security on a single host
 
 `ci/docker-compose.yml` already sets:
 
-- No published MongoDB, Redis, or JWKS port: those services are reachable on `app-network` only.
+- No published PostgreSQL, Redis, or JWKS port: those services are reachable on `app-network` only.
 - `apis` on `127.0.0.1:3000` and BullBoard on `127.0.0.1:3010`, so neither listens on a public interface.
 - For `apis`, a read-only root, a `/tmp` tmpfs, every capability dropped, and `no-new-privileges`.
 - For `redis-queue`, `redis-cache`, and `bullboard`, every capability dropped and `no-new-privileges`. `jwks-server` does the same but keeps `CHOWN`, `SETGID`, and `SETUID`, which nginx needs to start its workers.
-- CPU and memory limits on `apis` (1 CPU and 1 GB), `mongo`, both Redis services, `jwks-server`, and `bullboard`.
-- Passwords from `.env.docker` for the MongoDB root and application accounts, both Redis instances, and the BullBoard login, which Compose refuses to start without.
-- MongoDB with `--keyFile` (`keys/mongo-keyfile`) and `--auth`.
+- CPU and memory limits on `apis` (1 CPU and 1 GB), `postgres`, both Redis services, `jwks-server`, and `bullboard`.
+- Passwords from `.env.docker` for the PostgreSQL account, both Redis instances, and the BullBoard login, which Compose refuses to start without.
 
-The operator adds what [Production recommendations](#production-recommendations) lists: the TLS proxy with its certificates and the firewall with HTTPS and SSH to the host, HTTP only for an ACME HTTP-01 challenge or a redirect when the proxy uses one, and the published dependency ports for the allowed client addresses only ([TLS Guide][ref-doc-guide-tls]), backups of the volumes `mongo_data` and `redis_queue_data`, and OS and Docker updates.
+The operator adds what [Production recommendations](#production-recommendations) lists: the TLS proxy with its certificates and the firewall with HTTPS and SSH to the host, HTTP only for an ACME HTTP-01 challenge or a redirect when the proxy uses one, and the published dependency ports for the allowed client addresses only ([TLS Guide][ref-doc-guide-tls]), backups of the volumes `postgres_data` and `redis_queue_data`, and OS and Docker updates.
 
 The traffic inside `app-network` is plain and never leaves the host. The Compose files ship static service credentials, an optional Vault profile, and logs on standard output. Short-lived credentials, a mandatory secret manager, log shipping, and log rotation are the deployment's.
 
@@ -366,14 +364,14 @@ flowchart TB
 - An arm64 (Graviton) instance needs `platforms: linux/arm64` on both `docker/build-push-action` steps, built through QEMU (`docker/setup-qemu-action`) or on an arm64 runner.
 - `deploy` runs one shell script on the instance with `aws ssm send-command`, one deploy at a time per environment:
     1. Log in to ECR and pull both images.
-    2. Run the `migrate` image once on `app-network`. A failed push stops the release before the application is replaced.
+    2. Run the `migrate` image once on `app-network`. A failed migration stops the release before the application is replaced.
     3. Remove the old container.
     4. Start the new container on `app-network` as the owner of `.env` (read through `stat`), with a read-only root, a `/tmp` tmpfs, every capability dropped, `no-new-privileges`, 1 GB, 1 CPU, `127.0.0.1:<DOCKER_HOST_PORT>:3000` published, and `.env` mounted read-only.
     5. Probe `/api/public/hello` every 2 seconds, 30 times. A probe that gets no answer fails the job with the old container already removed.
     6. Prune images older than 24 hours.
 - The job waits for the SSM invocation and fails unless it ends in `Success`.
 - A failed release leaves no application container, because the old one is removed before the new one starts. Reverting the change in the repository and running the release again restores one.
-- The workflow deploys to one instance per environment: `EC2_INSTANCE_ID` names it, and the job polls that one invocation. Releasing a second instance is the deployment's change to the `deploy` job, which sends the same command list to each instance. Each instance holds its own `.env` and `app-network`. Several instances of one environment share one set of dependencies, so every instance's `.env` points at the same MongoDB and Redis.
+- The workflow deploys to one instance per environment: `EC2_INSTANCE_ID` names it, and the job polls that one invocation. Releasing a second instance is the deployment's change to the `deploy` job, which sends the same command list to each instance. Each instance holds its own `.env` and `app-network`. Several instances of one environment share one set of dependencies, so every instance's `.env` points at the same PostgreSQL and Redis.
 
 ### GitHub variables and secret
 
@@ -407,14 +405,14 @@ Each GitHub environment holds these values:
 2. Create an IAM OIDC identity provider for GitHub and the deploy role the workflow assumes. The role trusts the repository's GitHub environments and allows the ECR login and image push, `ssm:SendCommand` on the instance with the `AWS-RunShellScript` document, and `ssm:GetCommandInvocation`.
 3. Create the GitHub environments `development`, `staging`, and `production`, then set the five variables and the `EC2_INSTANCE_ID` secret in each.
 4. Prepare the instance, its `.env` and `app-network` included: [Prerequisites on each instance](#prerequisites-on-each-instance).
-5. In GitHub Actions, run the `Release` workflow on `main`, `staging`, or `development`, from the Actions tab or with the GitHub CLI. `ci.yml` runs first, then the images build, the schema is pushed, and the instance updates:
+5. In GitHub Actions, run the `Release` workflow on `main`, `staging`, or `development`, from the Actions tab or with the GitHub CLI. `ci.yml` runs first, then the images build, the migrations are applied, and the instance updates:
 
     ```bash
     gh workflow run release.yml --ref main
     ```
 
 6. Check the deployment on the instance at `127.0.0.1:<DOCKER_HOST_PORT>`: [Check the deployment](#check-the-deployment).
-7. Seed the database once, after the first release has pushed the schema, with the one-off container of [Schema push and seed](#schema-push-and-seed), from a checkout on a host the dependencies admit, the instance included, with that instance's `.env`.
+7. Seed the database once, after the first release has applied the migrations, with the one-off container of [Migrate and seed](#migrate-and-seed), from a checkout on a host the dependencies admit, the instance included, with that instance's `.env`.
 
 ### Version release
 
@@ -428,9 +426,9 @@ Another CI system needs these steps:
 2. Build the application image, `docker build -f ci/dockerfile -t <registry>/<image>:<tag> .`, and the `migrate` image with `--target migrate`.
 3. Push both images to a registry the target can pull from.
 4. Run the `migrate` image once against the database, with the same `.env`, before replacing the application.
-5. Seed the database once with the one-off container: [Schema push and seed](#schema-push-and-seed).
+5. Seed the database once with the one-off container: [Migrate and seed](#migrate-and-seed).
 6. Run the application image with port 3000 published and `.env` mounted or the variables set in its environment.
-7. Make MongoDB, both Redis instances, and the JWKS host reachable from the container.
+7. Make PostgreSQL, both Redis instances, and the JWKS host reachable from the container.
 8. Check the deployment.
 
 ## Production recommendations
@@ -439,7 +437,7 @@ A production deployment applies these:
 
 - TLS on client traffic at a proxy and on every dependency connection that crosses a network (your own dependencies, and a local client to the Compose dependencies), while `apis` and the Compose dependencies stay plain on `app-network`: [TLS Guide][ref-doc-guide-tls].
 - Vault as a network service when env files are kept in Vault: [Vault as a network service][ref-doc-guide-vault-network].
-- Backups of MongoDB and the queue Redis: the volumes `mongo_data` and `redis_queue_data` on Docker Compose, the provider's or yours with Docker.
+- Backups of PostgreSQL and the queue Redis: the volumes `postgres_data` and `redis_queue_data` on Docker Compose, the provider's or yours with Docker.
 - A firewall: HTTPS and SSH to the host, HTTP only for an ACME HTTP-01 challenge or a redirect when the proxy uses one, the published dependency ports for the allowed client addresses only, and on a dependency only the application hosts. A rule for a published port goes in the `DOCKER-USER` chain or the cloud security group: [TLS Guide][ref-doc-guide-tls].
 - BullBoard, on a Compose host, behind the TLS proxy with its `DOCKER_BULLBOARD_*` login: [TLS Guide][ref-doc-guide-tls].
 - OS and Docker updates on every host.
@@ -507,7 +505,7 @@ The identity behind `AWS_S3_ACCESS_KEY_ID` holds the S3 actions below, and the i
     install -m 600 /dev/null "$HOME/aws-setup.env"
     ```
 
-3. Run the seed command in the one-off container of [Schema push and seed](#schema-push-and-seed) with `--env-file` and the command in place of `pnpm migration:seed`. The process environment wins over `.env`, so the setup pair replaces the runtime pair for this container only:
+3. Run the seed command in the one-off container of [Migrate and seed](#migrate-and-seed) with `--env-file` and the command in place of `pnpm migration:seed`. The process environment wins over `.env`, so the setup pair replaces the runtime pair for this container only:
 
     ```bash
     docker run --rm \
@@ -535,7 +533,7 @@ The identity behind `AWS_S3_ACCESS_KEY_ID` holds the S3 actions below, and the i
 - The containers log to standard output through Docker's log driver, and log shipping and log rotation are the deployment's.
 - Swagger is off in production.
 - The application logs the client IP and user agent on each request, so the log sink restricts who reads the logs and how long it keeps them ([Personal level][ref-doc-reference-sensitive-data-personal]).
-- A failure while the application starts, such as an invalid `.env` value or an unreachable MongoDB, logs one `FATAL [Bootstrap]` line, reports to Sentry when `SENTRY_DSN` is set, and ends the process with exit code 1.
+- A failure while the application starts, such as an invalid `.env` value or an unreachable PostgreSQL, logs one `FATAL [Bootstrap]` line, reports to Sentry when `SENTRY_DSN` is set, and ends the process with exit code 1.
 
 ## Check the deployment
 
@@ -547,7 +545,7 @@ curl -i http://127.0.0.1:3000/api/public/hello
 
 - `/api/public/hello` is the one public route that needs no API key. It answers 200.
 - A container started from the image reports `healthy` in `docker ps` once the same route answers inside it.
-- The database health check needs a system API key. It answers 200 once MongoDB, the cache Redis, and the queue are reachable, and 503 while one is down: [Health checks][ref-doc-dependencies-health]:
+- The database health check needs a system API key. It answers 200 once PostgreSQL, the cache Redis, and the queue are reachable, and 503 while one is down: [Health checks][ref-doc-dependencies-health]:
 
     ```bash
     curl -i -H 'x-api-key: <key>:<secret>' http://127.0.0.1:3000/api/system/health/database

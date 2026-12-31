@@ -88,7 +88,13 @@ export const UserMobileNumberRefSelect = {
 } satisfies Prisma.UserMobileNumberSelect;
 
 /** @public */
+export const UserWithPhotoInclude = {
+    photo: true,
+} satisfies Prisma.UserInclude;
+
+/** @public */
 export const UserWithRoleInclude = {
+    ...UserWithPhotoInclude,
     role: { include: RoleWithPoliciesInclude },
 } satisfies Prisma.UserInclude;
 

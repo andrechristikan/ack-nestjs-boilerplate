@@ -50,12 +50,7 @@ describe('UserQueue', () => {
     describe('deletePhotoEffect', () => {
         it('returns the low-priority deletePhoto effect carrying the user, key, and access and no business key', () => {
             const effect = queue.deletePhotoEffect('user-persimmon', {
-                bucket: 'bucket',
                 key: 'photo-profile/user-persimmon/previous.png',
-                cdnUrl: null,
-                completedUrl: 'https://cdn.example.com/previous.png',
-                mime: 'image/png',
-                extension: 'png',
                 access: EnumAwsS3Accessibility.public,
             });
 

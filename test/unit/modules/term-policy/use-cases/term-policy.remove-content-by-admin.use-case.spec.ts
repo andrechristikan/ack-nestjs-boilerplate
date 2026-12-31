@@ -42,7 +42,6 @@ describe('TermPolicyRemoveContentByAdminUseCase', () => {
     const termPolicy: TermPolicy = {
         id: 'term-policy-1',
         type: EnumTermPolicyType.privacy,
-        contents: [],
         version: 1,
         status: EnumTermPolicyStatus.draft,
         publishedAt: null,
@@ -67,7 +66,6 @@ describe('TermPolicyRemoveContentByAdminUseCase', () => {
     const authContext = buildAuthJwtAccessContext('admin-1');
     const prepared: ITermPolicyContentPrepared<ITermPolicyContent> = {
         termPolicy,
-        contents: [],
         existingContent: content,
     };
 

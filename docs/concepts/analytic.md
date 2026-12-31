@@ -37,7 +37,7 @@ flowchart TB
     QS["AnalyticQueue<br/>refresh scheduler"] --> PR["AnalyticProcessRefreshSnapshotUseCase"]
     PR -->|each signal| SV
     SV <-->|summaries, counts, groups| CH["AnalyticCache<br/>cache Redis"]
-    SV -->|live statements| RP["Analytic repositories<br/>one statement per metric"]
+    SV -->|live statements| RP["Analytic repositories<br/>builder or parameterized SQL"]
     SV <-->|snapshot write and read| SN[("Snapshot header<br/>and items")]
     RP --> ML["Owner-module data<br/>and activity-log rows"]
 ```
@@ -48,14 +48,14 @@ flowchart TB
 - The module reads every feature's models in its own read-only repositories. An area is the first route segment (`user`, `auth`, `device`, `api-key`, `term-policy`, `workspace`, `project`, `notification`, `fraud`, `anomaly`), and each has one service and one repository. A service injects its own repositories, services, utils, and caches, and `FeatureFlagService`, never another module's repository and never a queue class. Only the snapshot repository writes.
 - The `api-key` area counts active, expired, and inactive keys and skips soft-deleted ones ([Soft delete][ref-doc-concept-api-key-soft-delete]).
 - An admin route needs `@RoleProtected()` for an admin role and the `analytic` `read` policy. A workspace route needs the workspace guard for an `admin` and the `workspace` flag, and no policy.
-- A metric is one statement: one builder statement when it computes the whole result, otherwise one `aggregateRaw` pipeline. A pipeline's stages sit in the repository method that runs it, and the repository parses the result with a zod schema into a named shape.
+- A metric uses the Prisma builder where it can express the result, as one call or as two or three counts that run together. Otherwise it is one parameterized `$queryRaw` statement, which the repository parses with a zod schema into a named shape.
 
 ## Live metrics and snapshots
 
 A result is either answered on request or generated in the background. Every result outside the eight generated signals is answered on request.
 
 - On request: the statement is bounded by an index to a short window or to rare events, or it counts or groups one collection an index serves. A summary, a count, and a group are read through the cache. The workspace activity volume list, a paged group over the client's date range, caches each page with the dashboard TTL. Every other paged list runs uncached.
-- Generated: a pipeline over a whole live population that joins, windows, or buckets per user, or that groups a whole collection with no bounding window, is too heavy for a request. The `analytic` queue's refresh job computes it into `AnalyticSnapshot` and `AnalyticSnapshotItem`.
+- Generated: a query over a whole live population that joins, windows, or buckets per user, or that groups a whole collection with no bounding window, is too heavy for a request. The `analytic` queue's refresh job computes it into `AnalyticSnapshot` and `AnalyticSnapshotItem`.
 
 The generated signals are `impossibleTravel`, `deviceProliferation`, `sharedFingerprint`, `riskScore`, `concurrentSessions`, `devicePerUser`, `workspaceMembership`, and `mfaAdoption` (`EnumAnalyticSnapshotSignal`).
 
@@ -63,7 +63,7 @@ The generated signals are `impossibleTravel`, `deviceProliferation`, `sharedFing
 - `AnalyticProcessRefreshSnapshotUseCase` switches on the signal, calls the owning analytic service to compute it, and hands the result to `AnalyticSnapshotService`.
 - A signal with items goes through `replace` (the five signals other than the three below): it writes the run's items in batches of `analytic.snapshot.writeBatchSize` under a new run id, swaps the signal's header to that run, and then deletes the items of earlier runs. A signal whose result is a fixed set of named values goes through `replaceHeader` and writes no item: `concurrentSessions`, `devicePerUser`, and `mfaAdoption`.
 - No transaction spans a run. A header write that fails rejects the job, and the retry heals it.
-- A reader loads the header and its run's items in one pipeline from MongoDB, with no cache in front. The client sends no window or date range, because the window is the configured one.
+- A reader loads the header and its run's items in one statement from PostgreSQL, with no cache in front. The client sends no window or date range, because the window is the configured one.
 - A generated route answers `computedAt`. Before the first run a summary answers `count` 0 with `metadata`, `windowStart`, `windowEnd`, and `computedAt` as `null`, and a list's metadata omits the key.
 - An on-request signal whose window is fixed in config also takes no window from the client. The login spike by IP answers that window as `windowStart` and `windowEnd` and `computedAt` as `null`. The failed-login spike has no window and answers all three as `null`.
 
@@ -126,26 +126,16 @@ Several metrics count or list `ActivityLog` rows by action ([Activity Log][ref-d
 - The four login actions are `userLoggedInWithCredential`, `userLoggedInWithGoogle`, `userLoggedInWithGithub`, and `userLoggedInWithPasskey` (`UserLoginAnalyticActions`). Login frequency counts them, login method groups them by action, and the login spike by IP groups them by IP.
 - Session after admin reads `userSessionRevokedByAdmin` and `userAllSessionsRevokedByAdmin` rows and flags a login action by the revoked user within the configured revoke window ([Configuration Reference][ref-doc-reference-configuration-analytic]). It reads the target rows, whose owner is the user whose sessions were revoked.
 - Password reset enumeration groups `userPasswordResetRequested` by IP.
-- Workspace activity volume counts every activity row that carries a workspace id except the fourteen target actions `ActivityLogWorkspaceVolumeContract` lists (`$nin`). The admin activity-volume list and the workspace summary apply the same exclusion.
+- Workspace activity volume counts every activity row that carries a workspace id except the fourteen target actions `ActivityLogWorkspaceVolumeContract` lists (`notIn`). The admin activity-volume list and the workspace summary apply the same exclusion.
 - The failed-login rows are written although the request answers an error, because their transaction commits before the exception ([Failed logins][ref-doc-concept-activity-log-failed]).
 
-`AnalyticWorkspaceRepository.groupActivityVolume` in `src/modules/analytic/repositories/analytic.workspace.repository.ts` shows the exclusion as the `$nin` of its first stage, with the actions of `ActivityLogWorkspaceVolumeContract` passed in as `excludedActions`:
+`AnalyticWorkspaceRepository.groupActivityVolume` in `src/modules/analytic/repositories/analytic.workspace.repository.ts` shows the exclusion as `notIn` in its filter, with the actions of `ActivityLogWorkspaceVolumeContract` passed in as `excludedActions`:
 
 ```typescript
-const result = await this.databaseService.client.activityLog.aggregateRaw({
-    pipeline: [
-        {
-            $match: {
-                workspaceId: { $ne: null },
-                action: { $nin: excludedActions },
-                createdAt: { $gte: start, $lt: end },
-            },
-        },
-        { $group: { _id: '$workspaceId', count: { $sum: 1 } } },
-        ...liveStages,
-        this.analyticPipelineUtil.pageStage(params, '_id'),
-    ],
-});
+const activityLogWhere = {
+    action: { notIn: excludedActions },
+    createdAt: { gte: startDate, lt: endDate },
+};
 ```
 
 <!-- REFERENCES -->

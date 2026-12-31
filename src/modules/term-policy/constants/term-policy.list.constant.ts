@@ -26,8 +26,10 @@ export const TermPolicyOrderBy = {
     ],
     [EnumTermPolicyOrderBy.recentlyPublished]: [
         {
-            [Prisma.TermPolicyScalarFieldEnum.publishedAt]:
-                EnumPaginationOrderDirectionType.desc,
+            [Prisma.TermPolicyScalarFieldEnum.publishedAt]: {
+                sort: EnumPaginationOrderDirectionType.desc,
+                nulls: Prisma.NullsOrder.last,
+            },
         },
     ],
     [EnumTermPolicyOrderBy.latestVersion]: [

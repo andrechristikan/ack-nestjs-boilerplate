@@ -10,7 +10,7 @@ import {
     RequestThrottleProtected,
 } from '@common/request/decorators/request.decorator';
 import type { IRequestContext } from '@common/request/interfaces/request.interface';
-import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 import {
     Response,
     ResponsePagination,
@@ -116,7 +116,7 @@ export class WorkspaceAdminController {
     @ApiKeyProtected()
     @Get('/get/:workspaceId')
     async get(
-        @Param('workspaceId', { schema: DatabaseMongoIdSchema })
+        @Param('workspaceId', { schema: DatabaseUuidSchema })
         workspaceId: string
     ): Promise<IResponseReturn<Workspace>> {
         return this.workspaceGetByIdByAdminUseCase.execute(workspaceId);
@@ -142,7 +142,7 @@ export class WorkspaceAdminController {
     @ApiKeyProtected()
     @Get('/member/:workspaceId/list')
     async memberList(
-        @Param('workspaceId', { schema: DatabaseMongoIdSchema })
+        @Param('workspaceId', { schema: DatabaseUuidSchema })
         workspaceId: string,
         @Query({ schema: WorkspaceAdminMemberListRequestSchema })
         query: WorkspaceAdminMemberListRequestDto
@@ -171,7 +171,7 @@ export class WorkspaceAdminController {
         @RequestContext() requestContext: IRequestContext,
         @ApiKeyContext() apiKeyContext: IApiKeyContext,
         @AuthJwtAccessContext() authContext: IAuthJwtAccessContext,
-        @Param('workspaceId', { schema: DatabaseMongoIdSchema })
+        @Param('workspaceId', { schema: DatabaseUuidSchema })
         workspaceId: string,
         @Body({ schema: WorkspaceTransferOwnershipRequestSchema })
         body: WorkspaceTransferOwnershipRequestDto

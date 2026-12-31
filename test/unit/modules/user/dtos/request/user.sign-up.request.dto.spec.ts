@@ -6,7 +6,7 @@ describe('UserSignUpRequestSchema', () => {
         username: 'developer123',
         email: 'john.doe@example.com',
         name: 'john doe',
-        countryId: '507f1f77bcf86cd799439012',
+        countryId: '019b0000-0000-7000-8000-000000000012',
         password: 'abcDE12345@@!',
         marketing: true,
         cookies: true,
@@ -90,7 +90,7 @@ describe('UserSignUpRequestSchema', () => {
     it('rejects an undeclared roleId key', () => {
         const result = UserSignUpRequestSchema.safeParse({
             ...payload,
-            roleId: '507f1f77bcf86cd799439011',
+            roleId: '019b0000-0000-7000-8000-000000000011',
         });
 
         expect(result.error?.issues).toEqual([

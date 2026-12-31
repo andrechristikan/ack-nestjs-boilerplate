@@ -7,6 +7,7 @@ import type {
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import type { EnumMessageLanguage } from '@common/message/enums/message.enum';
 import type {
+    ITermPolicy,
     ITermPolicyAcceptanceRow,
     ITermPolicyContent,
     ITermPolicyRef,
@@ -24,16 +25,16 @@ export interface ITermPolicyRepository {
         { where, ...others }: IPaginationQueryOffsetParams,
         type: Record<string, IPaginationIn> | null,
         status: Record<string, IPaginationIn> | null
-    ): Promise<IResponsePaginationReturn<TermPolicy>>;
+    ): Promise<IResponsePaginationReturn<ITermPolicy>>;
     findPublished(
         { where, ...others }: IPaginationQueryCursorParams,
         type: Record<string, IPaginationIn> | null
-    ): Promise<IResponsePaginationReturn<TermPolicy>>;
+    ): Promise<IResponsePaginationReturn<ITermPolicy>>;
     findUserAccepted(
         userId: string,
         { where, ...others }: IPaginationQueryCursorParams
     ): Promise<IResponsePaginationReturn<ITermPolicyUserAcceptance>>;
-    findOneById(termPolicyId: string): Promise<TermPolicy | null>;
+    findOneById(termPolicyId: string): Promise<ITermPolicy | null>;
     findLatestPublishedWithAcceptanceByUser(
         types: EnumTermPolicyType[],
         userId: string
@@ -65,37 +66,40 @@ export interface ITermPolicyRepository {
         termPolicyId: string,
         type: EnumTermPolicyType,
         version: number,
-        contents: ITermPolicyContent[]
-    ): Promise<TermPolicy>;
+        contents: ITermPolicyContent[],
+        createdBy: string
+    ): Promise<ITermPolicy>;
     deleteDraftInTx(
         tx: IDatabaseTransactionClient,
         termPolicyId: string
-    ): Promise<TermPolicy>;
+    ): Promise<ITermPolicy>;
     updateContentInTx(
         tx: IDatabaseTransactionClient,
         termPolicyId: string,
-        contents: ITermPolicyContent[],
         content: ITermPolicyContent,
-        expectedUpdatedAt: Date
+        expectedUpdatedAt: Date,
+        updatedBy: string
     ): Promise<TermPolicy>;
     addContentInTx(
         tx: IDatabaseTransactionClient,
         termPolicyId: string,
-        newContent: ITermPolicyContent
+        content: ITermPolicyContent,
+        createdBy: string
     ): Promise<TermPolicy>;
     removeContentInTx(
         tx: IDatabaseTransactionClient,
         termPolicyId: string,
-        contents: ITermPolicyContent[],
         language: EnumMessageLanguage,
-        expectedUpdatedAt: Date
+        expectedUpdatedAt: Date,
+        updatedBy: string
     ): Promise<TermPolicy>;
     publishInTx(
         tx: IDatabaseTransactionClient,
         termPolicyId: string,
         contents: ITermPolicyContent[],
-        publishedAt: Date
-    ): Promise<TermPolicy>;
+        publishedAt: Date,
+        updatedBy: string
+    ): Promise<ITermPolicy>;
     archivePublishedByTypeInTx(
         tx: IDatabaseTransactionClient,
         type: EnumTermPolicyType,

@@ -9,7 +9,7 @@ import {
     EnumActivityLogAction,
     EnumMfaChallengePurpose,
 } from '@generated/prisma-client/client';
-import type { Mfa, MfaPasskey } from '@generated/prisma-client/client';
+import type { MfaPasskey } from '@generated/prisma-client/client';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import type { IApiKeyContext } from '@modules/api-key/interfaces/api-key.interface';
 import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interface';
@@ -22,6 +22,7 @@ import { MfaMethodUnavailableException } from '@modules/mfa/exceptions/mfa.metho
 import { MfaNotEnabledException } from '@modules/mfa/exceptions/mfa.not-enabled.exception';
 import { MfaPasskeyInvalidException } from '@modules/mfa/exceptions/mfa.passkey-invalid.exception';
 import type {
+    IMfa,
     IMfaAttemptFailure,
     IMfaBackupCodes,
     IMfaCheck,
@@ -105,7 +106,7 @@ export class MfaService {
         return backupCodes.find((_hash, index) => matches[index]) ?? null;
     }
 
-    private assertNotLocked(mfa: Mfa | null): void {
+    private assertNotLocked(mfa: IMfa | null): void {
         const now = this.helperDateService.now();
         const lockedUntil = mfa?.lockedUntil ?? null;
         if (lockedUntil !== null && lockedUntil > now) {
@@ -136,10 +137,11 @@ export class MfaService {
     }
 
     private async checkBackupCode(
-        mfa: Mfa | null,
+        mfa: IMfa | null,
         backupCode: string | null
     ): Promise<IMfaCheck | null> {
-        const backupCodes = mfa?.backupCodes ?? [];
+        const backupCodes =
+            mfa?.backupCodes.map(({ codeHash }) => codeHash) ?? [];
         if (backupCodes.length === 0) {
             throw new MfaMethodUnavailableException();
         }
@@ -627,7 +629,7 @@ export class MfaService {
         return { totpStep, pendingSecret, failure: null };
     }
 
-    /** Stamps the used passkey, accepts the checked TOTP step once, or removes the used backup code by its matched hash from the row read in the transaction, guarded on that row's codes, then resets the counter and the lock; a missing passkey throws MfaPasskeyInvalidException, and an absent backup-code hash, a missing row, a backup-code guard miss, or a replayed TOTP step throws MfaInvalidException, before the reset. */
+    /** Stamps the used passkey, accepts the checked TOTP step once, or marks the backup code of the matched hash used, guarded on it being unused, then resets the counter and the lock; a missing passkey throws MfaPasskeyInvalidException, and a backup-code guard miss or a replayed TOTP step throws MfaInvalidException, before the reset. */
     async completeInTx(
         tx: IDatabaseTransactionClient,
         userId: string,
@@ -644,26 +646,12 @@ export class MfaService {
         } else if (totpStep !== null) {
             await this.mfaTotpService.markUsedInTx(tx, userId, totpStep);
         } else if (backupCodeHash !== null) {
-            const mfa = await this.mfaRepository.findOneByUserIdInTx(
-                tx,
-                userId
-            );
-            if (mfa === null) {
-                throw new MfaInvalidException();
-            }
-
-            if (!mfa.backupCodes.includes(backupCodeHash)) {
-                throw new MfaInvalidException();
-            }
-
-            const remainingBackupCodes = mfa.backupCodes.filter(
-                hash => hash !== backupCodeHash
-            );
+            const usedAt = this.helperDateService.now();
             const isConsumed = await this.mfaRepository.consumeBackupCodeInTx(
                 tx,
                 userId,
-                mfa.backupCodes,
-                remainingBackupCodes,
+                backupCodeHash,
+                usedAt,
                 userId
             );
             if (!isConsumed) {

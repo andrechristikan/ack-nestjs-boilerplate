@@ -730,11 +730,17 @@ describe('UserSignUpUseCase', () => {
                 termPolicyAcceptanceService.acceptPublishedManyInTx
             ).toHaveBeenCalledWith(tx, termPolicyRefs, [acceptanceEntry]);
 
-            expect(userService.createManyInTx).toHaveBeenCalledBefore(
-                workspaceService.createOwnedForUsersInTx
-            );
+            expect(
+                workspaceService.createOwnerMembersForUsersInTx
+            ).toHaveBeenCalledWith(tx, []);
             expect(
                 workspaceService.createOwnedForUsersInTx
+            ).toHaveBeenCalledBefore(userService.createManyInTx);
+            expect(userService.createManyInTx).toHaveBeenCalledBefore(
+                workspaceService.createOwnerMembersForUsersInTx
+            );
+            expect(
+                workspaceService.createOwnerMembersForUsersInTx
             ).toHaveBeenCalledBefore(workspaceInviteService.acceptOnSignUpInTx);
             expect(
                 workspaceInviteService.acceptOnSignUpInTx
@@ -787,8 +793,37 @@ describe('UserSignUpUseCase', () => {
             expect(userService.createManyInTx).toHaveBeenCalledBefore(
                 notificationService.createDefaultsManyInTx
             );
-            expect(mfaService.createManyInTx).toHaveBeenCalledBefore(
+        });
+
+        it('creates the workspace the user points to before the user, and its owner membership after', async () => {
+            const owned = [
+                {
+                    userId: 'user-bramble',
+                    workspaceId: 'workspace-bramble',
+                    name: "bramble2fox's Workspace",
+                    slug: 'w-bramble',
+                },
+            ];
+
+            await useCase['createSignUpUser'](
+                requestContext,
+                apiKeyContext,
+                input,
+                emailVerification,
+                termPolicyRefs
+            );
+
+            expect(
                 workspaceService.createOwnedForUsersInTx
+            ).toHaveBeenCalledWith(tx, owned);
+            expect(
+                workspaceService.createOwnerMembersForUsersInTx
+            ).toHaveBeenCalledWith(tx, owned);
+            expect(
+                workspaceService.createOwnedForUsersInTx
+            ).toHaveBeenCalledBefore(userService.createManyInTx);
+            expect(userService.createManyInTx).toHaveBeenCalledBefore(
+                workspaceService.createOwnerMembersForUsersInTx
             );
         });
 

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { PaginationOffsetQuerySchema } from '@common/pagination/dtos/pagination.offset-query.dto';
-import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 import { ProjectDefaultAvailableSearch } from '@modules/project/constants/project.list.constant';
 import { faker } from '@faker-js/faker';
 import { EnumProjectOrderBy } from '@modules/project/enums/project.enum';
@@ -19,9 +19,9 @@ export const ProjectAdminListRequestSchema = PaginationOffsetQuerySchema.extend(
                 description: `Sort preset name. Available presets: ${Object.values(EnumProjectOrderBy).join(', ')}. An empty or absent value uses \`${EnumProjectOrderBy.latest}\`.`,
                 example: EnumProjectOrderBy.latest,
             }),
-        workspaceId: DatabaseMongoIdSchema.optional().meta({
+        workspaceId: DatabaseUuidSchema.optional().meta({
             description: 'Filter by workspaceId',
-            example: faker.database.mongodbObjectId(),
+            example: faker.string.uuid(),
         }),
     }
 );

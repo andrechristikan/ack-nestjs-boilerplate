@@ -177,7 +177,8 @@ export class TermPolicyService {
             termPolicyId,
             type,
             version,
-            contents
+            contents,
+            authContext.userId
         );
 
         const timestamp = this.helperDateService.now();
@@ -306,7 +307,8 @@ export class TermPolicyService {
             tx,
             termPolicy.id,
             publicContents,
-            publishedAt
+            publishedAt,
+            authContext.userId
         );
 
         await this.termPolicyRepository.archivePublishedByTypeInTx(

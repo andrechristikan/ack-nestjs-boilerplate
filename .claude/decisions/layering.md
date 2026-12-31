@@ -149,17 +149,17 @@ Rule: `analytic.md`, On request or generated.
 
 Rule: `layering.md`, Levels.
 
-- A per-module analytic service and repository: a metric is spread over fourteen modules, and a cross-collection pipeline has no owner.
-- The root collection's module owning a cross-collection pipeline: the risk score would sit in the user module.
+- A per-module analytic service and repository: a metric is spread over fourteen modules, and a cross-table query has no owner.
+- The root table's module owning a cross-table query: the risk score would sit in the user module.
 
 ## Naming
 
-### A Lua script, a raw query, or a pipeline's stages sit in the class that runs them
+### A Lua script or a raw query sits in the class that runs it
 
 Rule: `naming.md`, Files; `analytic.md`, One statement.
 
-- The script or the stages as a data constant in `constants/`: they read apart from the call that runs them.
-- One method per pipeline with the shared stages copied: one signal is written twice.
+- The script or the SQL as a data constant in `constants/`: it reads apart from the call that runs it.
+- One method per query with the shared SQL copied: one signal is written twice.
 
 ### The `<module>.` file prefix stays
 
@@ -177,11 +177,11 @@ Rule: `naming.md`, Identifiers.
 
 Rule: `dto.md`; `naming.md`, Files.
 
-- A cache or pipeline schema in `<module>.constant.ts`: a constant file sits outside the coverage thresholds, so a schema there carries no DTO spec.
-- One sub-folder per schema kind (`dtos/cache/`): the kind already ends the file's noun (`-cache`, `-pipeline`), so the folder repeats it, and the sub-folders of `dtos/` name a transport direction.
+- A cache or query schema in `<module>.constant.ts`: a constant file sits outside the coverage thresholds, so a schema there carries no DTO spec.
+- One sub-folder per schema kind (`dtos/cache/`): the kind already ends the file's noun (`-cache`, `-query`), so the folder repeats it, and the sub-folders of `dtos/` name a transport direction.
 - One grouped file per kind: it rebuilds the constant file under another name, where a DTO file declares one schema and its type and its spec mirrors that one schema.
 - The `Dto` type replacing the `I*` interface: the schema is declared `satisfies z.ZodType<I*>`, so the interface is the contract it is checked against, and every service and repository signature would move onto a zod inference with no behavior gained.
-- A piece reused across cache, pipeline, or snapshot schemas as a validation file (`AnalyticPipelineObjectIdSchema` under `validations/`): `validations/` serves the fields of request and environment schemas, and the piece is a schema of its own, like the schemas that reuse it.
+- A piece reused across cache, query, or snapshot schemas as a validation file: `validations/` serves the fields of request and environment schemas, and the piece is a schema of its own, like the schemas that reuse it.
 
 ### An acronym is a word in every identifier
 
@@ -237,11 +237,11 @@ Rule: `AGENTS.md`, Commit gates; `testing.md`, Layout and runs.
 - lint-staged alone: a type error or a red spec surfaces only after the push.
 - A `pre-push` hook: a second copy of what CI runs.
 
-### Analytic pipelines are proven by review and a boot
+### Analytic queries are proven by review and a boot
 
 Rule: `analytic.md`, One statement.
 
-- Repository unit specs asserting the stages: a spec that repeats the stages passes on a pipeline MongoDB rejects.
+- Repository unit specs asserting the SQL: a spec that repeats the SQL passes on a statement PostgreSQL rejects.
 - Testcontainers integration tests: integration is held (`testing.md`).
 
 ### A caller spec names an exception by `module` and `statusCode`

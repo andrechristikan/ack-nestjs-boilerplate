@@ -2,7 +2,7 @@ import type { FeatureFlagAdminListRequestDto } from '@modules/feature-flag/dtos/
 import { FeatureFlagAdminListRequestSchema } from '@modules/feature-flag/dtos/request/feature-flag.admin-list.request.dto';
 import { Doc } from '@common/doc/decorators/doc.decorator';
 import { RequestThrottleProtected } from '@common/request/decorators/request.decorator';
-import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
+import { DatabaseUuidSchema } from '@common/database/validations/database.uuid.validation';
 import {
     Response,
     ResponsePagination,
@@ -96,7 +96,7 @@ export class FeatureFlagAdminController {
     @ApiKeyProtected()
     @Patch('/update/:featureFlagId/status')
     async updateStatus(
-        @Param('featureFlagId', { schema: DatabaseMongoIdSchema })
+        @Param('featureFlagId', { schema: DatabaseUuidSchema })
         featureFlagId: string,
         @Body({ schema: FeatureFlagUpdateStatusRequestSchema })
         body: FeatureFlagUpdateStatusRequestDto
@@ -123,7 +123,7 @@ export class FeatureFlagAdminController {
     @ApiKeyProtected()
     @Put('/update/:featureFlagId/metadata')
     async update(
-        @Param('featureFlagId', { schema: DatabaseMongoIdSchema })
+        @Param('featureFlagId', { schema: DatabaseUuidSchema })
         featureFlagId: string,
         @Body({ schema: FeatureFlagUpdateMetadataRequestSchema })
         body: FeatureFlagUpdateMetadataRequestDto
