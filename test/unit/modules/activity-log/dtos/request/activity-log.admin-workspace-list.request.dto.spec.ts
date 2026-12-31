@@ -2,7 +2,7 @@ import { ActivityLogAdminWorkspaceListRequestSchema } from '@modules/activity-lo
 import { EnumActivityLogOrderBy } from '@modules/activity-log/enums/activity-log.enum';
 
 describe('ActivityLogAdminWorkspaceListRequestSchema', () => {
-    const userId = '01920000-0000-7000-8000-6cd799439011';
+    const userId = '019b0000-0000-7000-8000-000000000011';
 
     it('parses the pagination fields and a user filter', () => {
         const result = ActivityLogAdminWorkspaceListRequestSchema.parse({

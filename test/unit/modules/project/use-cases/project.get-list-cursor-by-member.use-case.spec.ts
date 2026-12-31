@@ -46,8 +46,8 @@ describe('ProjectGetListCursorByMemberUseCase', () => {
     let useCase: ProjectGetListCursorByMemberUseCase;
 
     const project: Project = {
-        id: '507f1f77bcf86cd799439011',
-        workspaceId: '507f1f77bcf86cd799439012',
+        id: '019b0000-0000-7000-8000-000000000011',
+        workspaceId: '019b0000-0000-7000-8000-000000000012',
         name: 'Website Revamp',
         slug: 'p-abc123',
         description: null,
@@ -60,11 +60,11 @@ describe('ProjectGetListCursorByMemberUseCase', () => {
     };
 
     const workspaceMember: WorkspaceMember = buildWorkspaceMember(
-        '507f1f77bcf86cd799439014'
+        '019b0000-0000-7000-8000-000000000014'
     );
 
     const workspaceContext = buildWorkspaceContext(
-        { ...buildWorkspace(), id: '507f1f77bcf86cd799439012' },
+        { ...buildWorkspace(), id: '019b0000-0000-7000-8000-000000000012' },
         workspaceMember
     );
 
@@ -109,7 +109,7 @@ describe('ProjectGetListCursorByMemberUseCase', () => {
                 }
             );
             expect(projectService.getListCursorByMember).toHaveBeenCalledWith(
-                '507f1f77bcf86cd799439012',
+                '019b0000-0000-7000-8000-000000000012',
                 workspaceMember,
                 paginationCursor
             );

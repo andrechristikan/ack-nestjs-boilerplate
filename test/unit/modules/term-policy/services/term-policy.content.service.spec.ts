@@ -612,7 +612,7 @@ describe('TermPolicyContentService', () => {
             });
         });
 
-        it('returns the draft,the existing content, the content carrying the size S3 reports, and the verdicts', async () => {
+        it('returns the draft, the existing content,the content carrying the size S3 reports, and the verdicts', async () => {
             const result = await service.prepareUpdateContentByAdmin(
                 'term-policy-1',
                 content
@@ -876,7 +876,7 @@ describe('TermPolicyContentService', () => {
             ]);
         });
 
-        it('returns the draft,a null existing content, the content carrying the size S3 reports, and the verdicts', async () => {
+        it('returns the draft, a null existing content,the content carrying the size S3 reports, and the verdicts', async () => {
             const result = await service.prepareAddContentByAdmin(
                 'term-policy-1',
                 content
@@ -1053,7 +1053,7 @@ describe('TermPolicyContentService', () => {
             });
         });
 
-        it('returns the draft,and the existing content', async () => {
+        it('returns the draft and the existing content', async () => {
             const result = await service.prepareRemoveContentByAdmin(
                 'term-policy-1',
                 EnumMessageLanguage.en

@@ -34,10 +34,8 @@ describe('HealthDatabaseIndicator', () => {
     });
 
     describe('isHealthy', () => {
-        it('reports up when the ping command resolves', async () => {
-            databaseService.client.$queryRaw.mockResolvedValue({
-                ok: 1,
-            });
+        it('reports up when the ping query resolves', async () => {
+            databaseService.client.$queryRaw.mockResolvedValue([]);
             session.up.mockReturnValue({ database: { status: 'up' } });
 
             const result = await indicator.isHealthy(
@@ -54,7 +52,7 @@ describe('HealthDatabaseIndicator', () => {
             expect(session.up).toHaveBeenCalledWith();
         });
 
-        it('reports down with a fixed message when the ping command throws an Error', async () => {
+        it('reports down with a fixed message when the ping query throws an Error', async () => {
             databaseService.client.$queryRaw.mockRejectedValue(
                 new Error('connection refused')
             );

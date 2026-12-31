@@ -8,7 +8,7 @@ describe('DatabaseUuidSchema', () => {
     });
 
     it('rejects a value that is not a UUID', () => {
-        const result = DatabaseUuidSchema.safeParse('507f1f77bcf86cd799439011');
+        const result = DatabaseUuidSchema.safeParse('not-a-uuid');
 
         expect(result.error?.issues).toEqual([
             expect.objectContaining({ path: [], code: 'invalid_format' }),

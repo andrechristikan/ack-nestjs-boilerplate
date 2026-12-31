@@ -421,14 +421,14 @@ describe('DatabaseExtensionFactory', () => {
             });
         });
 
-        it('throws DatabaseUnavailableException for a raw command with no model', async () => {
+        it('throws DatabaseUnavailableException for a raw query with no model', async () => {
             const ext = extractDatabaseUnavailableExtension(factory);
             const query = vi.fn().mockRejectedValue(outage);
 
             await expect(
                 ext.query.$allOperations({
-                    operation: '$runCommandRaw',
-                    args: { ping: 1 },
+                    operation: '$queryRaw',
+                    args: {},
                     query,
                 })
             ).rejects.toBeInstanceOf(DatabaseUnavailableException);

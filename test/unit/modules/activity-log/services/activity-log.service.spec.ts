@@ -74,7 +74,7 @@ describe('ActivityLogService', () => {
         it('writes the rows through the repository', async () => {
             const rows: IActivityLogCreate[] = [
                 {
-                    id: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+                    id: '019b0000-0000-7000-8000-000000000001',
                     userId: 'user-1',
                     createdBy: 'creator-1',
                     workspaceId: null,

@@ -104,7 +104,7 @@ describe('ActivityLogQueue', () => {
         messageService.setMessage.mockReturnValue('Description');
         activityLogQueue.getJobSchedulers.mockResolvedValue([]);
         vi.spyOn(module.get(DatabaseUtil), 'createId').mockReturnValue(
-            'aaaaaaaaaaaaaaaaaaaaaaaa'
+            '019b0000-0000-7000-8000-000000000001'
         );
 
         queue = module.get(ActivityLogQueue);
@@ -204,7 +204,7 @@ describe('ActivityLogQueue', () => {
                 data: {
                     rows: [
                         {
-                            id: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+                            id: '019b0000-0000-7000-8000-000000000001',
                             userId: 'actor-1',
                             createdBy: 'actor-1',
                             workspaceId: null,
@@ -243,7 +243,7 @@ describe('ActivityLogQueue', () => {
                 data: {
                     rows: [
                         {
-                            id: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+                            id: '019b0000-0000-7000-8000-000000000001',
                             userId: 'actor-1',
                             createdBy: 'actor-1',
                             workspaceId: null,
@@ -746,7 +746,7 @@ describe('ActivityLogQueue', () => {
             );
 
             expect(result).toEqual({
-                id: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+                id: '019b0000-0000-7000-8000-000000000001',
                 userId: 'user-1',
                 createdBy: 'creator-1',
                 workspaceId: null,

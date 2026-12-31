@@ -823,7 +823,7 @@ describe('OutboxService', () => {
 
         it('warns on every call, resolves zero, and dispatches nothing when the stale read fails', async () => {
             const warn = vi.spyOn(Logger.prototype, 'warn');
-            const error = new Error('server selection timeout');
+            const error = new Error('database down');
             outboxRepository.findManyPendingBefore.mockRejectedValue(error);
 
             await expect(service.sweep()).resolves.toBe(0);
@@ -977,7 +977,7 @@ describe('OutboxService', () => {
 
         it('resolves when the enqueued stamp fails', async () => {
             outboxRepository.updateEnqueued.mockRejectedValue(
-                new Error('server selection timeout')
+                new Error('database down')
             );
 
             await expect(

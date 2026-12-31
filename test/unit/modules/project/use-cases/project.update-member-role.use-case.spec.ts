@@ -45,7 +45,7 @@ describe('ProjectUpdateMemberRoleUseCase', () => {
     let useCase: ProjectUpdateMemberRoleUseCase;
 
     const actorMember: WorkspaceMember = buildWorkspaceMember(
-        '507f1f77bcf86cd799439033'
+        '019b0000-0000-7000-8000-000000000033'
     );
 
     const actor: IProjectMemberActor = {
@@ -53,8 +53,8 @@ describe('ProjectUpdateMemberRoleUseCase', () => {
     };
 
     const project: Project = {
-        id: '507f1f77bcf86cd799439011',
-        workspaceId: '507f1f77bcf86cd799439012',
+        id: '019b0000-0000-7000-8000-000000000011',
+        workspaceId: '019b0000-0000-7000-8000-000000000012',
         name: 'Website Revamp',
         slug: 'p-abc123',
         description: null,
@@ -69,7 +69,7 @@ describe('ProjectUpdateMemberRoleUseCase', () => {
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const userContext = buildUserContext(
-        buildUser('507f1f77bcf86cd799439033', 'jane@example.com')
+        buildUser('019b0000-0000-7000-8000-000000000033', 'jane@example.com')
     );
     const authContext = buildAuthJwtAccessContext(userContext.user.id);
     const workspaceContext = buildWorkspaceContext(
@@ -102,14 +102,14 @@ describe('ProjectUpdateMemberRoleUseCase', () => {
     });
 
     describe('execute', () => {
-        const targetMemberId = '507f1f77bcf86cd799439021';
+        const targetMemberId = '019b0000-0000-7000-8000-000000000021';
         const body: ProjectMemberUpdateRoleRequestDto = {
             role: EnumProjectMemberRole.admin,
         };
         const targetMember: ProjectMember = {
             id: targetMemberId,
             projectId: project.id,
-            userId: '507f1f77bcf86cd799439022',
+            userId: '019b0000-0000-7000-8000-000000000022',
             role: EnumProjectMemberRole.member,
             joinedAt: new Date('2026-01-01T00:00:00.000Z'),
             createdAt: new Date('2026-01-01T00:00:00.000Z'),

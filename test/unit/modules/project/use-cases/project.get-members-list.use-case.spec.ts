@@ -52,8 +52,8 @@ describe('ProjectGetMembersListUseCase', () => {
     let useCase: ProjectGetMembersListUseCase;
 
     const project: Project = {
-        id: '507f1f77bcf86cd799439011',
-        workspaceId: '507f1f77bcf86cd799439012',
+        id: '019b0000-0000-7000-8000-000000000011',
+        workspaceId: '019b0000-0000-7000-8000-000000000012',
         name: 'Website Revamp',
         slug: 'p-abc123',
         description: null,
@@ -66,9 +66,9 @@ describe('ProjectGetMembersListUseCase', () => {
     };
 
     const projectMemberRow: IProjectMember = {
-        id: '507f1f77bcf86cd799439021',
+        id: '019b0000-0000-7000-8000-000000000021',
         projectId: project.id,
-        userId: '507f1f77bcf86cd799439022',
+        userId: '019b0000-0000-7000-8000-000000000022',
         role: EnumProjectMemberRole.member,
         joinedAt: new Date('2026-01-01T00:00:00.000Z'),
         createdAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -76,7 +76,7 @@ describe('ProjectGetMembersListUseCase', () => {
         updatedAt: new Date('2026-01-01T00:00:00.000Z'),
         updatedBy: null,
         user: {
-            id: '507f1f77bcf86cd799439022',
+            id: '019b0000-0000-7000-8000-000000000022',
             email: 'jane@example.com',
             name: 'Jane Smith',
             username: 'meadowlark',
@@ -91,7 +91,7 @@ describe('ProjectGetMembersListUseCase', () => {
     };
 
     const workspace = { ...buildWorkspace(), id: project.workspaceId };
-    const callerId = '507f1f77bcf86cd799439033';
+    const callerId = '019b0000-0000-7000-8000-000000000033';
     const workspaceContext = buildWorkspaceContext(
         workspace,
         buildWorkspaceMember(callerId, EnumWorkspaceMemberRole.member)

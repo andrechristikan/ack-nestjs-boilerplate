@@ -59,7 +59,7 @@ describe('ProjectMemberService', () => {
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const userContext = buildUserContext(
-        buildUser('507f1f77bcf86cd799439033', 'jane@example.com')
+        buildUser('019b0000-0000-7000-8000-000000000033', 'jane@example.com')
     );
     const authContext = buildAuthJwtAccessContext(userContext.user.id);
     const firstEntry = buildActivityLogCreateManyEffect('first-entry');
@@ -67,8 +67,8 @@ describe('ProjectMemberService', () => {
     let service: ProjectMemberService;
 
     const baseProject: Project = {
-        id: '507f1f77bcf86cd799439011',
-        workspaceId: '507f1f77bcf86cd799439012',
+        id: '019b0000-0000-7000-8000-000000000011',
+        workspaceId: '019b0000-0000-7000-8000-000000000012',
         name: 'Website Revamp',
         slug: 'p-abc123',
         description: null,
@@ -81,9 +81,9 @@ describe('ProjectMemberService', () => {
     };
 
     const baseProjectMember: ProjectMember = {
-        id: '507f1f77bcf86cd799439021',
-        projectId: '507f1f77bcf86cd799439011',
-        userId: '507f1f77bcf86cd799439022',
+        id: '019b0000-0000-7000-8000-000000000021',
+        projectId: '019b0000-0000-7000-8000-000000000011',
+        userId: '019b0000-0000-7000-8000-000000000022',
         role: EnumProjectMemberRole.member,
         joinedAt: new Date('2026-01-01T00:00:00.000Z'),
         createdAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -95,7 +95,7 @@ describe('ProjectMemberService', () => {
     const baseProjectMemberRow: IProjectMember = {
         ...baseProjectMember,
         user: {
-            id: '507f1f77bcf86cd799439022',
+            id: '019b0000-0000-7000-8000-000000000022',
             email: 'jane@example.com',
             name: 'Jane Smith',
             username: 'meadowlark',
@@ -110,7 +110,7 @@ describe('ProjectMemberService', () => {
     };
 
     const baseWorkspaceMember: WorkspaceMember = {
-        ...buildWorkspaceMember('507f1f77bcf86cd799439032'),
+        ...buildWorkspaceMember('019b0000-0000-7000-8000-000000000032'),
         role: EnumWorkspaceMemberRole.member,
     };
 
@@ -148,7 +148,7 @@ describe('ProjectMemberService', () => {
     });
 
     describe('validateProjectGuard', () => {
-        const projectId = '507f1f77bcf86cd799439011';
+        const projectId = '019b0000-0000-7000-8000-000000000011';
         const roleMember: WorkspaceMember = baseWorkspaceMember;
         const bypassMember: WorkspaceMember = {
             ...baseWorkspaceMember,
@@ -350,20 +350,20 @@ describe('ProjectMemberService', () => {
 
             const result = await service.createInTx(
                 tx,
-                '507f1f77bcf86cd799439011',
-                '507f1f77bcf86cd799439022',
+                '019b0000-0000-7000-8000-000000000011',
+                '019b0000-0000-7000-8000-000000000022',
                 EnumProjectMemberRole.member,
-                '507f1f77bcf86cd799439033'
+                '019b0000-0000-7000-8000-000000000033'
             );
 
             expect(result).toBeUndefined();
             expect(projectMemberRepository.createInTx).toHaveBeenCalledTimes(1);
             expect(projectMemberRepository.createInTx).toHaveBeenCalledWith(
                 tx,
-                '507f1f77bcf86cd799439011',
-                '507f1f77bcf86cd799439022',
+                '019b0000-0000-7000-8000-000000000011',
+                '019b0000-0000-7000-8000-000000000022',
                 EnumProjectMemberRole.member,
-                '507f1f77bcf86cd799439033'
+                '019b0000-0000-7000-8000-000000000033'
             );
         });
     });
@@ -378,8 +378,8 @@ describe('ProjectMemberService', () => {
 
             const result = await service.removeByWorkspaceAndUserInTx(
                 tx,
-                '507f1f77bcf86cd799439012',
-                '507f1f77bcf86cd799439022'
+                '019b0000-0000-7000-8000-000000000012',
+                '019b0000-0000-7000-8000-000000000022'
             );
 
             expect(result).toBe(3);
@@ -387,8 +387,8 @@ describe('ProjectMemberService', () => {
                 projectMemberRepository.removeByWorkspaceAndUserInTx
             ).toHaveBeenCalledWith(
                 tx,
-                '507f1f77bcf86cd799439012',
-                '507f1f77bcf86cd799439022'
+                '019b0000-0000-7000-8000-000000000012',
+                '019b0000-0000-7000-8000-000000000022'
             );
         });
     });
@@ -401,13 +401,13 @@ describe('ProjectMemberService', () => {
 
             const result = await service.removeByUserInTx(
                 tx,
-                '507f1f77bcf86cd799439022'
+                '019b0000-0000-7000-8000-000000000022'
             );
 
             expect(result).toBe(4);
             expect(
                 projectMemberRepository.removeByUserInTx
-            ).toHaveBeenCalledWith(tx, '507f1f77bcf86cd799439022');
+            ).toHaveBeenCalledWith(tx, '019b0000-0000-7000-8000-000000000022');
         });
     });
 
@@ -457,7 +457,7 @@ describe('ProjectMemberService', () => {
         it('throws WorkspaceMemberNotFoundException when targetMember belongs to another workspace', () => {
             const targetMember = {
                 ...baseWorkspaceMember,
-                workspaceId: '507f1f77bcf86cd799439099',
+                workspaceId: '019b0000-0000-7000-8000-000000000099',
             };
             let captured: unknown;
             try {
@@ -501,7 +501,7 @@ describe('ProjectMemberService', () => {
             const rejection = service.getRoleUpdatableMember(
                 baseProject,
                 bypassActor,
-                '507f1f77bcf86cd799439021',
+                '019b0000-0000-7000-8000-000000000021',
                 EnumProjectMemberRole.admin
             );
 
@@ -511,7 +511,10 @@ describe('ProjectMemberService', () => {
             });
             expect(
                 projectMemberRepository.findByIdAndProject
-            ).toHaveBeenCalledWith('507f1f77bcf86cd799439021', baseProject.id);
+            ).toHaveBeenCalledWith(
+                '019b0000-0000-7000-8000-000000000021',
+                baseProject.id
+            );
         });
 
         it('throws ProjectMemberPeerForbiddenException when an actor without workspace bypass touches an admin role', async () => {
@@ -593,7 +596,7 @@ describe('ProjectMemberService', () => {
                 authContext,
                 baseProject,
                 bypassActor,
-                '507f1f77bcf86cd799439021'
+                '019b0000-0000-7000-8000-000000000021'
             );
 
             await expect(rejection).rejects.toMatchObject({
@@ -602,7 +605,10 @@ describe('ProjectMemberService', () => {
             });
             expect(
                 projectMemberRepository.findByIdAndProject
-            ).toHaveBeenCalledWith('507f1f77bcf86cd799439021', baseProject.id);
+            ).toHaveBeenCalledWith(
+                '019b0000-0000-7000-8000-000000000021',
+                baseProject.id
+            );
         });
 
         it('throws ProjectMemberPeerForbiddenException when the actor targets themselves', async () => {
@@ -652,7 +658,7 @@ describe('ProjectMemberService', () => {
         it('returns the member read from the project', async () => {
             const targetMember = {
                 ...baseProjectMember,
-                userId: '507f1f77bcf86cd799439044',
+                userId: '019b0000-0000-7000-8000-000000000044',
             };
             projectMemberRepository.findByIdAndProject.mockResolvedValue(
                 targetMember
@@ -675,7 +681,7 @@ describe('ProjectMemberService', () => {
             const targetMember = {
                 ...baseWorkspaceMember,
                 workspaceId: project.workspaceId,
-                userId: '507f1f77bcf86cd799439044',
+                userId: '019b0000-0000-7000-8000-000000000044',
             };
             const created = {
                 ...baseProjectMemberRow,
@@ -772,7 +778,7 @@ describe('ProjectMemberService', () => {
         it('passes the exception the guarded write rejected with through untouched and adds no entry', async () => {
             const targetMember = {
                 ...baseProjectMember,
-                userId: '507f1f77bcf86cd799439044',
+                userId: '019b0000-0000-7000-8000-000000000044',
                 role: EnumProjectMemberRole.member,
             };
             const failure = new ProjectMemberPeerForbiddenException();
@@ -796,12 +802,12 @@ describe('ProjectMemberService', () => {
             const project = baseProject;
             const targetMember = {
                 ...baseProjectMember,
-                userId: '507f1f77bcf86cd799439044',
+                userId: '019b0000-0000-7000-8000-000000000044',
                 role: EnumProjectMemberRole.member,
             };
             const written = {
                 ...targetMember,
-                userId: '507f1f77bcf86cd799439055',
+                userId: '019b0000-0000-7000-8000-000000000055',
                 role: EnumProjectMemberRole.admin,
             };
             projectMemberRepository.updateRoleInTx.mockResolvedValue(written);
@@ -887,7 +893,7 @@ describe('ProjectMemberService', () => {
         it('passes the exception the guarded write rejected with through untouched and adds no entry', async () => {
             const targetMember = {
                 ...baseProjectMember,
-                userId: '507f1f77bcf86cd799439044',
+                userId: '019b0000-0000-7000-8000-000000000044',
                 role: EnumProjectMemberRole.member,
             };
             const failure = new ProjectMemberPeerForbiddenException();
@@ -910,12 +916,12 @@ describe('ProjectMemberService', () => {
             const project = baseProject;
             const targetMember = {
                 ...baseProjectMember,
-                userId: '507f1f77bcf86cd799439044',
+                userId: '019b0000-0000-7000-8000-000000000044',
                 role: EnumProjectMemberRole.member,
             };
             const written = {
                 ...targetMember,
-                userId: '507f1f77bcf86cd799439055',
+                userId: '019b0000-0000-7000-8000-000000000055',
             };
             projectMemberRepository.removeMemberInTx.mockResolvedValue(written);
 
@@ -992,7 +998,7 @@ describe('ProjectMemberService', () => {
             const member = baseProjectMember;
             const written = {
                 ...member,
-                userId: '507f1f77bcf86cd799439055',
+                userId: '019b0000-0000-7000-8000-000000000055',
             };
             projectMemberRepository.removeByIdInTx.mockResolvedValue(written);
 

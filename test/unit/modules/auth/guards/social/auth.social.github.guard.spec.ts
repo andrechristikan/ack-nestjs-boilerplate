@@ -26,7 +26,7 @@ describe('AuthSocialGithubGuard', () => {
     const body = {
         username: 'developer123',
         name: 'jane doe',
-        countryId: '507f1f77bcf86cd799439012',
+        countryId: '019b0000-0000-7000-8000-000000000012',
         marketing: true,
         cookies: true,
         from: 'website',

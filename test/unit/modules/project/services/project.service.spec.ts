@@ -68,8 +68,8 @@ describe('ProjectService', () => {
     };
 
     const baseProject: Project = {
-        id: '507f1f77bcf86cd799439011',
-        workspaceId: '507f1f77bcf86cd799439012',
+        id: '019b0000-0000-7000-8000-000000000011',
+        workspaceId: '019b0000-0000-7000-8000-000000000012',
         name: 'Website Revamp',
         slug: 'p-abc123',
         description: null,
@@ -82,7 +82,7 @@ describe('ProjectService', () => {
     };
 
     const baseWorkspaceMember: WorkspaceMember = buildWorkspaceMember(
-        '507f1f77bcf86cd799439014'
+        '019b0000-0000-7000-8000-000000000014'
     );
 
     beforeEach(async () => {
@@ -117,16 +117,16 @@ describe('ProjectService', () => {
             );
 
             const result = await service.getActiveByIdAndWorkspace(
-                '507f1f77bcf86cd799439011',
-                '507f1f77bcf86cd799439012'
+                '019b0000-0000-7000-8000-000000000011',
+                '019b0000-0000-7000-8000-000000000012'
             );
 
             expect(result).toBe(project);
             expect(
                 projectRepository.findActiveByIdAndWorkspace
             ).toHaveBeenCalledWith(
-                '507f1f77bcf86cd799439011',
-                '507f1f77bcf86cd799439012'
+                '019b0000-0000-7000-8000-000000000011',
+                '019b0000-0000-7000-8000-000000000012'
             );
         });
     });
@@ -155,7 +155,7 @@ describe('ProjectService', () => {
             };
 
             const result = await service.getListCursorByMember(
-                '507f1f77bcf86cd799439012',
+                '019b0000-0000-7000-8000-000000000012',
                 workspaceMember,
                 pagination
             );
@@ -164,7 +164,7 @@ describe('ProjectService', () => {
             expect(
                 projectRepository.findWithPaginationCursorForWorkspace
             ).toHaveBeenCalledWith(
-                '507f1f77bcf86cd799439012',
+                '019b0000-0000-7000-8000-000000000012',
                 null,
                 pagination
             );
@@ -186,7 +186,7 @@ describe('ProjectService', () => {
             };
 
             await service.getListCursorByMember(
-                '507f1f77bcf86cd799439012',
+                '019b0000-0000-7000-8000-000000000012',
                 workspaceMember,
                 pagination
             );
@@ -194,7 +194,7 @@ describe('ProjectService', () => {
             expect(
                 projectRepository.findWithPaginationCursorForWorkspace
             ).toHaveBeenCalledWith(
-                '507f1f77bcf86cd799439012',
+                '019b0000-0000-7000-8000-000000000012',
                 workspaceMember.userId,
                 pagination
             );
@@ -215,7 +215,7 @@ describe('ProjectService', () => {
                 requestContext,
                 apiKeyContext,
                 authContext,
-                '507f1f77bcf86cd799439012',
+                '019b0000-0000-7000-8000-000000000012',
                 create,
                 'p-abc123'
             );
@@ -223,7 +223,7 @@ describe('ProjectService', () => {
             expect(result).toBe(baseProject);
             expect(projectRepository.createInTx).toHaveBeenCalledWith(
                 tx,
-                '507f1f77bcf86cd799439012',
+                '019b0000-0000-7000-8000-000000000012',
                 create,
                 'p-abc123'
             );
@@ -236,7 +236,7 @@ describe('ProjectService', () => {
                     action: EnumActivityLogAction.projectCreated,
                     userId: 'user-1',
                     createdBy: 'user-1',
-                    workspaceId: '507f1f77bcf86cd799439012',
+                    workspaceId: '019b0000-0000-7000-8000-000000000012',
                 }
             );
             expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entry);
@@ -359,7 +359,7 @@ describe('ProjectService', () => {
                 tx,
                 baseProject,
                 deletedAt,
-                '507f1f77bcf86cd799439015'
+                '019b0000-0000-7000-8000-000000000015'
             );
 
             expect(result).toBe(row);
@@ -367,7 +367,7 @@ describe('ProjectService', () => {
                 tx,
                 baseProject.id,
                 deletedAt,
-                '507f1f77bcf86cd799439015'
+                '019b0000-0000-7000-8000-000000000015'
             );
         });
 
@@ -380,7 +380,7 @@ describe('ProjectService', () => {
                     tx,
                     baseProject,
                     deletedAt,
-                    '507f1f77bcf86cd799439015'
+                    '019b0000-0000-7000-8000-000000000015'
                 )
             ).rejects.toBe(failure);
         });
@@ -392,18 +392,24 @@ describe('ProjectService', () => {
             projectRepository.softDeleteChunkByWorkspaces.mockResolvedValue(7);
 
             const result = await service.softDeleteChunkByWorkspaces(
-                ['507f1f77bcf86cd799439012', '507f1f77bcf86cd799439013'],
+                [
+                    '019b0000-0000-7000-8000-000000000012',
+                    '019b0000-0000-7000-8000-000000000013',
+                ],
                 deletedAt,
-                '507f1f77bcf86cd799439015'
+                '019b0000-0000-7000-8000-000000000015'
             );
 
             expect(result).toBe(7);
             expect(
                 projectRepository.softDeleteChunkByWorkspaces
             ).toHaveBeenCalledWith(
-                ['507f1f77bcf86cd799439012', '507f1f77bcf86cd799439013'],
+                [
+                    '019b0000-0000-7000-8000-000000000012',
+                    '019b0000-0000-7000-8000-000000000013',
+                ],
                 deletedAt,
-                '507f1f77bcf86cd799439015',
+                '019b0000-0000-7000-8000-000000000015',
                 50
             );
         });
@@ -433,7 +439,7 @@ describe('ProjectService', () => {
             );
 
             const workspaceFilter = {
-                workspaceId: { equals: '507f1f77bcf86cd799439012' },
+                workspaceId: { equals: '019b0000-0000-7000-8000-000000000012' },
             };
 
             const result = await service.getListOffsetByAdmin(
@@ -453,7 +459,7 @@ describe('ProjectService', () => {
             projectRepository.findByIdByAdmin.mockResolvedValue(null);
 
             const rejection = service.getByIdByAdmin(
-                '507f1f77bcf86cd799439011'
+                '019b0000-0000-7000-8000-000000000011'
             );
 
             await expect(rejection).rejects.toMatchObject({
@@ -467,7 +473,7 @@ describe('ProjectService', () => {
             projectRepository.findByIdByAdmin.mockResolvedValue(project);
 
             const result = await service.getByIdByAdmin(
-                '507f1f77bcf86cd799439011'
+                '019b0000-0000-7000-8000-000000000011'
             );
 
             expect(result).toBe(project);

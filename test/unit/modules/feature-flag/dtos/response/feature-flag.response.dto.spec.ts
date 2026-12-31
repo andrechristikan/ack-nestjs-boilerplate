@@ -5,14 +5,14 @@ describe('FeatureFlagResponseSchema', () => {
     const updatedAt = new Date('2026-01-03T03:04:05.000Z');
 
     const row = {
-        id: '507f1f77bcf86cd799439011',
+        id: '019b0000-0000-7000-8000-000000000011',
         createdAt,
-        createdBy: '507f1f77bcf86cd799439012',
+        createdBy: '019b0000-0000-7000-8000-000000000012',
         updatedAt,
-        updatedBy: '507f1f77bcf86cd799439012',
+        updatedBy: '019b0000-0000-7000-8000-000000000012',
         key: 'loginWithGoogle',
         isEnable: true,
-        targetUserIds: ['507f1f77bcf86cd799439013'],
+        targetUserIds: ['019b0000-0000-7000-8000-000000000013'],
         rolloutPercent: 50,
         description: 'Allows sign-in with Google',
         metadata: { newFeature: true },
@@ -44,7 +44,7 @@ describe('FeatureFlagResponseSchema', () => {
         const result = FeatureFlagResponseSchema.parse({
             ...row,
             deletedAt: new Date('2026-01-04T00:00:00.000Z'),
-            deletedBy: '507f1f77bcf86cd799439014',
+            deletedBy: '019b0000-0000-7000-8000-000000000014',
         });
 
         expect(result).toEqual(row);

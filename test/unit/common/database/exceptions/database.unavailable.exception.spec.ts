@@ -24,7 +24,7 @@ describe('DatabaseUnavailableException', () => {
         });
 
         it('carries the caught error as rawError and cause', () => {
-            const error = new Error('Server selection timeout');
+            const error = new Error("Can't reach database server");
 
             const exception = new DatabaseUnavailableException(error);
 

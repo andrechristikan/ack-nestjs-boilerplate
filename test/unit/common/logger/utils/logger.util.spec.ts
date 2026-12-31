@@ -155,15 +155,15 @@ describe('LoggerUtil', () => {
                 baseUrl: '/api',
                 route: { path: '/user/:userId' },
                 originalUrl:
-                    '/api/user/507f1f77bcf86cd799439011?page=2&token=abc#top',
+                    '/api/user/019b0000-0000-7000-8000-000000000011?page=2&token=abc#top',
                 headers: {
                     referer:
-                        'https://host.com/api/user/507f1f77bcf86cd799439011?token=abc#top',
+                        'https://host.com/api/user/019b0000-0000-7000-8000-000000000011?token=abc#top',
                     'user-agent': 'agent',
                     'content-type': 'application/json',
                 },
                 query: { page: '2', token: 'abc' },
-                params: { userId: '507f1f77bcf86cd799439011' },
+                params: { userId: '019b0000-0000-7000-8000-000000000011' },
             } as unknown as IRequestApp;
 
             const result = util.serializeRequest(request);
@@ -178,7 +178,7 @@ describe('LoggerUtil', () => {
                 method: 'POST',
                 userAgent: 'agent',
                 contentType: 'application/json',
-                referer: `https://host.com/api/user/507f1f77bcf86cd799439011?token=${LoggerRedactedValue}`,
+                referer: `https://host.com/api/user/019b0000-0000-7000-8000-000000000011?token=${LoggerRedactedValue}`,
                 ip: '1.2.3.4',
             });
         });
@@ -202,14 +202,14 @@ describe('LoggerUtil', () => {
                 baseUrl: '/api',
                 route: { path: '/user/:userId' },
                 originalUrl:
-                    '/api/user/507f1f77bcf86cd799439011?page=2&token=abc#top',
+                    '/api/user/019b0000-0000-7000-8000-000000000011?page=2&token=abc#top',
             } as unknown as IRequestApp;
 
             const result = util.serializeRequestTarget(request);
 
             expect(result).toEqual({
                 route: '/api/user/:userId',
-                url: `/api/user/507f1f77bcf86cd799439011?page=2&token=${LoggerRedactedValue}`,
+                url: `/api/user/019b0000-0000-7000-8000-000000000011?page=2&token=${LoggerRedactedValue}`,
             });
         });
 
@@ -231,14 +231,17 @@ describe('LoggerUtil', () => {
             const request = {
                 ...baseRequest,
                 route: undefined,
-                originalUrl: '/api/user/507f1f77bcf86cd799439011?page=2#top',
+                originalUrl:
+                    '/api/user/019b0000-0000-7000-8000-000000000011?page=2#top',
             } as unknown as IRequestApp;
 
             const result = util.serializeRequestTarget(request);
 
-            expect(result.route).toBe('/api/user/507f1f77bcf86cd799439011');
+            expect(result.route).toBe(
+                '/api/user/019b0000-0000-7000-8000-000000000011'
+            );
             expect(result.url).toBe(
-                '/api/user/507f1f77bcf86cd799439011?page=2'
+                '/api/user/019b0000-0000-7000-8000-000000000011?page=2'
             );
         });
 
@@ -247,14 +250,17 @@ describe('LoggerUtil', () => {
                 ...baseRequest,
                 baseUrl: '/api',
                 route: { path: '*path' },
-                originalUrl: '/api/v1/nope/507f1f77bcf86cd799439011?page=2',
+                originalUrl:
+                    '/api/v1/nope/019b0000-0000-7000-8000-000000000011?page=2',
             } as unknown as IRequestApp;
 
             const result = util.serializeRequestTarget(request);
 
-            expect(result.route).toBe('/api/v1/nope/507f1f77bcf86cd799439011');
+            expect(result.route).toBe(
+                '/api/v1/nope/019b0000-0000-7000-8000-000000000011'
+            );
             expect(result.url).toBe(
-                '/api/v1/nope/507f1f77bcf86cd799439011?page=2'
+                '/api/v1/nope/019b0000-0000-7000-8000-000000000011?page=2'
             );
         });
 
@@ -263,13 +269,17 @@ describe('LoggerUtil', () => {
                 ...baseRequest,
                 route: undefined,
                 originalUrl: undefined,
-                url: '/api/user/507f1f77bcf86cd799439011',
+                url: '/api/user/019b0000-0000-7000-8000-000000000011',
             } as unknown as IRequestApp;
 
             const result = util.serializeRequestTarget(request);
 
-            expect(result.route).toBe('/api/user/507f1f77bcf86cd799439011');
-            expect(result.url).toBe('/api/user/507f1f77bcf86cd799439011');
+            expect(result.route).toBe(
+                '/api/user/019b0000-0000-7000-8000-000000000011'
+            );
+            expect(result.url).toBe(
+                '/api/user/019b0000-0000-7000-8000-000000000011'
+            );
         });
     });
 

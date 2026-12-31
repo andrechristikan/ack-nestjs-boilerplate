@@ -9,8 +9,8 @@ describe('UserListRequestSchema', () => {
         search: 'john',
         orderBy: 'latest',
         status: 'active,inactive',
-        roleId: '01920000-0000-7000-8000-6cd799439011',
-        countryId: '01920000-0000-7000-8000-6cd799439012',
+        roleId: '019b0000-0000-7000-8000-000000000011',
+        countryId: '019b0000-0000-7000-8000-000000000012',
     };
 
     it('parses a payload into exactly the declared fields', () => {

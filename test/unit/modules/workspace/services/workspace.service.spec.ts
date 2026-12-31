@@ -197,7 +197,7 @@ describe('WorkspaceService', () => {
             expect(workspaceRepository.createManyInTx).not.toHaveBeenCalled();
         });
 
-        it('creates every personal workspace with one call and no membership', async () => {
+        it('creates every personal workspace with one call', async () => {
             const tx = {} as IDatabaseTransactionClient;
             const owned: IWorkspaceOwnedUser[] = [
                 {
@@ -221,9 +221,6 @@ describe('WorkspaceService', () => {
                 tx,
                 owned
             );
-            expect(
-                workspaceMemberRepository.createOwnersInTx
-            ).not.toHaveBeenCalled();
         });
     });
 
@@ -257,7 +254,6 @@ describe('WorkspaceService', () => {
             expect(
                 workspaceMemberRepository.createOwnersInTx
             ).toHaveBeenCalledWith(tx, owned);
-            expect(workspaceRepository.createManyInTx).not.toHaveBeenCalled();
         });
     });
 

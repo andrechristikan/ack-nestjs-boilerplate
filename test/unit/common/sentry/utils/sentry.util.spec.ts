@@ -18,7 +18,7 @@ describe('SentryUtil', () => {
             const event: Event = {
                 transaction: 'GET /api/v1/user/:userId',
                 request: {
-                    url: 'https://api.example.com/api/v1/user/507f1f77bcf86cd799439011?page=2&token=abc',
+                    url: 'https://api.example.com/api/v1/user/019b0000-0000-7000-8000-000000000011?page=2&token=abc',
                     query_string: 'page=2&token=abc',
                     headers: {
                         authorization: 'Bearer abc',
@@ -32,7 +32,7 @@ describe('SentryUtil', () => {
             const result = util.scrubEvent(event);
 
             expect(result.request).toEqual({
-                url: `https://api.example.com/api/v1/user/507f1f77bcf86cd799439011?page=2&token=${LoggerRedactedValue}`,
+                url: `https://api.example.com/api/v1/user/019b0000-0000-7000-8000-000000000011?page=2&token=${LoggerRedactedValue}`,
                 query_string: `page=2&token=${LoggerRedactedValue}`,
                 headers: {
                     authorization: LoggerRedactedValue,
@@ -120,10 +120,10 @@ describe('SentryUtil', () => {
             expect(
                 util.scrubEvent({
                     transaction:
-                        'GET https://example.com/api/v1/user/507f1f77bcf86cd799439011',
+                        'GET https://example.com/api/v1/user/019b0000-0000-7000-8000-000000000011',
                 }).transaction
             ).toBe(
-                'GET https://example.com/api/v1/user/507f1f77bcf86cd799439011'
+                'GET https://example.com/api/v1/user/019b0000-0000-7000-8000-000000000011'
             );
             expect(
                 util.scrubEvent({ transaction: 'GET job' }).transaction
@@ -137,10 +137,10 @@ describe('SentryUtil', () => {
             expect(
                 util.scrubEvent({
                     transaction:
-                        'GET /api/v1/user/507f1f77bcf86cd799439011?x=1&token=abc#top',
+                        'GET /api/v1/user/019b0000-0000-7000-8000-000000000011?x=1&token=abc#top',
                 }).transaction
             ).toBe(
-                `GET /api/v1/user/507f1f77bcf86cd799439011?x=1&token=${LoggerRedactedValue}`
+                `GET /api/v1/user/019b0000-0000-7000-8000-000000000011?x=1&token=${LoggerRedactedValue}`
             );
         });
 
@@ -151,7 +151,7 @@ describe('SentryUtil', () => {
                         trace_id: 'trace',
                         span_id: 'span',
                         data: {
-                            url: 'https://example.com/api/v1/user/507f1f77bcf86cd799439011',
+                            url: 'https://example.com/api/v1/user/019b0000-0000-7000-8000-000000000011',
                             'http.route': '/api/v1/user/:userId',
                             'url.query': 'page=2&token=abc',
                             'url.fragment': 'top',
@@ -161,7 +161,11 @@ describe('SentryUtil', () => {
                     },
                 },
                 breadcrumbs: [
-                    { data: { to: '/api/v1/user/507f1f77bcf86cd799439011' } },
+                    {
+                        data: {
+                            to: '/api/v1/user/019b0000-0000-7000-8000-000000000011',
+                        },
+                    },
                     { message: 'no data' },
                 ],
             };
@@ -169,7 +173,7 @@ describe('SentryUtil', () => {
             const result = util.scrubEvent(event);
 
             expect(result.contexts?.trace?.data).toEqual({
-                url: 'https://example.com/api/v1/user/507f1f77bcf86cd799439011',
+                url: 'https://example.com/api/v1/user/019b0000-0000-7000-8000-000000000011',
                 'http.route': '/api/v1/user/:userId',
                 'url.query': `page=2&token=${LoggerRedactedValue}`,
                 'http.request.header.authorization': LoggerRedactedValue,
@@ -178,7 +182,7 @@ describe('SentryUtil', () => {
                 }),
             });
             expect(result.breadcrumbs?.[0]?.data).toEqual({
-                to: '/api/v1/user/507f1f77bcf86cd799439011',
+                to: '/api/v1/user/019b0000-0000-7000-8000-000000000011',
             });
             expect(result.breadcrumbs?.[1]?.data).toBeUndefined();
         });
@@ -256,7 +260,7 @@ describe('SentryUtil', () => {
                     'http.request.body.data': '{"password":"secret","a":1}',
                     'http.route': '/api/v1/user/:userId',
                     'url.full':
-                        'https://example.com/api/v1/user/507f1f77bcf86cd799439011?page=2&token=abc',
+                        'https://example.com/api/v1/user/019b0000-0000-7000-8000-000000000011?page=2&token=abc',
                     'url.query': 'page=2&token=abc',
                     'url.fragment': 'top',
                     'http.request.header.authorization': 'Bearer abc',
@@ -274,7 +278,7 @@ describe('SentryUtil', () => {
                     a: 1,
                 }),
                 'http.route': '/api/v1/user/:userId',
-                'url.full': `https://example.com/api/v1/user/507f1f77bcf86cd799439011?page=2&token=${LoggerRedactedValue}`,
+                'url.full': `https://example.com/api/v1/user/019b0000-0000-7000-8000-000000000011?page=2&token=${LoggerRedactedValue}`,
                 'url.query': `page=2&token=${LoggerRedactedValue}`,
                 'http.request.header.authorization': LoggerRedactedValue,
                 'http.request.header.accept': 'application/json',
@@ -344,13 +348,13 @@ describe('SentryUtil', () => {
         it('keeps every segment of a url with no template and redacts its sensitive query values', () => {
             const breadcrumb: Breadcrumb = {
                 data: {
-                    url: 'https://example.com/api/v1/user/507f1f77bcf86cd799439011?x=1&token=abc#top',
+                    url: 'https://example.com/api/v1/user/019b0000-0000-7000-8000-000000000011?x=1&token=abc#top',
                     'url.query': 'x=1&token=abc',
                 },
             };
 
             expect(util.scrubBreadcrumb(breadcrumb).data).toEqual({
-                url: `https://example.com/api/v1/user/507f1f77bcf86cd799439011?x=1&token=${LoggerRedactedValue}`,
+                url: `https://example.com/api/v1/user/019b0000-0000-7000-8000-000000000011?x=1&token=${LoggerRedactedValue}`,
                 'url.query': `x=1&token=${LoggerRedactedValue}`,
             });
         });
@@ -383,7 +387,7 @@ describe('SentryUtil', () => {
                 message: 'failed',
                 attributes: {
                     password: 'secret',
-                    url: 'https://example.com/api/v1/user/507f1f77bcf86cd799439011',
+                    url: 'https://example.com/api/v1/user/019b0000-0000-7000-8000-000000000011',
                     'http.request.header.authorization': 'Bearer abc',
                     userId: 'user-1',
                 },
@@ -391,7 +395,7 @@ describe('SentryUtil', () => {
 
             expect(util.scrubLog(log).attributes).toEqual({
                 password: LoggerRedactedValue,
-                url: 'https://example.com/api/v1/user/507f1f77bcf86cd799439011',
+                url: 'https://example.com/api/v1/user/019b0000-0000-7000-8000-000000000011',
                 'http.request.header.authorization': LoggerRedactedValue,
                 userId: 'user-1',
             });

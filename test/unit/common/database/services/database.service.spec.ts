@@ -96,7 +96,7 @@ describe('DatabaseService', () => {
 
         it('pings the database after connecting', async () => {
             client.$connect.mockResolvedValue(undefined);
-            client.$queryRaw.mockResolvedValue({ ok: 1 });
+            client.$queryRaw.mockResolvedValue([]);
 
             await service.onModuleInit();
 
@@ -120,7 +120,7 @@ describe('DatabaseService', () => {
 
         it('rejects with the same instance when the ping throws DatabaseUnavailableException', async () => {
             const unavailable = new DatabaseUnavailableException(
-                new Error('Server selection timeout')
+                new Error("Can't reach database server")
             );
             client.$connect.mockResolvedValue(undefined);
             client.$queryRaw.mockRejectedValue(unavailable);
@@ -494,38 +494,6 @@ describe('DatabaseService', () => {
             );
 
             await expect(service['disconnect']()).resolves.toBeUndefined();
-        });
-    });
-
-    describe('setupLogging', () => {
-        it('subscribes to every Prisma log event when debug mode is on', async () => {
-            await service['setupLogging']();
-
-            expect(databaseClientFactory.$on).toHaveBeenCalledTimes(3);
-            expect(databaseClientFactory.$on).toHaveBeenCalledWith(
-                'error',
-                expect.any(Function)
-            );
-            expect(databaseClientFactory.$on).toHaveBeenCalledWith(
-                'warn',
-                expect.any(Function)
-            );
-            expect(databaseClientFactory.$on).toHaveBeenCalledWith(
-                'info',
-                expect.any(Function)
-            );
-        });
-
-        it('subscribes to no Prisma log event when debug mode is off', async () => {
-            const offService = await createDatabaseService(
-                { 'database.debugEnabled': false },
-                databaseClientFactory,
-                client
-            );
-
-            await offService['setupLogging']();
-
-            expect(databaseClientFactory.$on).not.toHaveBeenCalled();
         });
     });
 

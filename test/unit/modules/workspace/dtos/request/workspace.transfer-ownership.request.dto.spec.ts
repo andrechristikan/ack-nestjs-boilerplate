@@ -1,7 +1,7 @@
 import { WorkspaceTransferOwnershipRequestSchema } from '@modules/workspace/dtos/request/workspace.transfer-ownership.request.dto';
 
 describe('WorkspaceTransferOwnershipRequestSchema', () => {
-    const payload = { targetUserId: '01920000-0000-7000-8000-6cd799439011' };
+    const payload = { targetUserId: '019b0000-0000-7000-8000-000000000011' };
 
     it('parses a payload into exactly the declared fields', () => {
         const result = WorkspaceTransferOwnershipRequestSchema.parse(payload);

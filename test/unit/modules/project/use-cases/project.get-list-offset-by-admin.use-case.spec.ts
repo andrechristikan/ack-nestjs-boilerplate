@@ -39,15 +39,17 @@ describe('ProjectGetListOffsetByAdminUseCase', () => {
     };
 
     const workspaceFilter = {
-        where: { workspaceId: { equals: '507f1f77bcf86cd799439012' } },
-        storeFilter: { workspaceId: '507f1f77bcf86cd799439012' },
+        where: {
+            workspaceId: { equals: '019b0000-0000-7000-8000-000000000012' },
+        },
+        storeFilter: { workspaceId: '019b0000-0000-7000-8000-000000000012' },
     };
 
     let useCase: ProjectGetListOffsetByAdminUseCase;
 
     const project: Project = {
-        id: '507f1f77bcf86cd799439011',
-        workspaceId: '507f1f77bcf86cd799439012',
+        id: '019b0000-0000-7000-8000-000000000011',
+        workspaceId: '019b0000-0000-7000-8000-000000000012',
         name: 'Website Revamp',
         slug: 'p-abc123',
         description: null,
@@ -81,7 +83,7 @@ describe('ProjectGetListOffsetByAdminUseCase', () => {
             const query: ProjectAdminListRequestDto = {
                 page: 1,
                 perPage: 20,
-                workspaceId: '507f1f77bcf86cd799439012',
+                workspaceId: '019b0000-0000-7000-8000-000000000012',
             };
             const page: IResponsePaginationReturn<Project> = {
                 type: EnumPaginationType.offset,

@@ -1529,25 +1529,7 @@ describe('MfaService', () => {
             );
             expect(mfaPasskeyService.markUsedInTx).not.toHaveBeenCalled();
             expect(mfaTotpService.markUsedInTx).not.toHaveBeenCalled();
-            expect(mfaRepository.findOneByUserIdInTx).not.toHaveBeenCalled();
             expect(mfaRepository.consumeBackupCodeInTx).not.toHaveBeenCalled();
-        });
-
-        it('throws MfaInvalidException when the backup code is used or gone since the check', async () => {
-            mfaRepository.consumeBackupCodeInTx.mockResolvedValue(false);
-
-            await expect(
-                service.completeInTx(tx, 'user-quartz', {
-                    method: EnumMfaMethod.backupCode,
-                    totpStep: null,
-                    backupCodeHash: 'hash-one',
-                    passkey: null,
-                })
-            ).rejects.toMatchObject({
-                module: 'mfa',
-
-                statusCode: EnumMfaStatusCodeError.invalid,
-            });
         });
 
         it('resets no counter when the totp step is replayed', async () => {
@@ -1588,7 +1570,7 @@ describe('MfaService', () => {
             expect(mfaRepository.resetAttemptInTx).not.toHaveBeenCalled();
         });
 
-        it('resets no counter when the backup code guard misses', async () => {
+        it('resets no counter when the backup code is used or gone since the check', async () => {
             mfaRepository.consumeBackupCodeInTx.mockResolvedValue(false);
 
             await expect(

@@ -2,7 +2,7 @@ import { CountryResponseSchema } from '@modules/country/dtos/response/country.re
 
 describe('CountryResponseSchema', () => {
     const row = {
-        id: '507f1f77bcf86cd799439011',
+        id: '019b0000-0000-7000-8000-000000000011',
         createdAt: new Date('2026-01-01T00:00:00.000Z'),
         createdBy: null,
         updatedAt: new Date('2026-01-01T00:00:00.000Z'),

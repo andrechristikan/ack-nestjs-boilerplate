@@ -1,7 +1,3 @@
-import type {
-    IRequestUserAgent,
-    IRequestGeoLocation,
-} from '@common/request/interfaces/request.interface';
 import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
@@ -13,9 +9,12 @@ import {
     TestUnitKitProviders,
 } from '@test/unit/helpers/test.unit.kit.helper';
 import { MessageService } from '@common/message/services/message.service';
-import type { IRequestLog } from '@common/request/interfaces/request.interface';
+import type {
+    IRequestGeoLocation,
+    IRequestLog,
+    IRequestUserAgent,
+} from '@common/request/interfaces/request.interface';
 import { EnumActivityLogAction, Prisma } from '@generated/prisma-client/client';
-
 import { buildActivityLog } from '@test/unit/helpers/test.unit.activity-log.helper';
 import { ActivityLogUtil } from '@modules/activity-log/utils/activity-log.util';
 

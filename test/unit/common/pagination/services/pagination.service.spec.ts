@@ -83,14 +83,14 @@ describe('PaginationService', () => {
     describe('cursor', () => {
         const encodedValues = {
             createdAt: { $date: '2026-01-02T03:04:05.000Z' },
-            id: 'a'.repeat(24),
+            id: '019b0000-0000-7000-8000-000000000001',
         };
         const keyset = {
             OR: [
                 { createdAt: { lt: new Date('2026-01-02T03:04:05.000Z') } },
                 {
                     createdAt: new Date('2026-01-02T03:04:05.000Z'),
-                    id: { lt: 'a'.repeat(24) },
+                    id: { lt: '019b0000-0000-7000-8000-000000000001' },
                 },
             ],
         };

@@ -17,7 +17,7 @@ describe('ProjectUtil', () => {
     let util: ProjectUtil;
 
     const member: WorkspaceMember = {
-        ...buildWorkspaceMember('507f1f77bcf86cd799439013'),
+        ...buildWorkspaceMember('019b0000-0000-7000-8000-000000000013'),
         role: EnumWorkspaceMemberRole.member,
     };
 

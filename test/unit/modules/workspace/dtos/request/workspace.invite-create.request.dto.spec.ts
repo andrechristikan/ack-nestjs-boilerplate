@@ -9,7 +9,7 @@ describe('WorkspaceInviteCreateRequestSchema', () => {
     const payload = {
         email: 'invitee@example.com',
         workspaceRole: EnumWorkspaceMemberRole.member,
-        projectId: '01920000-0000-7000-8000-6cd799439011',
+        projectId: '019b0000-0000-7000-8000-000000000011',
         projectRole: EnumProjectMemberRole.member,
         expiryDuration: EnumWorkspaceInviteExpiry.sevenDays,
     };

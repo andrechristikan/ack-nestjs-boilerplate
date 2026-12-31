@@ -5,14 +5,14 @@ describe('ProjectResponseSchema', () => {
     const updatedAt = new Date('2026-01-03T03:04:05.000Z');
 
     const row = {
-        id: '507f1f77bcf86cd799439011',
+        id: '019b0000-0000-7000-8000-000000000011',
         createdAt,
-        createdBy: '507f1f77bcf86cd799439012',
+        createdBy: '019b0000-0000-7000-8000-000000000012',
         updatedAt,
-        updatedBy: '507f1f77bcf86cd799439012',
+        updatedBy: '019b0000-0000-7000-8000-000000000012',
         deletedAt: null,
         deletedBy: null,
-        workspaceId: '507f1f77bcf86cd799439013',
+        workspaceId: '019b0000-0000-7000-8000-000000000013',
         name: 'Website Revamp',
         slug: 'website-revamp',
         description: 'Marketing site redesign',

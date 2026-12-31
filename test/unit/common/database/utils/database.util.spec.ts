@@ -215,11 +215,14 @@ describe('DatabaseUtil', () => {
             }
         );
 
-        it('returns true for a P2010 error naming an unreachable server', () => {
-            const error = new Prisma.PrismaClientKnownRequestError(
-                "Raw query failed. Can't reach database server at localhost:5432",
-                { code: 'P2010', clientVersion: '6.19.0' }
-            );
+        it.each([
+            "Raw query failed. Can't reach database server at localhost:5432",
+            'Raw query failed. Timed out fetching a new connection from the connection pool.',
+        ])('returns true for a P2010 error with the message %s', message => {
+            const error = new Prisma.PrismaClientKnownRequestError(message, {
+                code: 'P2010',
+                clientVersion: '6.19.0',
+            });
 
             expect(util.isUnavailableError(error)).toBe(true);
         });
@@ -235,7 +238,7 @@ describe('DatabaseUtil', () => {
 
         it('returns false for a P2002 error', () => {
             const error = new Prisma.PrismaClientKnownRequestError(
-                'Server selection timeout',
+                "Can't reach database server",
                 { code: 'P2002', clientVersion: '6.19.0' }
             );
 
@@ -244,7 +247,7 @@ describe('DatabaseUtil', () => {
 
         it('returns false for a Prisma validation error', () => {
             const error = new Prisma.PrismaClientValidationError(
-                'Server selection timeout',
+                "Can't reach database server",
                 { clientVersion: '6.19.0' }
             );
 
@@ -252,7 +255,7 @@ describe('DatabaseUtil', () => {
         });
 
         it('returns false for a plain error', () => {
-            const error = new Error('Server selection timeout');
+            const error = new Error("Can't reach database server");
 
             expect(util.isUnavailableError(error)).toBe(false);
         });

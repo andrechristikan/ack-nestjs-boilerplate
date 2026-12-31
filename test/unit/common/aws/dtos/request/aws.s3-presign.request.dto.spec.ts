@@ -2,7 +2,7 @@ import { AwsS3PresignRequestSchema } from '@common/aws/dtos/request/aws.s3-presi
 
 describe('AwsS3PresignRequestSchema', () => {
     const payload = {
-        key: 'users/507f1f77bcf86cd799439011/profile/avatar.jpg',
+        key: 'users/019b0000-0000-7000-8000-000000000011/profile/avatar.jpg',
         size: 1024,
     };
 

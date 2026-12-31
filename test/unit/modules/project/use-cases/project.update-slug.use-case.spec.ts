@@ -34,8 +34,8 @@ describe('ProjectUpdateSlugUseCase', () => {
     let useCase: ProjectUpdateSlugUseCase;
 
     const project: Project = {
-        id: '507f1f77bcf86cd799439011',
-        workspaceId: '507f1f77bcf86cd799439012',
+        id: '019b0000-0000-7000-8000-000000000011',
+        workspaceId: '019b0000-0000-7000-8000-000000000012',
         name: 'Website Revamp',
         slug: 'p-abc123',
         description: null,
@@ -50,7 +50,7 @@ describe('ProjectUpdateSlugUseCase', () => {
     const requestContext = buildRequestContext();
     const apiKeyContext = buildApiKeyContext();
     const userContext = buildUserContext(
-        buildUser('507f1f77bcf86cd799439015', 'jane@example.com')
+        buildUser('019b0000-0000-7000-8000-000000000015', 'jane@example.com')
     );
     const authContext = buildAuthJwtAccessContext(userContext.user.id);
     const projectContext = buildProjectContext(project, null);
