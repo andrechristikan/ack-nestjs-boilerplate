@@ -118,16 +118,17 @@ Rule: `repository.md`, Schema.
 
 - An index kept for the seed's hard delete: the seed runs rarely and scans once, while the index costs a write on every login, refresh, and device touch.
 
-### A result is one statement: the builder, else one aggregation pipeline
+### A result is the builder, else one `$queryRaw` statement in analytics
 
 Rule: `repository.md`, Queries; `analytic.md`, One statement.
 
 - A two-step read, the first query's rows driving a second, or a parent and its child as two calls a service stitches: one more round-trip per read, and the pair is not one snapshot.
-- Several statements per computation, or rows grouped in the process: round trips, and the read loads the whole range into the API process.
+- Rows grouped in the process: the read loads the whole range into the API process.
 - The builder only, with a scalar copy for each value it cannot group by: a column per card, copied at create, kept only so the builder can reach it.
-- A pipeline where one builder call fetches the result: the generated types are lost on that read.
-- A `$facet` pipeline per offset list: the Prisma types are lost on every admin list, and the list needs its count either way.
-- `findRaw`, `$queryRaw`, or `$executeRaw`: the result leaves the generated types and the select constants, so no type checks it.
+- `$queryRaw` where the builder expresses the result: the generated types are lost on that read.
+- One raw statement per builder list: the Prisma types are lost, and the list needs its count either way.
+- `$queryRaw` outside analytics: the result leaves the generated types, and no list there needs what the builder lacks.
+- TypedSQL: `prisma generate --sql` reads a running, migrated database, so CI, the image build, and a fresh checkout would each need one.
 
 ### A cascade over several workspaces reads each model once by `workspaceId: { in }`, in a job as in a request
 
@@ -151,7 +152,7 @@ Rule: `analytic.md`.
 - One document per signal holding the item list: it is bounded by the document size, cut at a row cap, and sorted in memory.
 - Replacing rows inside one transaction: thousands of writes run against the transaction lifetime.
 
-### A generated snapshot list is one pipeline
+### A generated snapshot list is one statement
 
 Rule: `pagination.md`; `analytic.md`.
 

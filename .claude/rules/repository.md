@@ -21,7 +21,7 @@ Who opens a transaction, guarded statements, and retries: `transaction.md`.
 ## Queries
 
 - A flow is measured by its Prisma calls. A result is fetched by one statement, never by a first query whose rows drive a second: ids then details, a query per row, a little data first and an aggregate after. A parent and its children are one builder call: `include`, a nested `select`, or a relation filter on the model holding the selective predicate. A read over several parents is one statement by `{ in }`, in a job as in a request.
-- A repository outside `src/modules/analytic/` uses the Prisma builder; where no single builder call fetches the result, it runs one `aggregateRaw` pipeline (`analytic.md`, One statement): a list cuts its page inside the pipeline, and `<Module><Computation>PipelineSchema` (`dtos/<module>.<computation>-pipeline.dto.ts`) parses the result into its `I*` shape, a parse failure throwing `AppUnknownException`. No `findRaw`, `$queryRaw`, or `$executeRaw`, the ping aside: `$queryRaw` with `SELECT 1` belongs to `DatabaseService` and the database health indicator.
+- A repository outside `src/modules/analytic/` uses the Prisma builder only. `$queryRaw` belongs to the analytic repositories (`analytic.md`, One statement), and as `SELECT 1` to `DatabaseService` and the database health indicator. No `$queryRawUnsafe`, `$executeRaw`, or `$executeRawUnsafe` anywhere.
 - Reads of different subjects stay separate statements, concurrent where independent (`concurrency.md`). A write issues the statements its flow needs; a read that checks its row first, and ids it reads for its `updateMany`, are part of the write. A bulk `createMany` or `updateMany` returns a count; a later step that needs its rows re-reads them.
 
 ## Selects
