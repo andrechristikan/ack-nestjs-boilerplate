@@ -331,6 +331,32 @@ describe('doc.decorator', () => {
             );
         });
 
+        it('documents the request body errors at 413 and 415', () => {
+            const descriptor: IMethodDescriptor = { value: vi.fn() };
+
+            Doc()({}, 'exampleMethod', descriptor);
+
+            const stored = Reflect.getMetadata(
+                DocResponseEntryMetaKey,
+                descriptor.value
+            ) as IDocResponseEntry[];
+            expect(stored).toEqual(
+                expect.arrayContaining([
+                    expect.objectContaining({
+                        httpStatus: HttpStatus.PAYLOAD_TOO_LARGE,
+                        statusCode: EnumRequestStatusCodeError.payloadTooLarge,
+                        messagePath: 'request.error.payloadTooLarge',
+                    }),
+                    expect.objectContaining({
+                        httpStatus: HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                        statusCode:
+                            EnumRequestStatusCodeError.unsupportedMediaType,
+                        messagePath: 'request.error.unsupportedMediaType',
+                    }),
+                ])
+            );
+        });
+
         it('documents the database kit error at the status its exception answers', () => {
             const descriptor: IMethodDescriptor = { value: vi.fn() };
 

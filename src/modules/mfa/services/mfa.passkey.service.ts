@@ -123,12 +123,12 @@ export class MfaPasskeyService {
     private async verifyAttestation(
         response: RegistrationResponseJSON,
         webAuthnChallenge: string
-    ): Promise<VerifiedRegistrationResponse> {
+    ): Promise<VerifiedRegistrationResponse | null> {
         const expectedOrigin = this.matchOrigin(
             response.response.clientDataJSON
         );
         if (expectedOrigin === null) {
-            throw new MfaPasskeyInvalidException();
+            return null;
         }
 
         try {
@@ -139,7 +139,7 @@ export class MfaPasskeyService {
                 expectedRPID: this.rpId,
             });
         } catch {
-            throw new MfaPasskeyInvalidException();
+            return null;
         }
     }
 
@@ -305,7 +305,7 @@ export class MfaPasskeyService {
             throw new MfaPasskeyLimitException();
         }
 
-        if (!verified.verified) {
+        if (verified === null || !verified.verified) {
             throw new MfaPasskeyInvalidException();
         }
 

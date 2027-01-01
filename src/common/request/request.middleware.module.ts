@@ -65,12 +65,12 @@ export class RequestMiddlewareModule implements NestModule {
                 RequestRequestIdMiddleware,
                 RequestRequestLogMiddleware,
                 RequestHelmetMiddleware,
-                RequestBodyParserMiddleware,
                 RequestCorsMiddleware,
                 RequestUrlVersionMiddleware,
                 RequestResponseTimeMiddleware,
                 RequestCustomLanguageMiddleware,
-                RequestCompressionMiddleware
+                RequestCompressionMiddleware,
+                RequestBodyParserMiddleware
             )
             .forRoutes('{*wildcard}');
     }

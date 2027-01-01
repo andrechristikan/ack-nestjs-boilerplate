@@ -3,6 +3,7 @@ import { ProjectDatabaseErrorContract } from '@modules/project/contracts/project
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { DatabaseUtil } from '@common/database/utils/database.util';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
 import type {
     IPaginationEqual,
     IPaginationQueryCursorParams,
@@ -35,6 +36,7 @@ export class ProjectRepository
         private readonly databaseService: DatabaseService,
         private readonly paginationService: PaginationService,
         protected override readonly databaseUtil: DatabaseUtil,
+        private readonly helperStringService: HelperStringService,
         private readonly configService: ConfigService
     ) {
         super();
@@ -164,7 +166,7 @@ export class ProjectRepository
         { name, description }: IProjectUpdate
     ): Promise<Project> {
         return tx.project.update({
-            where: { id: projectId },
+            where: { id: projectId, deletedAt: null },
             data: { name, description },
         });
     }
@@ -176,7 +178,7 @@ export class ProjectRepository
     ): Promise<Project> {
         try {
             return await tx.project.update({
-                where: { id: projectId },
+                where: { id: projectId, deletedAt: null },
                 data: {
                     slug,
                 },
@@ -192,7 +194,10 @@ export class ProjectRepository
         deletedAt: Date,
         deletedBy: string
     ): Promise<IProjectRef> {
-        const deletedSlugPattern = this.deletedSlugPattern;
+        const slug = this.helperStringService.fillPattern(
+            this.deletedSlugPattern,
+            { id: projectId }
+        );
         try {
             return await tx.project.update({
                 where: {
@@ -200,7 +205,7 @@ export class ProjectRepository
                     deletedAt: null,
                 },
                 data: {
-                    slug: deletedSlugPattern.replace('{id}', () => projectId),
+                    slug,
                     deletedAt,
                     deletedBy,
                 },
@@ -227,20 +232,25 @@ export class ProjectRepository
             take,
         });
 
-        const deletedSlugPattern = this.deletedSlugPattern;
         try {
-            await Promise.all(
-                projects.map(({ id }) =>
-                    client.project.update({
-                        where: { id, deletedAt: null },
-                        data: {
-                            slug: deletedSlugPattern.replace('{id}', () => id),
-                            deletedAt,
-                            deletedBy,
-                        },
-                    })
-                )
-            );
+            const updates = projects.map(({ id }) => {
+                const slug = this.helperStringService.fillPattern(
+                    this.deletedSlugPattern,
+                    { id }
+                );
+
+                return client.project.update({
+                    where: { id, deletedAt: null },
+                    data: {
+                        slug,
+                        deletedAt,
+                        deletedBy,
+                        updatedBy: deletedBy,
+                    },
+                });
+            });
+
+            await Promise.all(updates);
         } catch (error: unknown) {
             throw this.toException(error);
         }

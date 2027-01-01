@@ -29,10 +29,18 @@ export const AuthProviderNetworkErrorCodes: ReadonlySet<string> = new Set([
     'ENETUNREACH',
 ]);
 
-/** @public */
+/**
+ * The `name` of the error `jwks-rsa` throws; with another value, a JWKS endpoint that answers no usable key is not answered as `AuthProviderUnavailableException`.
+ *
+ * @public
+ */
 export const AuthJwksErrorName = 'JwksError';
 
-/** @public */
+/**
+ * The opening of the message `google-auth-library` throws when its certificate fetch fails; with another text, a timeout or an HTTP error of that fetch is not answered as `AuthProviderUnavailableException`.
+ *
+ * @public
+ */
 export const AuthGoogleCertificateErrorPrefix =
     'Failed to retrieve verification certificates';
 

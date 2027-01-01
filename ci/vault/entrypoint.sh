@@ -23,7 +23,8 @@ api_up() {
 echo "entrypoint: waiting for vault API..."
 until api_up; do sleep 1; done
 
-# Init once on a fresh volume. init.json lives on the volume, beside its data.
+# Init once on a fresh volume. init.json sits in the bind-mounted init folder
+# (/vault/init), not on the data volume.
 if vault status 2>/dev/null | grep -qE 'Initialized[[:space:]]+false'; then
   echo "entrypoint: initializing vault..."
   vault operator init -key-shares=1 -key-threshold=1 -format=json > "$VAULT_INIT_FILE_PATH"

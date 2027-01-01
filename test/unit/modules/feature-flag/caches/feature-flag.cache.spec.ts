@@ -2,6 +2,7 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import type { MockProxy } from 'vitest-mock-extended';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
 import type { IFeatureFlag } from '@modules/feature-flag/interfaces/feature-flag.interface';
 import { FeatureFlagCache } from '@modules/feature-flag/caches/feature-flag.cache';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
@@ -23,6 +24,7 @@ describe('FeatureFlagCache', () => {
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 FeatureFlagCache,
+                HelperStringService,
                 { provide: ConfigService, useValue: configService },
             ],
         }).compile();

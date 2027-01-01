@@ -898,6 +898,28 @@ describe('MfaPasskeyService', () => {
             ).not.toHaveBeenCalled();
         });
 
+        it('throws MfaPasskeyLimitException before the failed attestation at the passkeyMaxPerUser metadata, reading no credential', async () => {
+            mfaPasskeyRepository.countByUserId.mockResolvedValue(10);
+            vi.mocked(verifyRegistrationResponse).mockRejectedValue(
+                new Error('origin mismatch')
+            );
+
+            await expect(
+                service.assertRegistrable(
+                    'user-quartz',
+                    response,
+                    'challenge-stored'
+                )
+            ).rejects.toMatchObject({
+                module: 'mfa',
+                statusCode: EnumMfaStatusCodeError.passkeyLimit,
+            });
+
+            expect(
+                mfaPasskeyRepository.findOneByCredentialId
+            ).not.toHaveBeenCalled();
+        });
+
         it('passes on the failure of the passkeyMaxPerUser read', async () => {
             const failure = new Error('flag unavailable');
             featureFlagService.getMetadataNumber.mockRejectedValue(failure);

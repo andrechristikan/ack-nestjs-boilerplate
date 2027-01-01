@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ICacheLease } from '@common/cache/interfaces/cache.interface';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
 
 @Injectable()
 export class ApiKeyCache {
@@ -9,7 +10,10 @@ export class ApiKeyCache {
     private readonly leaseKeyPattern: string;
     private readonly leaseTtlInMs: number;
 
-    constructor(private readonly configService: ConfigService) {
+    constructor(
+        private readonly configService: ConfigService,
+        private readonly helperStringService: HelperStringService
+    ) {
         this.keyPattern = this.configService.get<string>(
             'auth.xApiKey.keyPattern'
         )!;
@@ -25,11 +29,13 @@ export class ApiKeyCache {
     }
 
     private buildApiKeyLeaseKey(key: string): string {
-        return this.leaseKeyPattern.replace('{key}', () => key);
+        return this.helperStringService.fillPattern(this.leaseKeyPattern, {
+            key,
+        });
     }
 
     buildApiKeyKey(key: string): string {
-        return this.keyPattern.replace('{key}', () => key);
+        return this.helperStringService.fillPattern(this.keyPattern, { key });
     }
 
     buildApiKeyLease(key: string): ICacheLease {

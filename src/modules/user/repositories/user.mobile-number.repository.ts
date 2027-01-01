@@ -3,6 +3,7 @@ import { DatabaseEmptyErrorContract } from '@common/database/contracts/database.
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { DatabaseUtil } from '@common/database/utils/database.util';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
 import {
     UserMobileNumberRefSelect,
     UserMobileNumberSummarySelect,
@@ -29,6 +30,7 @@ export class UserMobileNumberRepository
     constructor(
         private readonly databaseService: DatabaseService,
         protected override readonly databaseUtil: DatabaseUtil,
+        private readonly helperStringService: HelperStringService,
         private readonly configService: ConfigService
     ) {
         super();
@@ -145,15 +147,15 @@ export class UserMobileNumberRepository
         mobileNumberId: string,
         deletedAt: Date
     ): Promise<void> {
-        const deletedMobileNumberPattern = this.deletedMobileNumberPattern;
+        const number = this.helperStringService.fillPattern(
+            this.deletedMobileNumberPattern,
+            { id: mobileNumberId }
+        );
         try {
             await tx.userMobileNumber.update({
                 where: { id: mobileNumberId, userId, deletedAt: null },
                 data: {
-                    number: deletedMobileNumberPattern.replace(
-                        '{id}',
-                        () => mobileNumberId
-                    ),
+                    number,
                     deletedAt,
                     deletedBy: userId,
                 },
@@ -173,23 +175,25 @@ export class UserMobileNumberRepository
             select: UserMobileNumberRefSelect,
         });
 
-        const deletedMobileNumberPattern = this.deletedMobileNumberPattern;
         try {
-            await Promise.all(
-                mobileNumbers.map(({ id }) =>
-                    tx.userMobileNumber.update({
-                        where: { id, deletedAt: null },
-                        data: {
-                            number: deletedMobileNumberPattern.replace(
-                                '{id}',
-                                () => id
-                            ),
-                            deletedAt,
-                            deletedBy: userId,
-                        },
-                    })
-                )
-            );
+            const updates = mobileNumbers.map(({ id }) => {
+                const number = this.helperStringService.fillPattern(
+                    this.deletedMobileNumberPattern,
+                    { id }
+                );
+
+                return tx.userMobileNumber.update({
+                    where: { id, deletedAt: null },
+                    data: {
+                        number,
+                        deletedAt,
+                        deletedBy: userId,
+                        updatedBy: userId,
+                    },
+                });
+            });
+
+            await Promise.all(updates);
         } catch (error: unknown) {
             throw this.toException(error);
         }

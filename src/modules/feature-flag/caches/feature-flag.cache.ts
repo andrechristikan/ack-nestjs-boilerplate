@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ICacheLease } from '@common/cache/interfaces/cache.interface';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
 
 @Injectable()
 export class FeatureFlagCache {
@@ -9,7 +10,10 @@ export class FeatureFlagCache {
     private readonly leaseKeyPattern: string;
     private readonly leaseTtlInMs: number;
 
-    constructor(private readonly configService: ConfigService) {
+    constructor(
+        private readonly configService: ConfigService,
+        private readonly helperStringService: HelperStringService
+    ) {
         this.keyPattern = this.configService.get<string>(
             'featureFlag.keyPattern'
         )!;
@@ -25,11 +29,13 @@ export class FeatureFlagCache {
     }
 
     private buildFeatureFlagLeaseKey(key: string): string {
-        return this.leaseKeyPattern.replace('{key}', () => key);
+        return this.helperStringService.fillPattern(this.leaseKeyPattern, {
+            key,
+        });
     }
 
     buildFeatureFlagKey(key: string): string {
-        return this.keyPattern.replace('{key}', () => key);
+        return this.helperStringService.fillPattern(this.keyPattern, { key });
     }
 
     buildFeatureFlagLease(key: string): ICacheLease {

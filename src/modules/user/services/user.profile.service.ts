@@ -64,7 +64,10 @@ export class UserProfileService {
     }
 
     private createPhotoScopePrefix(userId: string): string {
-        return this.photoScopePrefixPattern.replace('{userId}', () => userId);
+        return this.helperStringService.fillPattern(
+            this.photoScopePrefixPattern,
+            { userId }
+        );
     }
 
     private isPhotoProfileKeyOwned(userId: string, key: string): boolean {

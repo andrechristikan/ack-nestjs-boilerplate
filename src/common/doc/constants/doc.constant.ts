@@ -24,6 +24,16 @@ export const DocGlobalErrors: IDocResponseEntry[] = [
         messagePath: 'http.clientError.requestTimeOut',
     },
     {
+        httpStatus: HttpStatus.PAYLOAD_TOO_LARGE,
+        statusCode: EnumRequestStatusCodeError.payloadTooLarge,
+        messagePath: 'request.error.payloadTooLarge',
+    },
+    {
+        httpStatus: HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+        statusCode: EnumRequestStatusCodeError.unsupportedMediaType,
+        messagePath: 'request.error.unsupportedMediaType',
+    },
+    {
         httpStatus: HttpStatus.UNPROCESSABLE_ENTITY,
         statusCode: EnumRequestStatusCodeError.validation,
         messagePath: 'request.error.validation',

@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@generated/prisma-client/client';
-import { EnumDatabaseAuditField } from '@common/database/enums/database.enum';
+import {
+    EnumDatabaseAuditField,
+    EnumDatabaseExtensionName,
+} from '@common/database/enums/database.enum';
 import { DatabaseUnavailableException } from '@common/database/exceptions/database.unavailable.exception';
 import type {
     IDatabaseExtension,
@@ -121,7 +124,7 @@ export class DatabaseExtensionFactory {
 
     buildUnavailable(): IDatabaseUnavailableExtension {
         return Prisma.defineExtension({
-            name: 'unavailable',
+            name: EnumDatabaseExtensionName.unavailable,
             query: {
                 $allOperations: async ({ args, query }) => {
                     try {
@@ -141,7 +144,7 @@ export class DatabaseExtensionFactory {
         const getNow = (): Date => this.helperDateService.now();
 
         return Prisma.defineExtension({
-            name: 'audit-actor',
+            name: EnumDatabaseExtensionName.auditActor,
             query: {
                 $allModels: {
                     create: async ({ model, args, query }) => {

@@ -3,6 +3,7 @@ import type { TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import type { MockProxy } from 'vitest-mock-extended';
 import type { ApiKey } from '@generated/prisma-client/client';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
 import { ApiKeyCache } from '@modules/api-key/caches/api-key.cache';
 import { buildApiKey } from '@test/unit/helpers/test.unit.request.helper';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
@@ -24,6 +25,7 @@ describe('ApiKeyCache', () => {
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 ApiKeyCache,
+                HelperStringService,
                 { provide: ConfigService, useValue: configService },
             ],
         }).compile();
