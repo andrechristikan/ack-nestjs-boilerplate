@@ -102,7 +102,7 @@ First failing spec: <the item's line, or none>
 Decisions to honor: <the plan's line>
 ```
 
-3. Then one new `reviewer` takes the same lines filled in again, `snapshot.sh` run again for the second id of `Base`, and `Fixed: <the numbers>`. A check still red repeats step 2, and after two `coder` dispatches takes Build step 4's `debugger` route. A finding still open goes to the owner with `AskUserQuestion`: the answer is its `**Owner:**` line, and one kept or changed repeats step 2.
+3. Then one new `reviewer` takes the same lines filled in again, `snapshot.sh` run again for the second id of `Base`, `Rules to read` over the paths the fix changed, and `Fixed: <the numbers>`. A check still red repeats step 2, and after two `coder` dispatches takes Build step 4's `debugger` route. A finding still open goes to the owner with `AskUserQuestion`: the answer is its `**Owner:**` line, and one kept or changed repeats step 2.
 4. A finding whose **Route** reads `owner` stays open for `/ack-review`, and the build goes on.
 5. With no open red result in the ticket's section, one for `/ack-doc` aside, and no open `coder` finding, set the ticket's first line to `Status: done` and its plan row's `Status` to `done`, and tell the owner `<n>/<total>`.
 

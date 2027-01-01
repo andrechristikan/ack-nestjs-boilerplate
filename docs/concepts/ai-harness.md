@@ -151,6 +151,7 @@ flowchart TB
 - `.scratch/quick/<slug>.md`: a `/ack-quick` pin.
 - `.scratch/requirements/harness-<slug>.md` and `doc-<slug>.md`: a requirement settled for a later `/ack-harness` or `/ack-doc` run.
 - `.scratch/pr/pr-<slug>.md`, `pr-comment-<slug>.md`, and `version-<slug>.md`: a pull request description, a pull request comment or review reply, and release notes.
+- `.scratch/trace.jsonl`: one JSON line per record `trace.sh` has shown ([Rules and Hooks](#rules-and-hooks)).
 
 The first line of a spec, a plan, and a ticket is `Status: ready-for-agent`, then `Status: approved` on the owner's yes; a built ticket's is `Status: done`. A platform issue is created only when the owner asks for one.
 
@@ -177,6 +178,11 @@ The first line of a spec, a plan, and a ticket is `Status: ready-for-agent`, the
 - `.claude/rules/*.md` state what the code must do. Each loads by file path; five bind every file.
 - `bash .claude/hooks/rules.sh <path>...` prints the rules that bind a path.
 - Each hook, when it runs, and what it does is in [Hooks][ref-doc-ai-harness-reference-hooks].
+- `trace.sh` shows the owner which rules, ADRs, and skills each agent, and the session itself, had whole in context:
+    - It builds the record from the transcript, not from the agent's own report.
+    - The block of an agent the session waits for shows when the agent ends. The block of a background agent shows at the next `Agent` call or when the session next stops.
+    - A rule the dispatch pasted that the agent did not read whole is listed as `not read`. It blocks nothing.
+    - The record proves that a text was read, not that it was followed: `reviewer` judges that.
 - `harness` alone writes `.claude/`, `.mcp.json`, `AGENTS.md`, the Copilot digest, `.github/CODEOWNERS`, `docs/agents/`, and `docs/adr/`, and `harness` and `writer` alone write the harness pages: `guard-write.sh` denies an Edit or Write from every other caller.
 - `.claude/settings.json` turns off the user-level plugins, `caveman` included: the project depends on none, and the `/ack-*` flow is the only workflow.
 - `.claude/settings.json` also denies `npm`, `yarn`, `git stash`, `gh auth token`, the `Monitor` and `Workflow` tools, and the built-in `Explore` agent, whose place the project's `explore` takes.

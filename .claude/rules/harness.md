@@ -16,7 +16,7 @@ Where a sentence lives, final state only, and language: `authoring.md`.
 
 `harness` alone writes `.claude/**`, `.mcp.json`, `AGENTS.md`, `.github/copilot-instructions.md`, `.github/CODEOWNERS`, `docs/agents/**`, and `docs/adr/**`, and `harness` and `writer` alone write `docs/*/ai-harness.md`, whatever tool writes them (`.claude/hooks/guard-write.sh` holds Edit and Write).
 
-A hook denies, asks, checks, or gives an agent the text of a skill its file cites. No hook or launcher rewrites a file or a configured value.
+A hook denies, asks, checks, records what an agent or the session read, or gives an agent the text of a skill its file cites. No hook or launcher rewrites a file or a configured value.
 
 A form a guard judges has a case, written before the pattern, in `.claude/evals/guard-bash.jsonl` for `.claude/hooks/guard-bash.sh`, in `.claude/evals/guard-write.jsonl` for `.claude/hooks/guard-write.sh`, and in `.claude/evals/guard-pin.jsonl` for `.claude/hooks/jev.sh guard`; `check.sh` feeds each case to its guard and runs none.
 

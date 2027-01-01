@@ -89,8 +89,8 @@ Rules to read: <the output of bash .claude/hooks/rules.sh over the changed paths
 Decisions to honor: <the pin's line>
 ```
 
-1. Read the hand-back as `.claude/skills/ack-build/SKILL.md`, Review, step 1, reads a ticket's section. A red result takes its steps 2 and 3, its pin copied from the hand-back. Every new `reviewer` takes the lines above.
-2. A finding whose **Route** reads `coder` goes to one `coder` dispatch, its files, cause, and change as the pin, then to one `reviewer` dispatch with the same lines, `snapshot.sh` run again for the second id of `Base`, and `Fixed: <the finding>`. One whose **Route** reads `owner`, or one still open, goes to the owner with `AskUserQuestion`.
+1. Read the hand-back as `.claude/skills/ack-build/SKILL.md`, Review, step 1, reads a ticket's section. A red result takes its steps 2 and 3, its pin copied from the hand-back. Every new `reviewer` takes the lines above, with the changes its step names.
+2. A finding whose **Route** reads `coder` goes to one `coder` dispatch, its files, cause, and change as the pin, then to one `reviewer` dispatch with the same lines, `snapshot.sh` run again for the second id of `Base`, `Rules to read` over the paths the fix changed, and `Fixed: <the finding>`. One whose **Route** reads `owner`, or one still open, goes to the owner with `AskUserQuestion`.
 3. A green review of a `<work>-p<N>` pin: mark its `orchestration.md` row done.
 
 ## Hand back

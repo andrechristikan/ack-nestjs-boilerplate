@@ -5,7 +5,7 @@ The owner-typed skills of one feature run in one session. Each skill starts from
 ## Considered Options
 
 - A fresh session per command: the owner settles a feature in one conversation.
-- A hook that suggests `/compact` at a skill boundary: a hook here denies, asks, checks, or gives an agent a skill's text, and a suggestion is none of these.
+- A hook that suggests `/compact` at a skill boundary: a hook here denies, asks, checks, records what was read, or gives an agent a skill's text, and a suggestion is none of these.
 - A hook that blocks the command: the owner decides when a summary is safe.
 - A lower automatic compaction threshold: it can fall in the middle of a skill.
 - A session model per phase: the main session runs on opus, high.
