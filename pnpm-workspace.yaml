@@ -14,3 +14,4 @@ allowBuilds:
     unrs-resolver: true
 overrides:
     '@vvago/vale>tar': ^8.2.2
+    '@prisma/config>effect': ^3.22.1
