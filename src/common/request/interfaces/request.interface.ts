@@ -2,7 +2,10 @@ import type { Request } from 'express';
 import type { GeoLocation, UserAgent } from '@generated/prisma-client/client';
 import { EnumRequestThrottleRoute } from '@common/request/enums/request.enum';
 
-export interface IRequestApp extends Omit<Request, 'user'> {
+export interface IRequestApp extends Omit<
+    Request<Record<string, string>>,
+    'user'
+> {
     id: string;
     correlationId: string;
 }

@@ -13,4 +13,4 @@ allowBuilds:
     protobufjs: true
     unrs-resolver: true
 overrides:
-    '@vvago/vale>tar': ^8.0.0
+    '@vvago/vale>tar': ^8.2.2
