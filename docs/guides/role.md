@@ -30,9 +30,9 @@ This guide shows how to add a role with its own permissions, for a developer who
 
 - A running API, seeded ([Seed Guide][ref-doc-guide-seed]), and the seeded default API key, sent as `<key>:<secret>` ([Seeded rows][ref-doc-reference-database-apikey]).
 - An access token of an actor that outranks the role you create. Log in as `superadmin@mail.com` with `POST /api/v1/public/user/login/credential`; its local password is in [Seeded rows][ref-doc-reference-database-user]. The seeded `superadmin` role (type `superAdmin`) outranks every type. An `admin` outranks only the `user` type, and a `user`-type role holds no policies.
-- The actor's role holds the abilities the routes check. Every role and policy route checks the `role` subject: `read` and `create` to create a role or a policy, `read` and `update` to change one, and `read` and `delete` to delete one. Step 3 also needs `user: [read, create]`. The seeded `admin` and `superadmin` roles hold them.
+- The actor's role holds the abilities the routes check. Every role and policy route checks the `role` subject: `read` and `create` to create a role or a policy, `read` and `update` to change one, and `read` and `delete` to delete one. Step 3 also needs `user: [read, create]`. The seeded `admin` role holds them, and a `superAdmin` passes every check with no policy rows.
 - SES keys of a real AWS account, because creating a user sends the account its temporary password. With a random value in each required SES key the application boots and the email fails ([Dependencies][ref-doc-concept-dependencies]).
-- The subjects and actions the new role needs. The subjects are `all`, `apiKey`, `role`, `user`, `session`, `activityLog`, `passwordHistory`, `termPolicy`, `featureFlag`, `device`, `workspace`, `project`, and `analytic`. The actions are `manage`, `read`, `create`, `update`, and `delete`.
+- The subjects and actions the new role needs, named as in [Policies and CASL abilities][ref-doc-concept-authorization-policies].
 
 ## Steps
 
@@ -144,7 +144,7 @@ This guide shows how to add a role with its own permissions, for a developer who
 
     An unknown `roleId` answers `RoleNotFoundException` (404, `50500`). The system list, `GET /api/v1/system/role/<roleId>/policy/list` with a system API key, pages the same rows by cursor and answers the same 404.
 
-2. Log in as the new user with the emailed temporary password, which lasts `auth.password.temporaryExpiresInMs` (3 days). The user has no acceptance row, so accept `termsOfService` and `privacy` through `POST /api/v1/shared/user/term-policy/accept` with `{ "type": ... }`, or every guarded route answers `51503`. Then call a route that checks an ability the role holds. It answers 200.
+2. Log in as the new user with the emailed temporary password, which lasts `auth.password.temporaryExpiresInMs` (3 days). The user has no acceptance row, so accept `termsOfService` and `privacy` through `POST /api/v1/shared/user/term-policy/accept` with `{ "type": ... }`, or every route with `@TermPolicyAcceptanceProtected()` answers `51503`. Then call a route that checks an ability the role holds. It answers 200.
 3. Call a route that checks an ability the role lacks. It answers `PolicyForbiddenException` (403, `51100`) with this body:
 
     ```json
@@ -178,6 +178,7 @@ The rank rule applies to every write on the role, its policies, and the user cre
 <!-- REFERENCES -->
 
 [ref-doc-concept-authorization]: ../concepts/authorization.md
+[ref-doc-concept-authorization-policies]: ../concepts/authorization.md#policies-and-casl-abilities
 [ref-doc-concept-user]: ../concepts/user.md
 [ref-doc-concept-dependencies]: ../concepts/dependencies.md#required-object-storage-and-aws-ses
 [ref-doc-guide-route-protection]: route-protection.md

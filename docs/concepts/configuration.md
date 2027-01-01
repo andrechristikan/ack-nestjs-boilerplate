@@ -71,15 +71,18 @@ ConfigModule.forRoot({
 - A field takes one of these shapes:
     - A boolean is `RequestBooleanStringSchema`: exactly `true` or `false`.
     - An encryption root is `HelperEncryptionSecretSchema`: 64 base64url characters.
-    - A port is an integer.
+    - A port is an integer, and a Sentry sample rate is a number from 0 to 1.
+    - A required text value is `z.string().min(1)`.
+    - A URL is `z.url()`, or `RequestUrlNoTrailingSlashSchema` where the value takes no trailing slash.
+    - A sender address is `RequestEmailSchema`.
     - An enum value is a `z.enum` over its enum, so a typo fails by name.
-    - A third-party key is an optional-env schema, a `RequestOptionalEnv*Schema` from `src/common/request/validations/request.optional-env.validation.ts` or one an owner declares, such as `AwsOptionalEnvSesIdentityArnSchema`: an absent value and a blank line both parse to `null` in the schema's result, and a set value must meet its format.
+    - An optional key is an optional-env schema, a `RequestOptionalEnv*Schema` from `src/common/request/validations/request.optional-env.validation.ts` or one an owner declares, such as `AwsOptionalEnvSesIdentityArnSchema`: an absent value and a blank line both parse to `null` in the schema's result, and a set value must meet its format.
 - A `superRefine` on the schema adds the rules that span keys: a triggered integration requires its group ([Integration triggers][ref-doc-reference-configuration-triggers]), the passkey origins take fixed shapes, and the deployed-environment rules in [Variables set by hand][ref-doc-production-variables].
 - A failed validation stops the boot. The error reaches `bootstrapFailed`, which logs one `fatal` line, reports to Sentry when `SENTRY_DSN` is set, and exits with code 1. `src/migration.ts` runs the same handler for a seed command.
 
 ## Config factories
 
-Each file in `src/configs/` is one namespace: an `IConfig<Namespace>` interface and a default export `registerAs('<camelNamespace>', ...)`. This excerpt is from `src/configs/database.config.ts`:
+Each `*.config.ts` file in `src/configs/` is one namespace: an `IConfig<Namespace>` interface and a default export `registerAs('<camelNamespace>', ...)`. This excerpt is from `src/configs/database.config.ts`:
 
 ```typescript
 export default registerAs('database', (): IConfigDatabase => {
@@ -96,8 +99,10 @@ export default registerAs('database', (): IConfigDatabase => {
 ```
 
 - A factory reads `process.env` directly and parses no schema. The schema's role is validation: NestJS does not write its parsed result back over a key `process.env` already holds, so a factory sees the raw string, and the optional-key read below turns a blank into `null` a second time.
+- No file in `src/configs/` imports from `@modules`.
 - The read shapes are fixed:
     - A required key is `process.env.KEY!`.
+    - An enum is `process.env.KEY` cast to its enum, such as `APP_ENV` as `EnumAppEnvironment`.
     - A boolean is `process.env.KEY === 'true'`.
     - A number is `Number(process.env.KEY!)`.
     - A list is `split(',')`, trimmed, with empty entries filtered out.
@@ -110,28 +115,29 @@ export default registerAs('database', (): IConfigDatabase => {
 ## Reading config
 
 - Only `src/configs/` reads `process.env`. `src/instrument.ts` loads `.env` into it, and `src/bootstrap.ts` writes `NODE_ENV` and `TZ`. Every other file injects `ConfigService`.
-- A class reads each key once, in its constructor, into a `private readonly` field named from the key path. This excerpt is from `src/modules/feature-flag/caches/feature-flag.cache.ts`:
+- A class reads each key once, in its constructor, into a `readonly` field named from the key path, `private` unless another class reads it. This excerpt is from `src/modules/feature-flag/caches/feature-flag.cache.ts`:
 
 ```typescript
 this.keyPattern = this.configService.get<string>('featureFlag.keyPattern')!;
 ```
 
-- A module `useFactory`, a queue options factory, `bootstrap.ts`, `configure.ts`, and `swagger.ts` read where they build.
+- A module `useFactory`, a queue options factory, the storage disk factory, `bootstrap.ts`, `configure.ts`, and `swagger.ts` read where they build. `OutboxProcessorBase`, which has no constructor, reads `logger.redactMaxDepth` where it uses it.
 - `src/instrument.ts` runs before NestJS exists. It imports `dotenv/config` and calls the `app`, `logger`, and `sentry` factories on the unvalidated environment, so Sentry initializes from raw values.
 
 ## Pattern placeholders
 
-A config value ending in `Pattern` is a template with `{token}` placeholders: cache and Redis keys, job idempotency keys, object key prefixes and paths, email links, export file names, the OpenAPI JSON URL, the personal workspace name, nonces, and the values a deletion writes over a slug, an email, a username, or a mobile number. The consumer fills it where it uses it.
+A config value ending in `Pattern` is a template with `{token}` placeholders: cache and Redis keys, job idempotency keys, object key prefixes and paths, email links, export file names, the OpenAPI JSON URL, the personal workspace name, nonces, and the values a deletion writes over a slug, a personal workspace name, an email, a username, or a mobile number. The consumer fills it where it uses it, through `HelperStringService.fillPattern(pattern, values)`, whatever the number of tokens.
 
-- One placeholder: `String.prototype.replace('{name}', () => value)`. The function form stops a value containing `$&` or `$1` from being read as a replacement pattern.
-- Two or more placeholders: `HelperStringService.fillPattern(pattern, values)`. It scans the pattern once, so a substituted value is never read as a token again.
+- `fillPattern` scans the pattern once, so a substituted value is never read as a token, and a value containing `$&` or `$1` stays literal.
 - A token with no supplied value throws `HelperPatternTokenMissingException` (52202, HTTP 500). The 500 body reads "Something went wrong. Please try again later." and names no token. The missing token is the exception's `token` field, which neither the response body nor the `err` field of the log record carries.
 
-This method from `src/modules/feature-flag/caches/feature-flag.cache.ts` fills the one `{key}` placeholder of `featureFlag.leaseKeyPattern` with the function form:
+This method from `src/modules/feature-flag/caches/feature-flag.cache.ts` fills the one `{key}` placeholder of `featureFlag.leaseKeyPattern`:
 
 ```typescript
 private buildFeatureFlagLeaseKey(key: string): string {
-    return this.leaseKeyPattern.replace('{key}', () => key);
+    return this.helperStringService.fillPattern(this.leaseKeyPattern, {
+        key,
+    });
 }
 ```
 

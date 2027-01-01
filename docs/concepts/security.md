@@ -48,14 +48,14 @@ flowchart TB
     ROUTE --> STORE
     RG -->|user counter| STORE
     STORE --> REDIS[("Cache Redis<br/>sliding window counters")]
-    DEFAULT -.->|limit breached| BLOCK["429 with Retry-After"]
+    DEFAULT -.->|limit breached| BLOCK["429 with retry-after"]
     ROUTE -.->|limit breached| BLOCK
     RG -.->|limit breached| BLOCK
 ```
 
 - Every API response carries the security headers, and every route sits behind the per-IP rate limit. The Swagger documentation routes carry two headers and no rate limit. A route adds a stricter tier or a per-user limit by decorator.
 - The allowed origins are an explicit list. The boot refuses a wildcard origin and an unset trusted proxy list in production.
-- A route can be limited to one environment, and every handler has a time limit.
+- A route can be limited to a list of environments, and every handler has a time limit.
 - Secrets, tokens, and one-time codes are hashed or encrypted before they are stored, and the algorithms are fixed in the helper kit.
 - Controls in the authentication area follow the OWASP Application Security Verification Standard 5.0, level 2.
 
@@ -63,12 +63,12 @@ flowchart TB
 
 `RequestHelmetMiddleware` runs on every route and sets the headers below. The API answers JSON and file downloads, never a browsing document, so the options hold the headers that still apply to those bodies and turn off the ones that govern how a browser renders a page.
 
-This method from `src/common/request/middlewares/request.helmet.middleware.ts` sets `Cache-Control` and passes the Helmet options that produce the headers below:
+This method from `src/common/request/middlewares/request.helmet.middleware.ts` sets `cache-control` and passes the Helmet options that produce the headers below:
 
 ```typescript
 use(req: Request, res: Response, next: NextFunction): void {
     res.setHeader(
-        EnumRequestHeader.cacheControl,
+        EnumResponseHeader.cacheControl,
         RequestHelmetCacheControlHeaderValue
     );
     helmet({
@@ -96,8 +96,8 @@ use(req: Request, res: Response, next: NextFunction): void {
 }
 ```
 
-- `Cache-Control: no-store`
-- `Content-Security-Policy: default-src 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'`
+- `cache-control: no-store`
+- `Content-Security-Policy: default-src 'none';base-uri 'none';object-src 'none';frame-ancestors 'none'`
 - `Referrer-Policy: no-referrer`
 - `Cross-Origin-Resource-Policy: same-origin`
 - `Strict-Transport-Security: max-age=31536000; includeSubDomains`
@@ -108,7 +108,7 @@ use(req: Request, res: Response, next: NextFunction): void {
 
 - `Strict-Transport-Security` is the one value driven by config: `request.helmet.maxAgeInSeconds` is the `max-age`, and `request.helmet.includeSubDomainsEnabled` and `request.helmet.preloadEnabled` add the two directives.
 - The Cross-Origin-Opener-Policy, Origin-Agent-Cluster, DNS-prefetch-control, and X-XSS-Protection headers are off.
-- No response carries `X-Powered-By`: `configure(app)` disables it in Express, and the Helmet options set `xPoweredBy: false`.
+- No response carries `X-Powered-By`: `configure(app)` disables it in Express, and the `xPoweredBy: false` Helmet option tells Helmet to leave the header alone.
 - The Swagger routes register before the module middleware, so `src/swagger.ts` sets a CSP that allows the Swagger UI assets (`RequestHelmetCspDocDirectives`) and the same referrer policy on the documentation prefix itself. Those two are the only security headers the Swagger routes carry. The documentation is built only outside production.
 - The Swagger routes are no NestJS controllers, so the global throttle guards never run on them: they have no rate limit.
 
@@ -124,7 +124,7 @@ Three limiters run independently on a request. Each keeps its own counter, its o
 - `RequestThrottleDefaultGuard` and `RequestThrottleRouteGuard` are global guards, so a flood is rejected before any guard a route mounts does its work, a database read included.
 - `RequestThrottleUserGuard` is mounted by the decorator on the handler, directly above the JWT decorator, so it runs after the JWT guard. It counts by the acting user id that the JWT guard stored, and it throws `RequestContextMissingException` when no user id is stored.
 - The `route` tracker is `{tier}:{Controller}.{handler}:{ip}`, so the same client has a separate counter on each handler.
-- `RequestThrottleDefaultGuard` extends the `@nestjs/throttler` guard, which counts the hit through the storage service and writes the default limiter's headers. `RequestThrottleService.evaluate` does the same for the `route` and `user` limiters: it counts the hit, sets `Retry-After`, throws `ThrottlerException` on a block, and writes the rate-limit headers. `AppHttpFilter` renders the exception as a 429.
+- `RequestThrottleDefaultGuard` extends the `@nestjs/throttler` guard, which counts the hit through the storage service and writes the default limiter's headers. `RequestThrottleService.evaluate` does the same for the `route` and `user` limiters: it counts the hit, sets `retry-after`, throws `ThrottlerException` on a block, and writes the rate-limit headers. `AppHttpFilter` renders the exception as a 429.
 
 The client IP is `req.ip` under Express `trust proxy`, which `configure(app)` sets from `app.http.trustedProxies` (`APP_HTTP_TRUSTED_PROXIES`).
 
@@ -147,8 +147,8 @@ blockKeyPattern: 'Request:Throttle:Block:{name}:{tracker}',
 sequenceKeyPattern: 'Request:Throttle:Seq:{name}:{tracker}',
 ```
 
-- The `@nestjs/throttler` guard behind the default limiter writes `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset`. `RequestThrottleService.evaluate` writes the same three with a `-route` or `-user` suffix.
-- `Retry-After` is unsuffixed, in seconds, and set when any limiter blocks. A blocked request carries `Retry-After` and no `X-RateLimit-*` headers of the limiter that blocked it; a limiter that already admitted the request leaves its headers on the response.
+- The `@nestjs/throttler` guard behind the default limiter writes `x-ratelimit-limit`, `x-ratelimit-remaining`, and `x-ratelimit-reset`. `RequestThrottleService.evaluate` writes the same three with a `-route` or `-user` suffix.
+- `retry-after` is unsuffixed, in seconds, and set when any limiter blocks. A blocked request carries `retry-after` and no `x-ratelimit-*` headers of the limiter that blocked it; a limiter that already admitted the request leaves its headers on the response.
 - All of them are in `request.cors.exposedHeaders`, so a browser client can read them across origins.
 - A Redis error in the storage throws `RedisUnavailableException`, which answers 503 ([Dependencies][ref-doc-dependencies-required]): the cache Redis is a required dependency and it is down. A script reply in an unexpected shape means Redis answered, so the limiter logs a warning and lets the request through: a counting fault refuses no traffic.
 
@@ -161,8 +161,10 @@ sequenceKeyPattern: 'Request:Throttle:Seq:{name}:{tracker}',
 - A pattern is a host, optionally with a scheme and a port. A pattern with no scheme matches `http` and `https`. A pattern with no port matches the default port of the scheme, so `example.com` does not match `example.com:3000`.
 - A pattern of the form `*.example.com` matches any subdomain and the base domain.
 - A `*` entry allows every origin and turns credentials off. Any other list allows credentials. The boot refuses `*` in production.
-- The allowed methods, allowed request headers, exposed response headers, and the preflight `max-age` (one day) come from `request.cors`. A preflight answers 204.
-- A new `x-*` header the API reads or writes is added to the allowed or exposed list in `src/configs/request.config.ts`.
+- The allowed methods, allowed request headers, exposed response headers, and the preflight `max-age` (one day) come from `request.cors`. A preflight that passes the origin check answers 204.
+- The allowed request headers include `sentry-trace` and `baggage`, which a browser client that traces with Sentry sends.
+- The exposed response headers include `content-disposition` and `x-response-time`, so a browser client reads the file name of a download and the handling time.
+- A new header that a cross-origin browser client sends or reads is a member of `EnumRequestHeader` or `EnumResponseHeader` and is listed in the allowed or exposed list in `src/configs/request.config.ts`.
 
 ## Environment protection
 
@@ -180,14 +182,20 @@ sequenceKeyPattern: 'Request:Throttle:Seq:{name}:{tracker}',
 
 ## Cryptography used
 
-Every use of `node:crypto` goes through the `Helper*` services in `src/common/helper/`, which wrap it. JWT signing and verification are the one exception: `AuthJwtService` calls `JwtService` of `@nestjs/jwt`, and the Passport strategies verify tokens against the JWKS.
+Every use of `node:crypto` in the application goes through the `Helper*` services in `src/common/helper/`, which wrap it. The protocol cryptography runs in libraries:
+
+- `AuthJwtService` signs tokens with `JwtService` of `@nestjs/jwt`, and the Passport strategies verify them against the JWKS.
+- `google-auth-library` verifies a Google ID token.
+- `otplib` generates and checks authenticator codes.
+- `@simplewebauthn/server` builds the passkey options and verifies the passkey responses.
 
 - Access tokens are signed with ES256 (ECDSA with SHA-256), live one hour, and verify against a JWKS ([RFC 7518][ref-rfc-7518], [RFC 7519][ref-rfc-7519]).
 - Refresh tokens are signed with ES512 (ECDSA with SHA-512), live 30 days, and verify against a JWKS. The two token kinds have separate keys and algorithms, so a key for one never verifies the other.
 - Passwords and backup codes are hashed with argon2id: 19 MiB of memory, 2 passes, 1 lane, a 16-byte salt, and a 32-byte tag.
-- Authenticator codes are TOTP with SHA-1, 6 digits, a 30-second period, and one step of drift ([RFC 6238][ref-rfc-6238]).
-- Verification tokens, reset tokens, session `jti` digests, challenge tokens, and API key hashes are stored as SHA-256 digests, and a digest is compared with `timingSafeEqual`.
-- Every generated token, code, and secret draws from `randomBytes` or `randomInt` of `node:crypto`, except the authenticator (TOTP) secret, which `generateSecret` of `otplib` draws through its own crypto plugin.
+- Authenticator codes are TOTP with SHA-1, 6 digits, a 30-second period, and one step of drift into the past: a code of the current or the previous step is accepted ([RFC 6238][ref-rfc-6238]).
+- Verification tokens, reset tokens, invite tokens, social login nonces, session `jti` values, MFA challenge tokens, and API key credentials are stored as SHA-256 digests.
+- A digest compared in application code (the session `jti` and the API key) goes through `HelperHashService.sha256Compare`, which uses `timingSafeEqual`. A verification, reset, invite, or MFA challenge token, or a social login nonce, is found by an equality query on its digest.
+- Every generated token, code, and secret draws from `randomBytes` or `randomInt` of `node:crypto`, except two that a library draws itself: the authenticator (TOTP) secret, from `generateSecret` of `otplib`, and the passkey challenge, from the option generators of `@simplewebauthn/server`.
 - A value that must be read back is encrypted with AES-256-GCM, described below. A value that is only compared is stored as its digest.
 - `MFA_TOTP_ENCRYPTION_SECRET` seals the authenticator (TOTP) secrets. `APP_ENCRYPTION_SECRET` seals everything else that is encrypted: pagination cursors, notification payloads (the recipient email address, mobile number, device tokens, temporary passwords, links, and one-time codes), the push token of an MFA challenge, the social provider token, and the email address of an admin import row.
 - An encrypted value gets its own key. `HelperEncryptionService.aes256Encrypt` derives a 32-byte key with HKDF-SHA-256 from the root secret, a random 16-byte salt, and a purpose string. It uses a random 12-byte IV and a 16-byte authentication tag, and it binds a context string as authenticated data.

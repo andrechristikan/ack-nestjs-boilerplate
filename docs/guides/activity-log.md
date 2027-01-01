@@ -167,7 +167,7 @@ This guide shows how to record a new audited action, for a developer who adds an
 
     The spec asserts the effect added on the `tx`, with the action, the owner, and the metadata.
 
-2. Boot the application with `pnpm start:dev` and trigger the action as one seeded account on another, such as `admin@mail.com` acting on `user@mail.com` (password `aaAA@123`, [Seeded rows][ref-doc-reference-database-user]).
+2. Boot the application with `pnpm start:dev` and trigger the action as one seeded account on another, such as `admin@mail.com` acting on `user@mail.com` (password `aaAA@123`, [Seeded rows][ref-doc-reference-database-user]). The seed gives each account only its own personal workspace, so a workspace pair needs `user@mail.com` to join the workspace of `admin@mail.com` first, through an invite ([Workspace][ref-doc-concept-workspace-invites]).
 3. Open BullBoard at `http://localhost:3010` ([Installation][ref-doc-installation]). The `activityLog` queue shows one `createMany` job per entry that completes (a pair travels as two jobs, each holding one row), and the `ActivityLogs` collection holds the rows with their descriptions in the default language.
 4. Log in as the affected user (`user@mail.com`) with the seeded default API key ([Seeded rows][ref-doc-reference-database-api-key]). The request body takes `email`, `password`, `from` (`website` or `mobile`), and a `device` with a `fingerprint` of 32 to 128 characters and a `platform` (`ios`, `android`, or `web`):
 
@@ -279,6 +279,7 @@ This guide shows how to record a new audited action, for a developer who adds an
 
 [ref-doc-concept-activity-log]: ../concepts/activity-log.md
 [ref-doc-concept-queue]: ../concepts/queue.md#outbox-row-in-the-transaction
+[ref-doc-concept-workspace-invites]: ../concepts/workspace.md#invites
 [ref-doc-concept-analytic-activity]: ../concepts/analytic.md#metrics-fed-by-the-activity-log
 [ref-doc-reference-activity-log]: ../reference/activity-log.md
 [ref-doc-concept-database-transactions]: ../concepts/database.md#transactions

@@ -51,19 +51,20 @@ sequenceDiagram
 - An entry is an outbox row added in the transaction of the write it records. The action and its entry commit together or not at all, and a worker writes the row afterward ([Queue][ref-doc-concept-queue-outbox]).
 - `ActivityLogProcessor` hands the job to `ActivityLogProcessCreateManyUseCase`, which calls `ActivityLogService.createMany`. `ActivityLogRepository.createMany` reads which ids already exist and inserts only the absent ones, so a retried job writes no row twice.
 - The id and the `createdAt` of a row are drawn when the entry is recorded, so every retry carries the same values.
-- A job records entries too. Every row stores the actor's request log and a job runs outside the request, so its payload carries `ActivityLogQueue.toPayload(...)`, the API key id, the actor id, and the request log of the request that queued it, and its use case passes that payload to `recordEffectFromPayload`.
+- A job records entries too. Every row stores the actor's request log and a job runs outside the request, so its payload carries `ActivityLogQueue.toPayload(...)` (the API key id, the actor id, and the request log of the request that queued it), and its use case passes that payload to `recordEffectFromPayload`.
 - Every `EnumActivityLogAction` member has a contract row in `ActivityLogActionContract` and a message under `activityLog.<action>`.
+- The user seed writes its rows directly through `DatabaseService`, with no outbox row: a seeded row has `apiKeyId` `null`.
 
 ## Recording an entry in the transaction
 
-`ActivityLogQueue.recordEffect(requestContext, apiKeyContext, authContext, input)` builds the effect. It takes the request log (IP, user agent, geo location), the API key, and the actor from the three contexts, and `authContext` is `null` where the flow has no logged-in user. Every row stores the `apiKeyId` of the request that caused it, a job's included.
+`ActivityLogQueue.recordEffect(requestContext, apiKeyContext, authContext, input)` builds the effect. It takes the request log (IP, user agent, geo location), the API key, and the actor from the three contexts, and `authContext` is `null` where the flow has no logged-in user. Every recorded entry stores the `apiKeyId` of the request that caused it, a job's included.
 
 - One call records one entry: `recordEffect` takes one input and returns a `createMany` effect holding one row. A flow that writes several entries calls it once per entry and adds the effects together with `addManyInTx`.
 - Whoever runs the write adds the entry: a service for its own action, a use case for a flow it sequences. The entry is built after the write, so it carries what the write returned.
 - A flow that writes no row of its own still records its entry in a transaction, because the entry is an outbox row: `adminTermPolicyEmailResent` commits together with the effect that sends the email again. A write that must survive the request's failure, such as a failed-attempt count with its entry, commits in a transaction of its own before the use case throws, so what follows cannot undo it ([Failed logins](#failed-logins)).
 - The contract validates the entry. A missing required field, a field the contract does not take, or metadata that fails the schema throws `ActivityLogContractInvalidException`.
 - The `user` value of the contract decides where the owner comes from, and names no target row of a pair. With `payload`, the owner and `createdBy` are the `userId` of the JWT, taken from the context payload `toPayload` builds, the input carries neither, and a request with no JWT throws `ActivityLogContractInvalidException`. With `target`, the input carries the owner as `userId` and the acting user as `createdBy`.
-- A flow with no logged-in user (a login, a sign-up, a failed attempt, a job) records with `target`, and so do many actions of a logged-in user (`workspaceSwitched`, `userAllSessionsRevoked`). Other self actions use `payload` (`userSessionRevoked`).
+- A flow with no logged-in user (a login, a sign-up, a failed attempt) records with `target`, and so do many actions of a logged-in user (`workspaceSwitched`, `userAllSessionsRevoked`). Other self actions use `payload` (`userSessionRevoked`).
 - The `workspace` value is `none` or `target`. The row's workspace is the input's `workspaceId`. With `target` the input carries the `workspaceId` and the row stores it, and a missing or empty one throws `ActivityLogContractInvalidException`. With `none` the input carries none and the row stores `null`. Every action with a workspace uses `target`.
 - Metadata is a strict zod object per action, so a key the schema does not declare fails. It holds no secret and no large object, and it is `null` when empty.
 - The description is rendered when the entry is recorded: `ActivityLogUtil.getDescription` resolves `activityLog.<action>` with the metadata as placeholders in the default language (`message.defaultLanguage`), not the caller's, and the text is stored on the row.
@@ -99,9 +100,12 @@ return {
 
 An action one user takes on another writes two rows:
 
-- The actor row uses the action the actor performed and belongs to the actor. Its metadata carries `targetUserId`. In a workspace or a project the action is the plain name, `<subject><PastVerb>` with no `By<Actor>` suffix. In the admin scope it is `admin<Subject><PastVerb>`.
+- The actor row uses the action the actor performed and belongs to the actor. Its metadata carries `targetUserId`, with two exceptions: the `adminUserImported` row carries `userCount`, and an invite row carries `targetUserId` only when the email belongs to an active account. In a workspace or a project the action is the plain name, `<subject><PastVerb>` with no `By<Actor>` suffix. In the admin scope it is `admin<Subject><PastVerb>`.
 - The target row uses the paired `By<Actor>` action and belongs to the affected user, with `createdBy` set to the actor. Its metadata carries `actorUserId`. `<Actor>` is the acting role: `ByAdmin` for a platform admin on an admin-scope pair or a workspace or project owner or admin on a workspace or project pair, `ByOwner`, `ByInvitee`, or `ByDeviceLogin`.
-- When the affected user is the actor, the flow writes the actor row only. Each flow makes that comparison itself.
+- When the affected user is the actor, the flow writes the actor row only:
+    - A flow whose target can be the actor makes that comparison itself.
+    - A flow that refuses a self target, such as a workspace member removal, needs no comparison.
+    - The admin ownership transfer makes no comparison and writes all of its entries.
 - A login on a device that other users hold writes target rows only. Each user whose live sessions the login revoked gets one `userSessionRevokedByDeviceLogin` row, and a user with no live session gets none ([Session][ref-doc-concept-session]).
 - An admin ownership transfer writes three entries: one for the admin, one for the previous owner, and one for the new owner.
 
@@ -117,7 +121,7 @@ A counted wrong password leaves its entries although the login is refused, becau
 - The three actions take `user` as `target` and `workspace` as `none`, with empty metadata.
 - A wrong password on a reauthentication records `userReauthenticationFailed`, and every wrong MFA proof records `userMfaVerificationFailed`, both in the same way and beside the reach-max entry when the budget is reached.
 
-`UserPasswordService.countFailedPasswordAttemptInTx` in `src/modules/user/services/user.password.service.ts` shows the budget branch: with no JWT yet, the `authContext` argument of `recordEffect` is `null`, and the entry and the `loginLocked` notification join the failed attempt's transaction:
+`UserPasswordService.countFailedPasswordAttemptInTx` in `src/modules/user/services/user.password.service.ts` shows the budget branch: the entry takes its owner from the input, so the `authContext` argument of `recordEffect` is `null`, and the entry and the `loginLocked` notification join the failed attempt's transaction:
 
 ```typescript
 if (isLocked) {

@@ -29,7 +29,7 @@ This guide shows how to add a list route that pages by offset or by cursor, for 
 
 - The Prisma model the list reads, and its repository ([Database][ref-doc-concept-database]).
 - The strategy of the route. A route under `/admin` pages by offset, and a route of any other scope pages by cursor.
-- For a cursor route, sort fields that are immutable and never null on a row the route returns.
+- For a cursor route, sort fields that are immutable, never null on a row the route returns, and not an enum.
 - A response schema for one item, and the item type the repository returns.
 
 ## Steps
@@ -80,7 +80,7 @@ The first task builds a cursor route end to end, the cursor list of roles for th
     export const RoleSystemListCursorScope = 'RoleSystemListCursorScope';
     ```
 
-    Every field of every preset on a cursor route must be immutable and never null. The strategy comes from the scope of the route (Prerequisites), so a cursor route has no preset on a mutable field such as `updatedAt`, and only an offset route sorts one. The `name` preset meets the rule: `RoleUpdateRequestSchema` takes `description` and `type` only, so a role's name never changes.
+    Every field of every preset on a cursor route is immutable, never null, and not an enum. The strategy comes from the scope of the route (Prerequisites), so a cursor route has no preset on a mutable field such as `updatedAt`, and only an offset route sorts one. The `name` preset meets the rule: `RoleUpdateRequestSchema` takes `description` and `type` only, so a role's name never changes.
 
 3. Write the list request schema in `dtos/request/<module>.<scope>-list.request.dto.ts`. It extends `PaginationCursorQuerySchema`, which carries `cursor`, `perPage`, and `search`. It names the search fields in the `search` meta, declares `orderBy` as the preset enum or an empty string, and adds the filters, each with an upper bound (`src/modules/role/dtos/request/role.system-list.request.dto.ts`):
 
@@ -173,7 +173,7 @@ The first task builds a cursor route end to end, the cursor list of roles for th
 
     The `storeFilter` goes to the request store for the response metadata, and the `where` fragment goes down through the service to the repository. The use case then maps each row to `RoleListResponseDto`, replacing `_count` with the policy count, and returns the data together with the pagination fields (`...others`); the use case spec of step 10 asserts that mapping.
 
-7. Register the use case in its `<Module>UseCaseModule`, in `providers` and in `exports` (`src/modules/role/role.use-case.module.ts`). The router module of the scope imports the use-case module, so the controller can inject the use case (`src/router/http/router.http.system.module.ts`):
+7. Register the use case in its `<Module>UseCaseModule`, in `providers` and in `exports`. The router module of the scope imports the use-case module, so the controller can inject the use case (`src/router/http/router.http.system.module.ts` imports `RoleUseCaseModule`). This is the registration in the role use-case module (`src/modules/role/role.use-case.module.ts`):
 
     ```typescript
     providers: [
@@ -331,7 +331,7 @@ An offset route under `/admin` follows the ten steps of the cursor route with th
     }
     ```
 
-6. Send a `type` outside the allowed values, an `orderBy` that is not a preset, and a key the schema does not name. A `type` answers 422 with `PaginationFilterInvalidValueEnumException` (status code `50200`). The other two answer 422 with the status code `50300`.
+6. Send a `type` outside the allowed values, an `orderBy` that is not a preset, and a key the schema does not name. The `type` value answers 422 with `PaginationFilterInvalidValueEnumException` (status code `50200`). The other two answer 422 with the status code `50300`.
 
 ## Related tasks
 

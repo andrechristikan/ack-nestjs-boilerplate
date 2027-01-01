@@ -49,6 +49,7 @@ flowchart TB
 - A list route validates its query with a strict schema, so a key the schema does not name, such as `where`, `select`, or `include`, answers 422.
 - A use case turns the validated query into database parameters with `PaginationQueryUtil` and `PaginationFilterUtil`, and it records what the client asked for in the request store.
 - A repository passes those parameters to `PaginationService` with the Prisma delegate of its model, and the service reads one page.
+- An analytic list that runs its own aggregation pipeline builds the offset page with `PaginationOffsetUtil` ([PaginationService][ref-doc-reference-pagination-service]).
 - The interceptor combines the page with the recorded list state into the response metadata.
 
 ## Offset and cursor
@@ -56,12 +57,12 @@ flowchart TB
 The route scope decides the strategy: every `/admin` list pages by offset, and every list of the other scopes pages by cursor.
 
 - An offset list addresses a page by number, reports `count` and `totalPage`, and moves forward and back. An insert or a delete during paging can shift a row across pages, and a deep page makes the database skip rows.
-- A cursor list addresses a page by a sealed token, moves forward only, and reports no `count` and no `totalPage` unless the repository asks for a count. The keyset position holds under concurrent writes, and every page costs the same.
+- A cursor list addresses a page by a sealed token, moves forward only, reports no `totalPage`, and reports no `count` unless the repository asks for one. The keyset position holds under concurrent writes, and every page costs the same.
 
 - A client never asks for a count. A count on a cursor page is a repository-side argument.
 - Offset pages reach at most row 2000. The page number is capped at 20 and `perPage` at 100: a `page` of 21 answers 422 with `PaginationPageExceedsMaximumException` and is never clamped to 20. `totalPage` reports at most 20 while `count` stays the real count. An offset list narrows and browses, and it never scans a whole collection.
 - A response that carries a bounded whole set, such as the policies inside one role's detail response, takes no pagination.
-- Both strategies append an `id` tiebreaker to the sort, so rows that share a sort value keep one order from page to page.
+- `PaginationService` appends an `id` tiebreaker to the sort for both strategies, so rows that share a sort value keep one order from page to page. The sort of an analytic pipeline list ends on `_id`, ascending.
 - Both strategies search with a case-insensitive `contains` across the route's search fields, for a `search` of at most 100 characters.
 - A service can drop rows from a page after the read. The shared pending term-policy list drops the policies the user has accepted, so a page holds fewer rows than `perPage`, or none, while `hasNext` is `true`. The client keeps sending `nextCursor` until `hasNext` is `false`.
 
@@ -128,7 +129,7 @@ The read is a keyset read. The service never uses Prisma's `cursor` argument or 
 - A last row that left the `where` or was deleted moves no page boundary, because the position is a set of values and not a row id.
 - A date value travels in the token as `{ "$date": <ISO string> }` and is read back as a `Date`. A boolean term compares by equality with the opposite value, and adds no branch when the value is already the last one in that direction.
 
-Every field of every preset on a cursor route is immutable and never null on a row the route returns. A row whose sort value can change between pages would move under the keyset, and no tiebreaker repairs that. A preset that sorts a mutable field, such as `updatedAt`, `lastActiveAt`, or a resent `expiredAt`, belongs to an offset route. A null sort value on the last row throws `PaginationInvalidCursorDataException`.
+Every field of every preset on a cursor route is immutable and never null on a row the route returns, and it is never an enum, because Prisma has no greater-than or lower-than comparison on one. A row whose sort value can change between pages would move under the keyset, and no tiebreaker repairs that. A preset that sorts a mutable field, such as `updatedAt`, `lastActiveAt`, or a resent `expiredAt`, belongs to an offset route. A null sort value on the last row throws `PaginationInvalidCursorDataException`.
 
 ## Ordering presets
 
@@ -137,7 +138,7 @@ A client never names a field or a direction. It names one preset that the backen
 - A list module defines a `<Module>OrderBy` constant that maps each member of a string enum to an array of sort terms (a cursor list whose presets differ from the offset list has its own `<Module>CursorOrderBy`), and each term is one field with one direction. A preset can hold several terms, and its name says what the order means: `latest`, `name`, `recentlyJoined`.
 - The list schema accepts one of the preset names or an empty string. Any other value, and a repeated parameter, answers 422 from zod.
 - The use case passes the constant and a required default preset to `PaginationQueryUtil`. An empty or absent `orderBy` takes the default. A read that skips `PaginationQueryUtil` and passes no sort gets `createdAt` descending.
-- The constant is checked at compile time against the model's scalar fields, so a term cannot name a field the model lacks.
+- The constant is checked at compile time against the model's scalar fields, or against the fields of the row for a computed list, so a term cannot name a field that does not exist.
 - The response reports the preset used as `metadata.orderBy` and the allowed names as `metadata.availableOrderBy`. The tiebreaker never shows in the metadata.
 
 This is the preset constant of the role module (`src/modules/role/constants/role.list.constant.ts`):
@@ -197,6 +198,7 @@ this.requestStoreService.merge(PaginationStoreKey, {
 <!-- REFERENCES -->
 
 [ref-doc-reference-pagination]: ../reference/pagination.md
+[ref-doc-reference-pagination-service]: ../reference/pagination.md#paginationservice
 [ref-doc-request-validation]: request-validation.md
 [ref-doc-response]: response.md
 [ref-doc-http-contract]: ../reference/http-contract.md

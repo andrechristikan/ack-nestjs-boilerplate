@@ -29,13 +29,13 @@ This guide shows how to document a route, publish the errors of a decorator, des
 ## Prerequisites
 
 - A controller method with its response decorator (`@Response`, `@ResponsePagination`, or `@ResponseFile`) and its zod schemas bound ([Schema Guide][ref-doc-guide-schema]).
-- A runnable checkout: `pnpm install`, then `pnpm generate` ([Installation][ref-doc-installation]).
+- A runnable checkout: `pnpm install`, then `pnpm generate`, a `.env` file, and the Compose dependencies up ([Installation][ref-doc-installation]).
 
 ## Steps
 
 ### Document a route
 
-1. Add `@Doc` at the top of the decorator stack of the method. The summary is a lowercase phrase. A route needs nothing else for its operation, its inbound headers, or the errors every request can raise: `@Doc` emits `DocGlobalErrors` (`src/common/doc/constants/doc.constant.ts`), which holds the 500 of an unknown error and of the kit's own failures, the 408 timeout, the 422 validation, the 429 throttle, and the 503 of the cache Redis, the database, AWS, and storage. The top of the create route shows it (`src/modules/role/controllers/role.admin.controller.ts`):
+1. Add `@Doc` at the top of the decorator stack of the method. The summary is a lowercase phrase. A route needs nothing else for its operation, its inbound headers, or the errors every request can raise: `@Doc` emits `DocGlobalErrors` (`src/common/doc/constants/doc.constant.ts`), which holds the 500 of an unknown error and of the kit's own failures, the 408 timeout, the 413 oversized body, the 415 unsupported media type, the 422 validation, the 429 throttle, and the 503 of the cache Redis, the database, AWS, and storage. The top of the create route shows it (`src/modules/role/controllers/role.admin.controller.ts`):
 
     ```typescript
     @Doc({ summary: 'create a role' })

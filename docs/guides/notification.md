@@ -27,7 +27,7 @@ This guide shows how to add a notification kind that a use case or service produ
 ## Prerequisites
 
 - The write that causes the notification already exists in a use case or a service. The use case opens the transaction an outbox row needs, and a write that runs without one gets one in its use case ([Queue Guide][ref-doc-guide-queue]).
-- The kind needs an email, a push, or an in-app record. A kind that needs none of them is a plain activity entry ([Activity Log Guide][ref-doc-guide-activity-log]).
+- The kind needs an email, a push, an SMS, or an in-app record. A kind that needs none of them is a plain activity entry ([Activity Log Guide][ref-doc-guide-activity-log]).
 
 ## Steps
 
@@ -84,7 +84,7 @@ This guide shows how to add a notification kind that a use case or service produ
     - `secrets` lists the context fields that are encrypted in the job. `metadataFields` are the context fields the row's metadata and the push text use. `templateFields` are the fields the SES template uses besides `username`. `dateFields` are the fields that hold an ISO date a message or a template shows, which render as RFC 2822.
     - `keyPattern` is an `EnumNotificationKeyPattern` member (`userPattern`, `referencePattern`, `joinRequestPattern`, `userTermPolicyPattern`, or `userDayPattern`) naming the business key of the job for a kind that sends once per subject: per user, per reference, per join request and user, per user and term policy, or per user and day. A kind that may repeat for one subject sets `null`, and the outbox row's id becomes the key.
 
-4. Add the messages `notify.<kind>.title` and `notify.<kind>.body` to `src/languages/en/notification.json`. The title and body placeholders are `metadataFields` and `username`; the `processResult` title is `{title}`. A type a user may toggle is listed in `NotificationSettingContract` (`src/modules/notification/contracts/notification.setting.contract.ts`). The `workspaceInvite` pair sits under `notify` in `src/languages/en/notification.json`:
+4. Add the messages `notify.<kind>.title` and `notify.<kind>.body` to `src/languages/en/notification.json`. The title and body placeholders are `metadataFields` and `username`; the `processResult` title is `{title}`. The push job fills the body placeholders and sends the title as written, so the title of a kind with a `push` channel holds no placeholder. A kind with an `sms` channel also takes the message `sms.<kind>`, whose placeholders are `templateFields` and `username`. A type a user may toggle is listed in `NotificationSettingContract` (`src/modules/notification/contracts/notification.setting.contract.ts`). The `workspaceInvite` pair sits under `notify` in `src/languages/en/notification.json`:
 
     ```json
     "workspaceInvite": {
@@ -93,7 +93,7 @@ This guide shows how to add a notification kind that a use case or service produ
     },
     ```
 
-5. Add the context type. Declare `INotification<Kind>Context` in `src/modules/notification/interfaces/notification.interface.ts`, then map the kind in `INotificationContextMap`. The context holds `userId`, `proceedBy`, and the kind's metadata and template fields, dates as ISO strings. A value that only fills the key pattern is a context field too, listed in none of `metadataFields`, `templateFields`, and `dateFields`: `existingAccountSignUp` carries `day` (`YYYY-MM-DD` in `app.timezone`) for `userDayPattern`. The context names the recipient by `userId` and never carries the recipient's address or a device token, which the job resolves. A field that carries a token, such as `inviteAcceptLink`, is listed in `secrets`, and `notifyEffect` seals it. This is the `workspaceInvite` pair:
+5. Add the context type. Declare `INotification<Kind>Context` in `src/modules/notification/interfaces/notification.interface.ts`, then map the kind in `INotificationContextMap`. The context holds `userId`, `proceedBy`, and the kind's metadata and template fields, dates as ISO strings. A value that only fills the key pattern is a context field too, listed in none of `metadataFields`, `templateFields`, and `dateFields`: `existingAccountSignUp` carries `day` (`YYYY-MM-DD` in `app.timezone`) for `userDayPattern`. The context names the recipient by `userId` and never carries the recipient's address or a device token, which the job resolves. A field that carries a token, such as `inviteAcceptLink`, is listed in `secrets`, and `notifyEffect` seals it. The context of a kind with an `sms` channel also holds `verificationId`: the job takes the number from that active mobile `Verification` row, and adds no SMS job without it. This is the `workspaceInvite` pair:
 
     ```typescript
     export interface INotificationWorkspaceInviteContext
@@ -159,7 +159,7 @@ This guide shows how to add a notification kind that a use case or service produ
     A `notifyEffect` spec asserts the queue, the name, the data with every encrypted field, the key, and the priority for the kind. A channel use case spec asserts the template data or the push properties it picks from the context.
 
 2. Boot the application with `pnpm start:dev` and trigger the action.
-3. Open BullBoard at `http://localhost:3010` and log in with the credentials in [Installation][ref-doc-installation]. The `notification` queue shows a `notify` job. A `notificationEmail` job follows, and a `notificationPush` job when the user has a device with a live session and a push token. The jobs complete.
+3. Open BullBoard at `http://localhost:3010` and log in with the credentials in [Installation][ref-doc-installation]. The `notification` queue shows a `notify` job. A `notificationEmail` job follows when `email` is a pending channel, a `notificationSms` job when `sms` is one and `verificationId` yields a number, and a `notificationPush` job when `push` is one and the user has a device with a live session and a push token. The jobs complete.
 4. The `Notifications` collection holds the row, `NotificationDeliveries` holds one row per resolved channel, and the `Outboxes` rows reach `completed`.
 
 ## Related tasks

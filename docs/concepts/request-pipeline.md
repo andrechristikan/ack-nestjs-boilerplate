@@ -38,7 +38,7 @@ The diagram shows the stages a request passes in order and the exception filters
 flowchart TB
     REQ["Request"] --> MW["Middleware chain<br/>RequestMiddlewareModule"]
     MW --> GUARD["Guards<br/>throttle, then route guards"]
-    GUARD --> IN["Interceptors, entering<br/>RequestTimeoutInterceptor"]
+    GUARD --> IN["Interceptors, entering<br/>SentryTracingInterceptor,<br/>RequestTimeoutInterceptor"]
     IN --> PIPE["RequestSchemaValidationPipe"]
     PIPE --> UC["Controller and use case"]
     UC --> OUT["Interceptors, leaving<br/>Response interceptors"]
@@ -66,12 +66,12 @@ consumer
         RequestRequestIdMiddleware,
         RequestRequestLogMiddleware,
         RequestHelmetMiddleware,
-        RequestBodyParserMiddleware,
         RequestCorsMiddleware,
         RequestUrlVersionMiddleware,
         RequestResponseTimeMiddleware,
         RequestCustomLanguageMiddleware,
-        RequestCompressionMiddleware
+        RequestCompressionMiddleware,
+        RequestBodyParserMiddleware
     )
     .forRoutes('{*wildcard}');
 ```
@@ -79,7 +79,9 @@ consumer
 - Two middlewares run before the chain and are mounted by global modules: `ClsMiddleware`, which `RequestModule` mounts through `ClsModule.forRoot` and which opens the request store, and then the HTTP middleware of `nestjs-pino`. The store therefore exists for the access log line and when the first chain middleware writes to it.
 - `WorkspaceModule` mounts one more middleware, `WorkspaceIdMiddleware`, on every route from its own `configure`. NestJS registers the middleware of global modules first and then the other modules by distance from the root, so it runs after the whole chain, never inside it. It copies the `x-workspace-id` header into the request store and validates nothing: the workspace guard resolves the id later.
 - A middleware every route needs joins the array in `RequestMiddlewareModule` at the position its reads and writes require. A middleware one feature needs is mounted by that feature's module in its own `configure`, as `WorkspaceIdMiddleware` is.
-- The request id comes first, so every log line and error response of the request carries it. Helmet runs before the body parser, so a body the parser rejects still answers with the security headers.
+- The request id comes first, so every log line and error response of the request carries it.
+- The body parser comes last, so the other middlewares of the chain have run when it refuses a body. The refusal (413, 415, or 422) carries the CORS headers, the Helmet headers, `x-response-time`, and the version of its URL, and its message follows `x-custom-lang`.
+- `x-response-time` therefore counts the time spent reading the body. The CORS middleware answers a preflight that passes the origin check with 204 before any body is parsed.
 - `configure(app)` in `src/configure.ts` mounts no middleware. It attaches the Pino logger, sets the global prefix, sets Express `trust proxy`, turns `x-powered-by` off, and enables URI versioning when `app.urlVersioning.enabled` is on. The NestJS body parser is off (`bodyParser: false` in `ConfigureOptions`), so `RequestBodyParserMiddleware` is the only parser. `ConfigureOptions` also makes the boot fail on a duplicate or shadowed route and resolves overlapping routes by specificity.
 - The body parser reads `application/json`, `application/x-www-form-urlencoded`, `text/*`, and `application/octet-stream` bodies. Any other content type passes through unparsed, and no route takes a multipart body.
 - A body-parser failure becomes a typed exception: status 413 maps to `RequestPayloadTooLargeException`, 415 to `RequestUnsupportedMediaTypeException`, and any other 4xx to a `RequestValidationException` with an `invalid_format` issue on `body`.
@@ -89,10 +91,10 @@ consumer
 
 Two global guards run before any handler guard. Both come from `RequestMiddlewareModule` as `APP_GUARD` providers, so they count a request before any work of a route's own guards starts:
 
-- `RequestThrottleDefaultGuard` counts every request against the per-IP limit, with no opt-in.
+- `RequestThrottleDefaultGuard` counts every request that reaches a route against the per-IP limit, with no opt-in.
 - `RequestThrottleRouteGuard` applies a route tier when the handler carries one.
 
-After them, the guards a route mounts through its `*Protected` decorators run: API key, JWT, social login, feature flag, user, role, policy, term-policy acceptance, workspace, and project. Each one that loads a row stores it in the request store, so a later guard and the handler read it from there and never load it a second time.
+After them, the guards a route mounts through its `*Protected` decorators run, a route taking only the ones it declares, in this order: API key, JWT, feature flag, social login, user, workspace, project, role, policy, and term-policy acceptance. Each one that loads a row stores it in the request store, so a later guard and the handler read it from there and never load it a second time.
 
 - `@RequestEnvProtected(...envs)` mounts `RequestEnvGuard`, which answers `RequestEnvNotAllowedException` (HTTP 404, status code `50302`) when `app.env` is not in the list.
 - The user limiter is not global. `@RequestThrottleProtected({ user: true })` mounts `RequestThrottleUserGuard` on the handler, directly above the JWT decorator, so it runs right after the JWT guard. It reads the user id the JWT guard stored in the request store and counts by it.
@@ -154,8 +156,9 @@ async create(
 
 ## Interceptors
 
-One interceptor is global, and the rest ride on route decorators.
+Two interceptors are global, and the rest ride on route decorators.
 
+- `SentryTracingInterceptor` of `@sentry/nestjs` is an `APP_INTERCEPTOR` that the kit's `SentryModule.forRoot()` brings in. It names the Sentry transaction after the method and route path, leaves the response as it is, and runs outside every other interceptor.
 - `RequestTimeoutInterceptor` is an `APP_INTERCEPTOR` registered by `RequestModule.forRoot()`. It fails a handler that outlasts `request.timeoutInMs` with `RequestTimeoutException`, and `@RequestTimeout` sets another limit for one route.
 - `@Response` mounts `ResponseInterceptor`, `@ResponsePagination` mounts `ResponsePaginationInterceptor`, and `@ResponseFile` mounts `ResponseFileInterceptor`. Each turns the handler's return into the response and sets the metadata headers. The first two also validate the data against the route's schema and resolve the message. `ResponseFileInterceptor` checks the file payload and its size caps.
 - How the response interceptors build the envelope: [Response][ref-doc-response].

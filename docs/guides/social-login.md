@@ -1,11 +1,11 @@
 ---
 title: Social Login Guide
-description: Configure GitHub and Google for local development, request a nonce, send the user to the provider with PKCE, and post the authorization code to the login route, and refuse new accounts.
+description: Configure GitHub and Google for local development, request a nonce, send the user to the provider with PKCE, and post the authorization code to the login route, then refuse new accounts.
 ---
 
 # Social Login Guide
 
-This guide shows how to turn on GitHub and Google login locally and call the login routes, and refuse new accounts through the feature flags, for a developer who builds a client that logs users in with a provider account.
+This guide shows how to turn on GitHub and Google login locally, call the login routes, and refuse new accounts through the feature flags, for a developer who builds a client that logs users in with a provider account.
 
 ## Table of Contents
 
@@ -179,7 +179,7 @@ Each provider has its own flag, `loginWithGithub` and `loginWithGoogle`, so refu
 
 3. Post the same body again. The API asks the provider to verify the code before it consumes the nonce, and the provider refuses the spent code, so the route answers `AuthSocialGithubInvalidException` (`50811`) or `AuthSocialGoogleInvalidException` (`50803`), both 401. Authorize again for a fresh code, post it with the spent nonce, and the route answers `AuthSocialNonceInvalidException` (401, `50809`).
 4. Omit `codeVerifier` or send one shorter than 43 characters. The route answers `AuthSocialGithubRequiredException` (`50810`) or `AuthSocialGoogleRequiredException` (`50802`), both 401, before any provider call.
-5. Leave both keys of a provider empty, restart, and call its route. It answers 501: `AuthSocialGithubNotConfiguredException` (`50812`) or `AuthSocialGoogleNotConfiguredException` (`50804`). Set the keys again and restart to restore the provider.
+5. Leave both keys of a provider empty, restart, and post the login body to its route. It answers 501: `AuthSocialGithubNotConfiguredException` (`50812`) or `AuthSocialGoogleNotConfiguredException` (`50804`). Set the keys again and restart to restore the provider. A wrong client id or client secret answers 500 (`AppUnknownException`) on a login with a fresh code and nonce, and the application logs the provider's error.
 6. Log in with a GitHub account whose primary email is unverified. The route answers `AuthSocialGithubEmailUnverifiedException` (401, `50813`).
 7. As the superadmin, send `PATCH /api/v1/admin/feature-flag/update/<featureFlagId>/status` with `isEnable: false` and the flag's current `rolloutPercent` and `targetUserIds`; it applies once the cache invalidation job runs. The login route then answers `FeatureFlagDisabledException` (404, `50601`) before it reads the body. Send the same update with `isEnable: true` to turn the flag back on.
 

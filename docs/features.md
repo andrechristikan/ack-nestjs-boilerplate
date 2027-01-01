@@ -58,18 +58,20 @@ Social login:
 
 Sessions:
 
-- Each login creates a session row in MongoDB and a login entry in Redis. The access-token strategy of the access guard checks the entry on every request, and a revoked session fails the check.
+- Each login creates a session row in MongoDB. The access-token strategy of the access guard checks a login entry in Redis on every request, filled from the row on a miss, and a revoked session fails the check once a queued job deletes the entry.
 - A logout revokes the current session, and a refresh-token reuse revokes the reused session.
 - A password change, a TOTP disable, and a passkey delete revoke every session of the user but the caller's.
 - A password reset, a password change by an admin, an MFA reset by an admin, and self-deletion revoke every session of the user.
 - A status change by an admin to `inactive` or `blocked` revokes every session of the user.
-- A device removal revokes the sessions of that device ownership, and an admin revokes one session or all of them.
+- A login on a device revokes the sessions already open on that device.
+- A device removal revokes the sessions of that device ownership.
+- A user revokes one of their own sessions after a reauthentication, and an admin revokes one session or all of them.
 - Needed when you list or revoke logged-in clients, or decide what ends a login.
 - Pages: [Session][ref-doc-concept-session].
 
 API keys:
 
-- Every route but `hello` checks the `x-api-key` header through an API key decorator. The default key serves the public, user, shared, and admin routes, and the system key serves the system routes such as health. An admin soft-deletes a key, and the activity log entries it caused stay listable.
+- Every route but `hello` checks the `x-api-key` header through an API key decorator. The default key serves the public, user, shared, and admin routes, and the system key serves the system routes such as health. An admin soft-deletes a key, and the activity-log entries it caused stay listable.
 - Needed when a route must identify the calling application, or an operator calls a system route.
 - Pages: [API Key][ref-doc-concept-api-key].
 
@@ -88,7 +90,7 @@ Devices:
 
 Users:
 
-- Sign-up, email and mobile verification, forgot password, profile, and self-deletion are user flows. An admin creates, imports, and exports users, and an import reports every invalid row at once.
+- Sign-up, email and mobile verification, forgot password, profile, and self-deletion are user flows. An admin creates, imports, and exports users, and an import reports at once every row that fails the row schema.
 - Needed when you manage accounts, import or export users, or change a user flow.
 - Pages: [User][ref-doc-concept-user], [File Upload][ref-doc-concept-file-upload].
 
@@ -116,9 +118,12 @@ Feature flags:
 
 Workspaces:
 
-- Every user belongs to at least one workspace, personal by default. A request selects the active workspace with the `x-workspace-id` header.
-- Members hold the roles `owner`, `admin`, or `member`. An invite is a pending invite sent to an email address, and a join request asks to enter a public workspace. Ownership rules stop a workspace from ending with nobody in charge.
-- The workspace layer is always on: every sign-up writes a personal workspace, and the `workspace` flag only gates the `/user` and `/public` routes of the module.
+- Every user owns one personal workspace, marked `isPersonal` and created with the account. Sign-up, social login, admin user creation, user import, and the `workspace` seed each write it. An invited sign-up gets one and also joins the inviting workspace.
+- A request selects the active workspace with the `x-workspace-id` header.
+- Members hold the roles `owner`, `admin`, or `member`. An invite goes to an email address, and a join request asks to enter a public workspace. Ownership rules stop a workspace from ending with nobody in charge.
+- The owner of a personal workspace cannot leave, transfer, or delete it. A platform admin can transfer it only while its owner is blocked, and the workspace then stops being personal.
+- Self-deletion deletes the workspaces the user owns, the personal workspace included. It is refused while one of them has another member.
+- The `workspace` flag gates the `/user` and `/public` workspace routes, the `/user` project and workspace analytics routes, and the `/shared` workspace activity-log list. An `/admin` route carries no flag.
 - Needed when data belongs to a team or to a user's own space, which holds for every workspace-scoped route.
 - Pages: [Workspace][ref-doc-concept-workspace].
 
@@ -141,13 +146,13 @@ Notifications and email:
 
 File upload:
 
-- A file reaches an S3-compatible bucket through a presigned URL: the API signs a `PUT`, the client sends the bytes to the bucket, and a second request takes the object key and checks the stored object's size and content. No route takes a multipart body. A CSV import follows the same three steps and validates every row, reporting all failures together.
+- A file reaches an S3-compatible bucket through a presigned URL: the API signs a `PUT`, the client sends the bytes to the bucket, and a second request takes the object key and checks the stored object's size and content. No route takes a multipart body. A CSV import follows the same three steps and validates every row against its schema, reporting every invalid row together.
 - Needed when users upload files or an admin imports a CSV.
 - Pages: [File Upload][ref-doc-concept-file-upload], [File Upload Guide][ref-doc-guide-file-upload], [File Upload Reference][ref-doc-reference-file-upload].
 
 Activity log:
 
-- An audited action adds its entry as an outbox row in the action's transaction, and a queue job writes the activity log row after the commit. An action one user takes on another writes a row for the actor and a row for the target. Each row records the API key of its request, and a daily job deletes rows older than a year.
+- An audited action adds its entry as an outbox row in the action's transaction, and a queue job writes the activity-log row after the commit. An action one user takes on another writes a row for the actor and a row for the target. Each row records the API key of its request, and a daily job deletes rows older than a year.
 - Needed when you audit what a user or an admin did.
 - Pages: [Activity Log][ref-doc-concept-activity-log], [Activity Log Guide][ref-doc-guide-activity-log], [Activity Log Reference][ref-doc-reference-activity-log].
 
@@ -178,7 +183,7 @@ Hello:
 Country data:
 
 - A seeded country collection serves one public route behind the default API key. It returns countries by cursor, ordered by creation time, name, or alpha-2 code, each with its id, name, alpha-2 and alpha-3 codes, continent, timezone, and phone codes.
-- Sign-up, social login, profile, and mobile number flows check that the country id the client sends names a stored country. A mobile number's phone code belongs to the list of the country the request names.
+- Sign-up, social login, admin user creation, profile, and mobile number flows check that the country id the client sends names a stored country. A mobile number's phone code belongs to the list of the country the request names.
 - A user import reads the `user.default.country` alpha-2 code, resolves it to a country id, and stores that country on every imported user.
 - Needed when a client offers a country or phone code picker, or a flow stores a user's country.
 - Pages: [Architecture: modules and their domains][ref-doc-architecture-modules].
@@ -207,7 +212,7 @@ Cache:
 
 Queue and outbox:
 
-- BullMQ runs background jobs on the queue Redis. A side effect is an outbox row committed with the action, the enqueue follows the commit, and a sweep re-dispatches rows that were never enqueued. A daily job scrubs the payload of old finished rows, and each module purges the expired rows of its own models with a daily job on its own queue.
+- BullMQ runs background jobs on the queue Redis. A side effect is an outbox row committed with the action, the enqueue follows the commit, and a sweep re-dispatches rows that were never enqueued. A daily job scrubs the payload of old finished rows. Daily purge jobs delete expired sessions, MFA challenges, verifications, forgot-password tokens, password history, and activity-log rows.
 - Needed when work must run in the background after a write commits.
 - Pages: [Queue][ref-doc-concept-queue], [Queue Guide][ref-doc-guide-queue], [Queue Reference][ref-doc-reference-queue].
 

@@ -222,7 +222,7 @@ Facts about the image:
       sh -c 'npm install -g --prefix /tmp corepack && corepack enable --install-directory /tmp/bin && pnpm install --frozen-lockfile --ignore-scripts && pnpm generate && pnpm migration:build && pnpm migration:seed'
     ```
 
-- The order is the schema push, then `pnpm migration:build`, then `pnpm migration:seed`, each its own command. `pnpm migration:fresh` wipes the database with `prisma db push --force-reset`, then runs the seeds, as one command, and it fails in a container whose watcher rebuilds `dist/` (the `apis` container of the local Compose stack): [Seed Guide][ref-doc-guide-seed-reset].
+- The order is the schema push, then `pnpm migration:build`, then `pnpm migration:seed`, each its own command. `pnpm migration:fresh` wipes the database with `prisma db push --force-reset`, then runs the seeds, as one command, and it fails in a container whose watcher rebuilds `dist/` (the `apis` container of the root `docker-compose.yml`): [Seed Guide][ref-doc-guide-seed-reset].
 - A seed that throws ends `pnpm migration:seed` with exit code 1 and skips the seeds after it.
 - Seed data depends on `APP_ENV`:
     - The `apiKey` seed writes keys for `local` only, and `MigrationApiKeyData` (`src/migration/data/migration.api-key.data.ts`) holds an empty list for every other environment. Every public route but the liveness route needs `x-api-key`, so add the keys for your environment there before seeding. The data shape is in [Add a seed][ref-doc-guide-seed-add].
@@ -372,8 +372,8 @@ flowchart TB
     2. Run the `migrate` image once on `app-network`. A failed push stops the release before the application is replaced.
     3. Remove the old container.
     4. Start the new container on `app-network` as the owner of `.env` (read through `stat`), with a read-only root, a `/tmp` tmpfs, every capability dropped, `no-new-privileges`, 1 GB, 1 CPU, `127.0.0.1:<DOCKER_HOST_PORT>:3000` published, and `.env` mounted read-only.
-    5. Probe `/api/public/hello` every 2 seconds, 30 times. A probe that gets no answer fails the job with the old container already removed.
-    6. Prune images older than 24 hours.
+    5. Probe `/api/public/hello` with `curl` up to 30 times, 2 seconds apart, until one succeeds. When none succeeds, because nothing answers or the HTTP status is 400 or higher, the job fails with the old container already removed.
+    6. Prune unused images older than 24 hours.
 - The job waits for the SSM invocation and fails unless it ends in `Success`.
 - A release that fails before the old container is removed, at an image pull or at `migrate`, leaves that container in place. A release that fails after the removal leaves no new container or one that does not answer, and reverting the change in the repository and running the release again restores a working one.
 - The workflow deploys to one instance per environment: `EC2_INSTANCE_ID` names it, and the job polls that one invocation. Releasing a second instance is the deployment's change to the `deploy` job, which sends the same command list to each instance. Each instance holds its own `.env` and `app-network`. Several instances of one environment share one set of dependencies, so every instance's `.env` points at the same MongoDB and Redis.
@@ -393,7 +393,7 @@ Each GitHub environment holds these values:
 
 ### Prerequisites on each instance
 
-- Docker, the AWS CLI, and the SSM agent installed.
+- Docker, the AWS CLI, `curl`, and the SSM agent installed.
 - An instance role that pulls from ECR.
 - The `/home/ec2-user` home, under which the deploy reads `<DOCKER_CONTAINER_NAME>/.env`.
 - An x86_64 CPU, or `platforms:` changed as [The release workflow](#the-release-workflow) says.
@@ -560,6 +560,8 @@ The private bucket policy, saved as `policy-private.json`. It grants nothing: th
 }
 ```
 
+Attach each policy to its bucket:
+
 ```bash
 aws s3api put-bucket-policy --bucket <public bucket> --policy file://policy-public.json
 aws s3api put-bucket-policy --bucket <private bucket> --policy file://policy-private.json
@@ -602,6 +604,8 @@ The private bucket CORS, saved as `cors-private.json`. List every origin of the 
 }
 ```
 
+Apply each CORS configuration to its bucket:
+
 ```bash
 aws s3api put-bucket-cors --bucket <public bucket> --cors-configuration file://cors-public.json
 aws s3api put-bucket-cors --bucket <private bucket> --cors-configuration file://cors-private.json
@@ -643,6 +647,8 @@ The private bucket lifecycle, saved as `lifecycle-private.json`. The second rule
 }
 ```
 
+Set each lifecycle configuration on its bucket:
+
 ```bash
 aws s3api put-bucket-lifecycle-configuration --bucket <public bucket> --lifecycle-configuration file://lifecycle-public.json
 aws s3api put-bucket-lifecycle-configuration --bucket <private bucket> --lifecycle-configuration file://lifecycle-private.json
@@ -652,6 +658,7 @@ aws s3api put-bucket-lifecycle-configuration --bucket <private bucket> --lifecyc
 
 - `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, and `AWS_SES_REGION` (the SES region) are required.
 - `AWS_SES_IDENTITY_ARN` is optional. When set, every send passes it as `SourceArn`. `EMAIL_NO_REPLY_ADDRESS` and `EMAIL_SUPPORT_ADDRESS` are the sender addresses.
+- `AWS_SES_ENDPOINT` is optional. Blank, the application talks to AWS SES, and a set URL points the SES client at that endpoint.
 - `pnpm migration templateEmailNotification --type seed` upserts every Handlebars template in SES, so it syncs a changed template. It sends one SES request per second: about 20 seconds when SES holds the 22 templates, about 45 seconds when it holds none. It always runs against SES, on the setup key pair: [Setup keys for the seeds](#setup-keys-for-the-seeds).
 
 ### Runtime IAM policies

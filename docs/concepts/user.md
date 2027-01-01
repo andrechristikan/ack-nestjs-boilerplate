@@ -22,7 +22,7 @@ This page explains the account lifecycle of the `user` module, for a developer w
 ## Related Documents
 
 - [Authentication][ref-doc-concept-authentication]: the login flows and the password checks the account flows call
-- [Session][ref-doc-concept-session]: the sessions a password change, a status change, and a deletion revoke
+- [Session][ref-doc-concept-session]: the sessions a password change, a status change, and a self-deletion revoke
 - [MFA][ref-doc-concept-mfa]: the factors, the MFA lock, and the reauthentication proof the account actions require
 - [Device][ref-doc-concept-device]: the ownerships a self-deletion revokes
 - [Authorization][ref-doc-concept-authorization]: the role a new user receives and the guard that checks the account
@@ -50,16 +50,17 @@ flowchart TB
     WP --> DB
     US --> S3["Object storage<br/>photo, import, export"]
     UC --> S3
-    UC -.->|outbox rows| QU["User and user auth queues<br/>notification and activity log queues"]
+    UC -.->|outbox rows| QU["User and user auth queues"]
+    UC -.->|outbox rows| QO["Notification, activity log,<br/>and session queues"]
     QU --> PR["User processors"]
     PR --> UC
 ```
 
 - A user has one status, `active`, `inactive`, or `blocked`, and the guard of every logged-in route reads it. Sign-up, social sign-up, admin create, and import create the user `active`.
-- `blocked` is final: no admin action touches a blocked user. `inactive` is reversible.
-- The module groups its use cases by flow. Login is in [Authentication][ref-doc-concept-authentication]. Sign-up, social sign-up, and admin create use `UserRegistrationService`, and import builds the same inputs in `UserImportService`.
-- Passwords, factors, sessions, and devices are owned by their own modules. A use case of the `user` module calls their services in one transaction.
-- Contact values are censored in every response outside the `/admin` scope. The `/admin` scope answers the full value. A membership list is the exception for an email: [Workspace][ref-doc-concept-workspace-member-email] states who reads a member's or an invite's address whole.
+- `blocked` is final: no admin action on the account, a status change included, touches a blocked user. An admin ownership transfer moves a workspace away from one. `inactive` is reversible.
+- The module groups its use cases by flow. Login is in [Authentication][ref-doc-concept-authentication]. `UserRegistrationService` builds the account a sign-up or a social sign-up writes, `UserService` the one an admin create writes, and `UserImportService` the ones an import writes.
+- The password policy and hashing belong to the `auth` module, the password history to `password-history`, the factors to `mfa`, the sessions to `session`, and the devices to `device`. A use case of the `user` module calls their services in one transaction.
+- Contact values are censored in every response outside the `/admin` scope. The `/admin` scope answers the full value. A workspace invite and a membership response are the exceptions for an email: [Workspace][ref-doc-concept-workspace-member-email] states who reads a member's or an invite's address whole.
 
 ## Sign-up and personal workspace
 
@@ -84,8 +85,10 @@ After the batch, the flow runs in this order:
 A free email creates the account. One transaction, with the timeout `user.createTimeoutInMs`, writes:
 
 1. The user row, unverified, with the default role.
-2. An empty `Mfa` row, a password history row of type `signUp`, and the default notification settings.
-3. A workspace. Without an invite the user gets a personal workspace named from `workspace.personalNamePattern` with a random slug, and the slug candidates are drawn up front, up to `workspace.slugMaxAttempts`. A collision moves to the next candidate, and running out answers `AppUnknownException`. With an invite the user joins the invited workspace, and the invite's project and role when it names them.
+2. An empty `Mfa` row, a password history row of type `signUp`, the email `Verification` row, and the default notification settings.
+3. The personal workspace, with or without an invite: the user is its `owner`, the row carries `isPersonal`, the name comes from `workspace.personalNamePattern`, and the slug is random. The slug candidates are drawn up front, up to `workspace.slugMaxAttempts`. A collision moves to the next candidate, and running out answers `AppUnknownException`.
+    - With an invite the same transaction also accepts it: the user joins the inviting workspace, and the invite's project and role when it names them.
+    - The user's last workspace is the inviting one with an invite, and the personal one without.
 4. The term-policy acceptances of the types above.
 5. The outbox rows: the welcome notification, the verification email, and the activity entries.
 
@@ -96,7 +99,11 @@ An email that an account holds creates no account:
 
 The admin create answers a held email with `UserEmailExistException` (409, `51002`).
 
-Social sign-up writes the same rows without a password, a password history row, or a verification email, adds the `UserSocial` link, and sends the `welcomeSocial` notification. An admin create and an import also write a personal workspace, and the user is verified at create.
+The other ways to create an account write a personal workspace too:
+
+- Social sign-up writes the same rows without a password, a password history row, or a verification email, and it handles an invite token the same way, the last workspace included. It adds the `UserSocial` link and sends the `welcomeSocial` notification.
+- An admin create and an import write the personal workspace in the transaction that creates the user, and the user is verified at create.
+- The `workspace` seed gives each seeded user one.
 
 The commands show a sign-up with a free email on a local application with the seeded default API key ([apiKey][ref-doc-reference-database-apikey]). The first reads a country id from the list route, whose `data` array holds one object per country with its `id`. The second posts the body: `email`, `username` (3 to 50 letters, digits, `-`, and `_`), `password` (8 to 64 characters), `countryId`, `cookies`, `marketing`, and `from` (`website` or `mobile`). The optional `name` and `inviteToken` are left out. It answers 201 with no data.
 
@@ -117,7 +124,7 @@ curl -i -X PATCH -H 'x-api-key: local_fyFGb7ywyM37TqDY8nuhAmGW5:qbp7LmCxYUTHFwKv
 - The email link carries a `verification.tokenLength` token, and `verification.linkPattern` builds it. A used, expired, or unknown token answers `UserTokenInvalidException` (400, `51016`). An already verified user answers `UserEmailAlreadyVerifiedException` (400, `51017`).
 - A verified email sets `isVerified`, adds the `verifiedEmail` notification, and writes the `userEmailVerified` entry in one transaction.
 - Resending the email answers 200 in every account state and sends only to an active, unverified account outside `verification.resendInMinutes`. The answer says nothing about whether an account exists. A credential login whose password matches an active, unverified account that is not locked sends the same email and answers `UserEmailNotVerifiedException` (403, `51015`) whether or not the email went out.
-- An admin-created or imported user is verified at create. A social login verifies an unverified account in place.
+- An admin-created or imported user is verified at create. A social login verifies an unverified account in place and clears its password ([Social login and its nonce][ref-doc-concept-authentication-social]).
 - A mobile number is added after a reauthentication. Its phone code belongs to the phone codes of the country the request names (`UserMobileNumberInvalidException`, 400, `51012`), and the user does not already hold the same number (`UserMobileNumberExistException`, 409, `51018`). Verification sends a code of `verification.otpLength` digits, and a send inside the resend window (`verification.resendInMinutes`) answers 200 and sends nothing. A wrong, expired, or used code answers `UserTokenInvalidException` (400, `51016`), a verified number `UserMobileNumberAlreadyVerifiedException` (400, `51032`), and an unknown number `UserMobileNumberNotFoundException` (404, `51004`). Updating the number or its phone code clears the verification and marks its unused codes used. The add, update, and verify requests trim surrounding whitespace from the phone code, the number, and the verification code.
 
 ## Profile
@@ -128,7 +135,7 @@ curl -i -X PATCH -H 'x-api-key: local_fyFGb7ywyM37TqDY8nuhAmGW5:qbp7LmCxYUTHFwKv
     1. The client asks for a presign with an image extension and the `size`. A size above `user.photoMaxSizeInBytes` answers `UserPhotoSizeExceededException` (400, `51024`). The presign is for the public disk under `user.photoScopePrefixPattern` (`users/{userId}/profile/`) and lasts `user.photoSignedUploadExpiresInMs`.
     2. The client PUTs the bytes to the signed URL.
     3. The client calls the update route with the `key`. The service runs the shared `StorageObjectService.confirm` on the key, reading the object's real size and content, and the use case writes the photo and the `userPhotoProfileUpdated` entry in one transaction. A delete row is the outbox row whose job deletes the object. A replaced photo adds one in that transaction when the previous photo differs from the new one and lies under the user's own photo path.
-- A photo refusal answers one of three errors: a size above the cap `51024`, a key outside the caller's photo path or naming no object `UserPhotoKeyInvalidException` (400, `51023`), and an empty object or bytes that do not match the extension `UserPhotoContentInvalidException` (415, `51031`). A delete row for the refused object commits in its own transaction before the refusal answers, for an oversize or empty object, for bytes that do not match the extension, and for a key whose extension is no image. A key outside the caller's path adds no delete row, because it may name another user's object, and a key naming no object adds none, because there is nothing to delete.
+- A photo refusal answers one of three errors: a size above the cap `51024`, a key outside the caller's photo path or naming no object `UserPhotoKeyInvalidException` (400, `51023`), and an empty object, a key whose extension is no image, or bytes that do not match the extension `UserPhotoContentInvalidException` (415, `51031`). A delete row for the refused object commits in its own transaction before the refusal answers, for an oversize or empty object, for bytes that do not match the extension, and for a key whose extension is no image. A key outside the caller's path adds no delete row, because it may name another user's object, and a key naming no object adds none, because there is nothing to delete.
 - The row holds the photo's `key`, `disk`, `contentType`, `size`, and `etag`, and no URL. Every response that carries a user's photo answers `key`, `contentType`, `size` in bytes, and `url`, built on read through `StorageObjectService.toAssetView`. A user with no photo answers `null` for the photo.
 - Removing the photo clears it on the user and, when the photo lies under the user's own path, adds a delete row for the stored object in the same transaction. A user with no photo gets 200 and nothing is written. A photo whose key lies outside the user's own path is cleared and adds no delete row ([Profile photo removal][ref-doc-concept-file-upload-removal]).
 - Adding, changing, and deleting a mobile number are reauthenticated actions ([Reauthentication][ref-doc-concept-mfa-reauthentication]).
@@ -140,10 +147,10 @@ curl -i -X PATCH -H 'x-api-key: local_fyFGb7ywyM37TqDY8nuhAmGW5:qbp7LmCxYUTHFwKv
 A password is hashed with Argon2id and checked by `AuthPasswordService` ([Password checks][ref-doc-concept-authentication-password]). These rules apply on every write:
 
 - A new password may not match a history row inside `auth.password.periodInDays`. `PasswordHistoryMustNewException` (400, `52700`) answers a reuse. Sign-up, change, reset, and an admin write each add a history row.
-- A password the user sets never expires. Only a temporary password an admin issued expires, `auth.password.temporaryExpiresInMs` after issue. An expired password answers `UserPasswordExpiredException` (403, `51010`) on a credential login and at the user guard, until the user resets it. A social login skips the check.
-- Every password write marks the user's unused reset requests used, so an older reset link cannot overwrite the new password.
+- A password the user sets never expires. Only a temporary password an admin issued expires, `auth.password.temporaryExpiresInMs` after issue. An expired password answers `UserPasswordExpiredException` (403, `51010`) on a credential login and at the user guard, until the user resets it. A social login and a passkey login skip the check.
+- A change, a reset, and an admin password update mark the user's unused reset requests used, so an older reset link cannot overwrite the new password.
 
-Change password (`UserChangePasswordUseCase`) is a reauthenticated action. The new password passes the policy and the history check. The write adds a history row, every session but the caller's is revoked, and the `userPasswordChanged` entry and a notification join the transaction. An account with no password, such as a social sign-up, sets its first password through the same flow, with the email code and no current password, and so can enroll MFA afterward ([Reauthentication][ref-doc-concept-mfa-reauthentication]). An account that holds a password sends it once: the same `password` field is the reauthentication password and the current password.
+Change password (`UserChangePasswordUseCase`) is a reauthenticated action behind the `changePassword` flag. The new password passes the policy and the history check. The write adds a history row, every session but the caller's is revoked, and the `userPasswordChanged` entry and a notification join the transaction. An account with no password, such as a social sign-up, sets its first password through the same flow, with the email code and no current password, and so can enroll MFA afterward ([Reauthentication][ref-doc-concept-mfa-reauthentication]). An account that holds a password sends it once: the same `password` field is the reauthentication password and the current password.
 
 Forgot and reset are public:
 
@@ -204,22 +211,25 @@ Failed attempts lock a credential for a while without changing the status:
 
 ## Self-deletion and purge
 
-A user deletes their own account through a reauthenticated action. An `admin` or `superAdmin` account answers `UserDeleteSelfForbiddenException` (403, `51026`), and a user who owns a workspace with other members answers `WorkspaceOwnerTransferRequiredException` (400, `51624`) until ownership is transferred.
+A user deletes their own account through a reauthenticated action. The route admits the `user` role: an `admin` account answers `RoleForbiddenException` (403, `50502`), and a `superAdmin` account, which passes every role check, answers `UserDeleteSelfForbiddenException` (403, `51026`). Another member in a workspace the user owns refuses the request:
+
+- An owned workspace other than the personal one answers `WorkspaceOwnerTransferRequiredException` (400, `51624`) until ownership is transferred.
+- Otherwise, another member in the personal workspace answers `WorkspacePersonalMembersRemainException` (400, `51628`).
 
 1. The use case validates, then consumes the reauthentication proof and adds the `deleteSelf` outbox row in one transaction. It answers with no data, and the account and its sessions stay live until the job commits.
-2. The job runs one transaction. It soft-deletes the workspaces the user owns alone, cancels the user's join requests, revokes the invites addressed to the email, and removes the user's workspace and project memberships, social links, MFA rows, and password history, and soft-deletes the user's mobile numbers the same way as the delete route.
+2. The job runs one transaction. It soft-deletes the workspaces the user owns alone, the personal workspace included, rewrites the personal workspace's `name` to `deleted-<id>` ([Personal workspace][ref-doc-concept-workspace-personal]), cancels the user's join requests, revokes the invites addressed to the email, and removes the user's workspace and project memberships, social links, MFA rows, and password history, and soft-deletes the user's mobile numbers, rewriting each `number` to `user.deletedMobileNumberPattern` as the delete route does.
 3. The same transaction revokes every session, revokes every device ownership and clears its push token, and rewrites `email` and `username` to `deleted.<id>`, a value no sign-up accepts. That frees both for a new sign-up. It clears the credential and personal columns, sets the status `inactive`, and soft-deletes the row.
 4. It adds the photo delete row when the photo lies under the user's own path, one `revokeSocialToken` row on the `user` queue for each social link that holds a provider token ([Social login and its nonce][ref-doc-concept-authentication-social]), and the `userAllSessionsRevoked`, `userSelfDeleted`, and `workspaceDeleted` entries. After the commit it soft-deletes the projects of the deleted workspaces in chunks, which is why self-deletion is a job.
 
 A retry of the job that finds the account already soft-deleted skips the transaction and runs the project soft-delete.
 
-A daily job, `purgeExpired` on the `userAuth` queue, deletes a verification row `verification.retentionInMs` after it expired and a forgot-password row `forgotPassword.retentionInMs` after it expired (`UserPasswordService.purgeExpiredForgotPasswords`). Its cron is `user.purgeExpiredCron`. The session, MFA challenge, and password history rows are purged by the `session`, `mfa`, and `passwordHistory` queues ([Lifecycle and revocation][ref-doc-concept-session-lifecycle]).
+A daily job, `purgeExpired` on the `userAuth` queue, deletes a verification row `verification.retentionInMs` after it expired and a forgot-password row `forgotPassword.retentionInMs` after it expired (`UserPasswordService.purgeExpiredForgotPasswords`). Its cron is `user.purgeExpiredCron`. The session, MFA challenge, and password history rows are purged by the `session`, `mfa`, and `passwordHistory` queues ([Queue classes][ref-doc-concept-queue-classes]).
 
 ## Import and export by admin
 
 Both are jobs. Each route validates, adds its outbox rows, and answers an `outboxId`.
 
-- Import is three steps: a presign, the browser's PUT, then a `{ key }` call ([CSV import][ref-doc-concept-file-upload-csv]). The admin presigns the CSV on the private disk under `user.importScopePrefixPattern`, with a size at most `user.importMaxSizeInBytes`, and uploads it. Before the job is queued the request checks, in order: the key lies under the admin's import scope, the object passes `StorageObjectService.confirm` under `user.importMaxSizeInBytes`, every row validates against the request schema (all invalid rows reported together, at most `user.maxDataImport` rows), and the database checks pass. The row checks answer `FileRequiredExtractFirstException` (422, `50100`) for a file with no rows, `FileExceedMaxDataImportException` (422, `50101`) for too many rows, and `FileImportException` (422, `50104`) for invalid rows. The database checks report, in turn, every email already taken or repeated in the file (`UserImportEmailExistException`, `51020`), every username already taken or repeated (`UserImportUsernameExistException`, `51021`), and a username with a bad word (`UserUsernameContainBadWordException`, 400, `51014`).
+- Import is three steps: a presign, the browser's PUT, then a `{ key }` call ([CSV import][ref-doc-concept-file-upload-csv]). The admin presigns the CSV on the private disk under `user.importScopePrefixPattern`, with a size at most `user.importMaxSizeInBytes`, and uploads it. Before the job is queued the request checks, in order: the key lies under the admin's import scope, the object passes `StorageObjectService.confirm` under `user.importMaxSizeInBytes`, every row validates against the request schema (all invalid rows reported together, at most `user.maxDataImport` rows), and the database checks pass. The row checks answer `FileRequiredExtractFirstException` (422, `50100`) for a file with no rows, `FileExceedMaxDataImportException` (422, `50101`) for too many rows, and `FileImportException` (422, `50104`) for invalid rows. The database checks stop at the first that fails, in this order: emails already taken, then emails repeated in the file (`UserImportEmailExistException`, `51020`), usernames already taken, then usernames repeated in the file (`UserImportUsernameExistException`, `51021`), and a username with a bad word (`UserUsernameContainBadWordException`, 400, `51014`).
 - The import refusals are `UserImportKeyInvalidException` (400, `51034`) for a key outside the scope or naming no object, `UserImportSizeExceededException` (400, `51035`), and `UserImportContentInvalidException` (415, `51036`) for an empty file or one that is not CSV text. Every refusal after the key check deletes the CSV through an outbox row: `51035`, `51036`, a row refusal, and an email or username refusal. A key outside the scope deletes nothing because the file may be another admin's, a key naming no object has nothing to delete, and a storage outage (503) deletes nothing. A CSV that is uploaded and never submitted expires with the temporary path, under the private bucket's lifecycle rule.
 - The accepted import adds the import job and the CSV delete in one transaction. The job writes every row in one transaction (`user.createBulkTimeoutInMs`), retries a slug collision, and gives each user the default role and country (`user.default.role`, `user.default.country`). An email or username taken after the request check fails the whole import: nothing is created, the admin gets an error `processResult`, and the job stops without retry. The job creates each user as an admin create does: verified, a temporary password that reaches only that inbox, a personal workspace, and no term-policy acceptance. The admin is notified when it ends.
 - Export takes the status, role, and country filters. The route checks the cap before the job and refuses a result above `user.maxDataExport` rows with `FileExceedMaxDataExportException` (422, `50102`). The job writes a CSV to the private disk at `user.export.pathPattern`, under `temporary/exports/users/`, with the photo column holding the public URL or `null`. The admin's email carries a signed download link named `user.export.filename` that expires after `user.export.signedDownloadExpiresInMs` ([CSV export][ref-doc-concept-file-upload-export]). No job deletes the file: the private bucket's lifecycle rule, which the deployment applies, expires everything under `temporary/` ([S3 buckets][ref-doc-production-buckets]).
@@ -232,7 +242,7 @@ Both are jobs. Each route validates, adds its outbox rows, and answers an `outbo
 [ref-doc-concept-authentication-social]: authentication.md#social-login-and-its-nonce
 [ref-doc-concept-authentication-password]: authentication.md#password-checks
 [ref-doc-concept-session]: session.md
-[ref-doc-concept-session-lifecycle]: session.md#lifecycle-and-revocation
+[ref-doc-concept-queue-classes]: queue.md#queue-classes
 [ref-doc-concept-mfa]: mfa.md
 [ref-doc-concept-mfa-reauthentication]: mfa.md#reauthentication
 [ref-doc-concept-mfa-lockout]: mfa.md#attempts-and-lockout
@@ -247,6 +257,7 @@ Both are jobs. Each route validates, adds its outbox rows, and answers an `outbo
 [ref-doc-concept-file-upload-removal]: file-upload.md#profile-photo-removal
 [ref-doc-workspace]: workspace.md
 [ref-doc-concept-workspace-member-email]: workspace.md#roles-and-ownership
+[ref-doc-concept-workspace-personal]: workspace.md#personal-workspace
 [ref-doc-notification]: notification.md
 [ref-doc-reference-notification-kinds]: ../reference/notification.md#kinds
 [ref-doc-activity-log]: ../reference/activity-log.md

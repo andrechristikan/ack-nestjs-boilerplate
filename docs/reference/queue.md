@@ -59,7 +59,7 @@ The `Kind` column says how a job is added: `effect` is an outbox row built by an
 | --- | --- | --- | --- | --- |
 | `activityLog` | `createMany` | effect | low | `ActivityLogQueue.recordEffect`, `recordEffectFromPayload` |
 | `activityLog` | `purgeExpired` | scheduler | low | `activityLog.purgeExpiredCron`, in `app.timezone` |
-| `analytic` | `refreshSnapshot` | scheduler | low | one scheduler per snapshot signal (`impossibleTravel`, `deviceProliferation`, `sharedFingerprint`, `riskScore`, `concurrentSessions`, `devicePerUser`, `workspaceMembership`, `mfaAdoption`), every `analytic.snapshot.refreshIntervalInMs`, also at once when a boot creates or changes the scheduler |
+| `analytic` | `refreshSnapshot` | scheduler | low | one scheduler per snapshot signal (`impossibleTravel`, `deviceProliferation`, `sharedFingerprint`, `riskScore`, `concurrentSessions`, `devicePerUser`, `workspaceMembership`, `mfaAdoption`), every `analytic.snapshot.refreshIntervalInMs`, also at once when a boot creates the scheduler or changes its interval |
 | `cache` | `invalidate` | effect | high | `CacheQueue.invalidateEffect` |
 | `mfa` | `purgeExpired` | scheduler | low | `mfa.purgeExpiredCron`, in `app.timezone` |
 | `outbox` | `sweep` | scheduler | none | every `outbox.sweepIntervalInMs` |
@@ -83,8 +83,8 @@ The `Kind` column says how a job is added: `effect` is an outbox row built by an
 | `user` | `deleteSelf` | effect | high | `UserQueue.deleteSelfEffect` |
 | `user` | `revokeSocialToken` | effect | low | `UserQueue.revokeSocialTokenEffect` |
 | `userAuth` | `purgeExpired` | scheduler | low | `user.purgeExpiredCron`, in `app.timezone` |
-| `workspace` | `expireStaleInvites` | scheduler | low | `workspace.invite.expirySweepCron`, in `app.timezone`, also at once when a boot creates or changes the scheduler |
-| `workspace` | `expireStaleJoinRequests` | scheduler | low | `workspace.invite.expirySweepCron`, in `app.timezone`, also at once when a boot creates or changes the scheduler |
+| `workspace` | `expireStaleInvites` | scheduler | low | `workspace.invite.expirySweepCron`, in `app.timezone`, also at once when a boot upserts the scheduler |
+| `workspace` | `expireStaleJoinRequests` | scheduler | low | `workspace.invite.expirySweepCron`, in `app.timezone`, also at once when a boot upserts the scheduler |
 | `workspace` | `softDelete` | effect | high | `WorkspaceQueue.softDeleteEffect` |
 
 The priority `none` means the job template sets no priority. The priority `by kind` is the `queuePriority` of the notification kind in `NotificationKindContract`:
@@ -126,7 +126,7 @@ The placeholders:
 
 | Placeholder | Holds |
 | --- | --- |
-| `{process}` | The process name of the job: the notification kind for `notify`, the job name for a channel step, `publish` or `publishTermPolicy` for a term policy |
+| `{process}` | The process name of the job: the notification kind for `notify`, and the job name for every other pattern |
 | `{userId}`, `{reference}`, `{joinRequestId}`, `{termPolicyId}`, `{notificationId}` | The string field of that name in the context the effect carries |
 | `{day}` | The string field of that name in the context: the date in `app.timezone` as `YYYY-MM-DD` |
 | `{batchId}` | The id of one batch of recipients of a term policy publication |
@@ -152,7 +152,7 @@ The placeholders:
 
 ## Job options
 
-Each queue factory returns the `defaultJobOptions` of its queue from the `queue` object of its module's config namespace, written `<namespace>.queue.<key>` below.
+The factory of each queue that takes jobs returns its `defaultJobOptions` from the `queue` object of its module's config namespace, written `<namespace>.queue.<key>` below.
 
 | Option | Value | Config key |
 | --- | --- | --- |
@@ -164,7 +164,7 @@ Each queue factory returns the `defaultJobOptions` of its queue from the `queue`
 
 `QueueModule.forRoot()` supplies the shared defaults from `queue.job.maxAttempts`, `queue.job.removeOnCompleteAgeInSeconds`, `queue.job.removeOnFailAgeInSeconds`, and `queue.job.defaultBackoffDelayInMs` (3 seconds). They apply to a queue whose factory returns no job options, which is the `health` queue.
 
-A processor passes worker options in the second argument of `@QueueProcessor`. Only the two limiters are set, so every other worker runs BullMQ's default of one job at a time. A limiter counts in a Redis key of the queue, so it applies to the whole queue across every worker and instance, not per worker.
+A processor passes worker options in the second argument of `@QueueProcessor`. The two limiters below are the only worker options set, so every worker runs BullMQ's default of one job at a time. A limiter counts in a Redis key of the queue, so it applies to the whole queue across every worker and instance, not per worker.
 
 | Processor | Option | Value |
 | --- | --- | --- |
@@ -221,6 +221,8 @@ The `scrubExpired` job reads these keys:
 | `QueueUnrecoverableException` | the same, with `isFatal` defaulting to `true` | Becomes BullMQ's `UnrecoverableError`, so the job ends with no further attempt. Reported to Sentry unless its `isFatal` is set to `false` |
 
 `HelperDecryptFailedException` takes the same unrecoverable path.
+
+A job whose outbox row is missing or scrubbed throws BullMQ's `UnrecoverableError` with the `outbox.queue.error.rowMissing` or `outbox.queue.error.rowScrubbed` message. The job ends with no further attempt, stamps no row, and is reported to Sentry.
 
 <!-- REFERENCES -->
 

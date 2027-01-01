@@ -46,7 +46,7 @@ Where to start: improve the pages under `docs/`, fix a typo, or ask in [Discussi
 
 - The step-by-step setup, from clone to a running API, is the [Installation][ref-doc-installation] tutorial.
 - Every script and Compose command is in the [Commands Reference][ref-doc-commands].
-- The tools are Node.js 26.13.x+ and pnpm 12.10.x+ (`engines` in `package.json`), plus Docker 28.5.x+ with Compose 2.40.x+ for the local MongoDB, Redis, JWKS server, and BullBoard.
+- The tools are Node.js 26.13.x+ and pnpm 12.10.x+ (`engines` in `package.json`), plus Docker 28.5.x+ with Compose 2.40.x+ for the Compose dependencies (MongoDB, Redis, the JWKS server, and BullBoard).
 - With Claude Code, run `pnpm skills:install` after a clone and after a pull that changes `skills-lock.json`: [AI Harness Reference][ref-doc-reference-ai-harness].
 
 ## Development Tooling
@@ -64,12 +64,12 @@ ESLint (`eslint.config.mjs`):
 - A flat configuration with the typescript-eslint recommended rules, `eslint-plugin-security` with every recommended rule at `error` but `detect-object-injection`, and `eslint-plugin-boundaries`, which enforces the layer matrix of [Architecture][ref-doc-architecture].
 - Inline directive comments are refused (`noInlineConfig`), and so are inline comments.
 - `any`, a missing explicit return type, a missing explicit module boundary type, `.forEach`, a literal `undefined` as a return value, a `?? undefined` operand or a ternary branch, a module-level function, and a relative import (use a path alias) are errors.
-- `new Date()` is refused in favor of `HelperDateService`, and `process.env` in favor of `ConfigService`. Only `src/configs/`, `src/bootstrap.ts`, and `src/instrument.ts` read `process.env`.
-- The global `parseInt`, `parseFloat`, `isNaN`, and `isFinite` are refused in favor of their `Number` forms. A bare `throw new Error` is refused in favor of a typed exception, and a `forwardRef` import and a bare `crypto` import (use `node:crypto`) are errors.
+- `new Date()` is refused in favor of `HelperDateService`, and `process.env` in favor of `ConfigService`. The `process.env` ban is off in `src/configs/` and `src/bootstrap.ts`.
+- The global `parseInt`, `parseFloat`, `isNaN`, and `isFinite` are refused in favor of their `Number` forms. A bare `throw new Error` is refused in favor of a typed exception, and a `forwardRef` import is an error. So is the global `crypto`. A `crypto` import is refused in every `src/` and `test/` file in favor of `node:crypto`, and a `node:crypto` import is refused in `src/` outside `src/common/helper/` (use a `Helper*` service).
 - Layer syntax rules refuse `databaseService.client` outside repositories, seeds, and health indicators, `$transaction` in favor of `DatabaseService.withTransaction`, `withTransaction` outside use cases in `src/modules/`, BullMQ `Queue` method calls outside queue classes, queue bases, and queue health indicators, and `request.user` reads.
 - A naming convention applies to every identifier kind: an `I` prefix on interfaces, an `Enum` prefix on enums, and PascalCase types.
 - Constructor parameter properties are `private readonly` or `protected readonly` (`@typescript-eslint/parameter-properties`), and a private member that is never reassigned is `readonly` (`@typescript-eslint/prefer-readonly`). A file under `src/**/*.exception.ts` allows a bare `readonly` parameter property.
-- `test/` allows `any` and carries its own restrictions: no `fn.mock.*` access, no class declaration, and no `@ts-expect-error`, `@ts-ignore`, or `@ts-nocheck`.
+- `test/` allows `any` and carries its own restrictions: no `fn.mock.*` access, no class declaration, and no `@ts-expect-error`, `@ts-ignore`, or `@ts-nocheck`. A spec also declares and stores no function, and a test label never opens on `should`.
 
 Vitest (`vitest.config.ts`):
 
@@ -111,7 +111,7 @@ This project uses TypeScript with `strict`, `exactOptionalPropertyTypes`, and `n
     ```
     - `pnpm test:cov` runs the unit suite under `test/unit/` with the coverage thresholds.
     - `pnpm lint:fix` applies the fixable lint rules, and `pnpm format` formats the code.
-- Claude Code and GitHub Copilot get these standards from the harness in `.claude/`: [AI Harness][ref-doc-ai-harness].
+- Claude Code and GitHub Copilot get these standards from the harness (`.claude/`, `AGENTS.md`, and `.github/copilot-instructions.md`): [AI Harness][ref-doc-ai-harness].
 
 ### Strict null convention
 
@@ -224,14 +224,14 @@ The Checklist and the gates:
 Code owners:
 
 - `.github/CODEOWNERS` assigns every path below to the maintainer (`@andrechristikan`).
-    - The harness: `.claude/`, `AGENTS.md`, `skills-lock.json`, `.github/copilot-instructions.md`, `.github/CODEOWNERS`, `docs/*/ai-harness.md`, `docs/adr/`, and `docs/agents/`.
+    - The harness: `.claude/`, `.mcp.json`, `AGENTS.md`, `skills-lock.json`, `.github/copilot-instructions.md`, `.github/CODEOWNERS`, `docs/*/ai-harness.md`, `docs/adr/`, and `docs/agents/`.
     - The build and tooling files: `.github/workflows/`, `ci/`, `.husky/`, `.commitlintrc`, `eslint.config.mjs`, `package.json`, and `pnpm-lock.yaml`.
 - `main` and `development` require code owner review, so a PR touching one of these paths waits for the maintainer's approval.
 - Every ecosystem Dependabot updates (`package.json` and `pnpm-lock.yaml`, `.github/workflows/`, `ci/`) is a code owner path, so a Dependabot PR waits for the maintainer.
 
 Harness changes:
 
-- A contributor may change the harness: `.claude/`, `AGENTS.md`, `skills-lock.json`, `.github/copilot-instructions.md`, `.github/CODEOWNERS`, `docs/*/ai-harness.md`, `docs/adr/`, and `docs/agents/`.
+- A contributor may change the harness: `.claude/`, `.mcp.json`, `AGENTS.md`, `skills-lock.json`, `.github/copilot-instructions.md`, `.github/CODEOWNERS`, `docs/*/ai-harness.md`, `docs/adr/`, and `docs/agents/`.
 - Agents follow each rule sentence as written, so a harness edit gets the three checks below on top of the required checks.
 - The harness edits sit in a commit of their own, apart from the code, and the template's Harness changes section lists each claim with the `file:line` it rests on.
 - The harness paths are code owner paths, so a PR touching one waits for the maintainer's approval.

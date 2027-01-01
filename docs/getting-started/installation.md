@@ -76,7 +76,7 @@ The script writes the JWT key pairs, the JWKS files, the MongoDB keyfile, and `e
 pnpm generate:secret --direct-insert
 ```
 
-- `.env.example` already points at the local Compose ports on `localhost`: MongoDB on `27017`, the cache Redis on `6380`, the queue Redis on `6379`, and the JWKS server on `3011`. `DATABASE_URL` carries `directConnection=true`, which keeps the driver on `localhost` and off the member host MongoDB advertises.
+- `.env.example` already points at the ports `docker-compose.yml` publishes on `localhost`: MongoDB on `27017`, the cache Redis on `6380`, the queue Redis on `6379`, and the JWKS server on `3011`. `DATABASE_URL` carries `directConnection=true`, which keeps the driver on `localhost` and off the member host MongoDB advertises.
 - Object storage and SES are required, and four required keys come out empty: `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY`, `AWS_SES_ACCESS_KEY_ID`, and `AWS_SES_SECRET_ACCESS_KEY`. Set each one in `.env` before step 5, or the application fails its boot.
 - `STORAGE_PUBLIC_BUCKET` and `STORAGE_PRIVATE_BUCKET` hold the names of your two buckets, `STORAGE_REGION` their region, and `STORAGE_PUBLIC_BASE_URL` the base URL of the public bucket, with no trailing slash, such as `https://<public bucket>.s3.<region>.amazonaws.com`. `STORAGE_ENDPOINT` stays empty for AWS S3 and holds the provider's URL for another S3-compatible provider.
 - `AWS_SES_REGION` is the SES region. `AWS_SES_IDENTITY_ARN` is optional: when set, every send passes it as `SourceArn`.
@@ -109,7 +109,7 @@ flowchart TB
     BB --> RQ
 ```
 
-Start the `deps` profile of the local Compose file:
+Start the `deps` profile of `docker-compose.yml`:
 
 ```bash
 docker compose --env-file .env.docker --profile deps up -d
@@ -184,7 +184,7 @@ curl -i http://localhost:3000/api/public/hello
             "correlationId": "01966c9a-2b8d-7000-a957-4e1c1de0c8f7"
         },
         "data": {
-            "date": { "iso": "2026-12-23T07:22:17.231Z" },
+            "date": { "iso": "2022-08-10T14:22:17.231+07:00" },
             "app": {
                 "name": "ACKNestJs",
                 "env": "local",
@@ -228,7 +228,7 @@ curl -i http://localhost:3000/api/public/hello
 
 - If `curl` reports connection refused: the application is not running. Start it with step 6.
 - If a route answers 401 or 403: the key is wrong, or the `apiKey` seed of step 5 never wrote it.
-- If the health check answers 503: a dependency is down, and the answer names it. Check it with the `ps` command of step 4.
+- If the health check answers 503: a dependency is down. A body with `data.error` names it, and a body with no `data` carries only a general message. Check the services with the `ps` command of step 4.
 - Swagger is at `http://localhost:3000/docs`.
 - BullBoard is at `http://localhost:3010`. Log in with `admin` and `admin123`, or the values of `DOCKER_BULLBOARD_USERNAME` and `DOCKER_BULLBOARD_PASSWORD`.
 

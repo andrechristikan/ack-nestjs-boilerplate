@@ -50,7 +50,8 @@ flowchart TB
     BUILD --> ENV["Error envelope"]
 ```
 
-- Every application error that answers a request is a class that extends `AppBaseException`. It fixes its module, its status code, its HTTP status, and the path of its message, so a client can branch on `module` and `statusCodeKey`. The one exception is the job failure `QueueException` and its subclasses, which extend `Error` because no request answers them.
+- An application error is a class that extends `AppBaseException`. It fixes its module, its status code, its HTTP status, and the path of its message, so a client can branch on `module` and `statusCodeKey`.
+- Two kinds of error sit outside that class: the framework's `HttpException`, such as an unknown route or a rate-limit breach, and the job failure `QueueException` with its subclasses, which extend `Error` because no request answers them.
 - Four exception filters turn an error into the one error envelope. Every filter builds its metadata and headers through `ResponseMetadataService` and resolves its message through `MessageService`, and only then writes the envelope.
 - A failure with no request to answer, such as a boot error or a job error, takes a different exit.
 
@@ -65,7 +66,7 @@ flowchart TB
 
 Every filter resolves the message in the request language ([I18n][ref-doc-i18n]). Beyond that, the filters differ:
 
-- A refused request leaves one `warn`, `A request was refused`, carrying the `statusCodeKey` and `httpStatus`, and the `statusCode` as well from `AppGeneralFilter` and `AppValidationFilter`; `AppHttpFilter` omits it. `AppGeneralFilter` and `AppHttpFilter` write it when the answered status is 401, 403, 413, 415, 422, or 429 (`AppRefusalLogStatuses`), and `AppValidationFilter` writes it for every validation failure. `AppValidationImportFilter` writes none. The line does not depend on the access log setting and never reaches Sentry.
+- A refused request leaves one `warn`, `A request was refused`, carrying the `statusCodeKey` and `httpStatus`, and the `statusCode` as well from `AppGeneralFilter` and `AppValidationFilter`; `AppHttpFilter` omits it. `AppGeneralFilter` and `AppHttpFilter` write it when the answered status is 401, 403, 413, 415, 422, or 429 (`AppRefusalLogStatuses`), and `AppValidationFilter` writes it for every validation failure. `AppValidationImportFilter` writes none. The line does not depend on the access log setting. When Sentry is configured, its Pino integration forwards the line as a Sentry log, in production too, and the line raises no Sentry issue ([Sentry][ref-doc-sentry-logs]).
 - A status of 500 or above logs the error and sends it to Sentry through `SentryService.captureException`, in `AppGeneralFilter` and `AppHttpFilter` only. The report carries the `rawError` when the exception holds one, and an `AppUnknownException` that carries a `description` is reported as itself. The two validation filters never report.
 - An exception's own `metadata` option adds keys beneath the standard metadata, and the standard keys win. Only `AppGeneralFilter` merges it.
 
@@ -73,7 +74,7 @@ The envelope fields, the metadata, and the headers are in [HTTP Contract Referen
 
 ## Typed exceptions and status codes
 
-Application code never throws a NestJS `HttpException` or a bare `Error`. It throws a class that extends `AppBaseException`, one class per failure, in the `exceptions/` folder of the module that owns the failed subject (`src/modules/role/exceptions/role.not-found.exception.ts`):
+Application code throws no bare `Error`, and the one NestJS `HttpException` it throws is the rate limiter's `ThrottlerException` (429). A request failure is a class that extends `AppBaseException`, one class per failure, in the `exceptions/` folder of the module or kit that owns the failed subject (`src/modules/role/exceptions/role.not-found.exception.ts`):
 
 ```typescript
 export class RoleNotFoundException extends AppBaseException {
@@ -98,16 +99,18 @@ export class RoleNotFoundException extends AppBaseException {
 
 ## Wrapping a cause
 
-A caught error leaves its `catch` as a typed exception, and the original error rides along as the cause. The probe and the best-effort side effect, the last two bullets, are the exceptions.
+A caught error leaves its `catch` as a typed exception, and the original error rides along as the cause. The health-indicator check, the probe, and the best-effort side effect, the last three bullets, are the exceptions.
 
-- A foreign error is wrapped once, at the catch that receives it, with `throw new AppUnknownException(error)`. An error of ours (`AppBaseException`, `QueueException`) passes through: an `instanceof` check rethrows it as it is before the wrap, so a cause chain never holds one wrapper of ours around another. `DatabaseService.onModuleInit` follows the rule: it passes any `AppBaseException` through and wraps any other failure as `AppUnknownException`.
+- A foreign error is wrapped once, at the catch that receives it: `throw new AppUnknownException(error)` on a request path, and a `QueueException` that carries the error as its `rawError` on a job path. A catch that maps the failure to a subject of its own throws that subject's exception.
+- An error of ours (`AppBaseException`, `QueueException`) passes through: an `instanceof` check rethrows it as it is before the wrap, so a cause chain never holds one wrapper of ours around another. `DatabaseService.onModuleInit` follows the rule: it passes any `AppBaseException` through and wraps any other failure as `AppUnknownException`.
 - A kit maps a provider's errors itself, so a caller never matches an SDK error ([Dependencies][ref-doc-dependencies-aws]).
     - The SES service of the AWS kit turns an SDK client fault into `AppUnknownException` and a server or network fault into `AwsUnavailableException` (503).
     - `StorageErrorUtil` maps a storage error: an invalid object key becomes `StorageKeyInvalidException` (400), a body of the wrong length `StorageSizeInvalidException` (422), and a provider error with no HTTP status or a 5xx status, throttling aside, `StorageUnavailableException` (503). Any other error becomes `AppUnknownException` (500).
     - A missing object is the `null` of the `StorageObjectService` method that looks for it. The storage codes are `51800` to `51806`.
 - The cause travels in `rawError`. `AppBaseException` also assigns a non-null `rawError` to the standard `cause` of the `Error`, so a logger and Sentry follow the chain. The cause is reported for 5xx errors and never serialized into the response body.
 - A repository write maps a database error to its own typed exception and passes an `AppBaseException` through. No service or use case maps a database error.
-- A probe or a parse whose answer is the failure, such as a connection check or a token verification, returns `false` or `null` from a `catch` with no binding, and its caller throws the typed exception. It throws nothing itself.
+- A connection check that a health indicator calls, such as `StorageObjectService.probe` or `AwsSesService.checkConnection`, throws, and the indicator logs the cause and reports `down`.
+- A probe or a parse whose answer is the failure, such as a token verification or a JSON parse, returns `false` or `null` from a `catch` with no binding, and its caller throws the typed exception. It throws nothing itself.
 - A best-effort side effect, such as an outbox dispatch, logs its failure and continues. It throws nothing, and the response is unchanged.
 
 This guard-error check shows the pattern (`src/modules/auth/services/auth.service.ts`):
@@ -136,7 +139,9 @@ private assertJwtGuardError(err: Error | null, info: Error | null): void {
 
 An error with no request to answer ends in a log, a Sentry report, or a process exit.
 
-- A boot failure throws an `AppUnknownException` subclass that names it in `description`: `FirebasePrivateKeyInvalidException`, `FirebaseInitializationFailedException`, `StorageInitializationFailedException`, `AuthJwtConfigMissingException`, and `AuthJwtConfigInvalidException`. The text goes to the log and Sentry, and never to a response.
+- A boot check names its failure in the `description` of an `AppUnknownException`. The text goes to the log and Sentry, and never to a response.
+    - The Firebase, storage, and JWT configuration checks throw a subclass: `FirebasePrivateKeyInvalidException`, `FirebaseInitializationFailedException`, `StorageInitializationFailedException`, `AuthJwtConfigMissingException`, and `AuthJwtConfigInvalidException`.
+    - A database or Redis connection that fails at boot throws `AppUnknownException` itself.
 - A decorator argument error, such as `RequestEnvProtected()` with no environment, throws when the decorator is evaluated, so the boot fails. A missing or misordered guard is the opposite case: that stack boots and fails per request.
 - Both entry points, `src/main.ts` for HTTP and `src/migration.ts` for seeds, end a failed start the same way through `bootstrapFailed` (`src/bootstrap.ts`): it logs one `fatal` line carrying the error, sends the error to Sentry and waits up to `AppBootstrapSentryFlushTimeoutInMs` (2000 ms) for the flush, and exits the process with code 1.
 - The function behind that exit (`src/bootstrap.ts`):
@@ -157,7 +162,7 @@ An error with no request to answer ends in a log, a Sentry report, or a process 
 
 - A seed that fails reaches that handler through nest-commander's `serviceErrorHandler`, which rethrows an `AppBaseException` and wraps any other error in `AppUnknownException`.
 - A job error in a processor is logged once. A `QueueException`, an `AppBaseException`, and BullMQ's `UnrecoverableError` rethrow as they are, and any other error becomes a `QueueException` with `isFatal` set to `true`. A `QueueUnrecoverableException` or a `HelperDecryptFailedException` becomes an `UnrecoverableError`, which stops the retries ([Queue][ref-doc-concept-queue-retries]).
-- A failed job reports to Sentry once, on its last attempt or on an `UnrecoverableError`, unless the error or its cause is a `QueueException` whose `isFatal` is `false`. `isFatal` defaults to `false` on `QueueException` and to `true` on `QueueUnrecoverableException`, so an unrecoverable failure reports.
+- A failed job reports to Sentry once, through `OutboxProcessorBase`, on its last attempt or on an `UnrecoverableError`. It does not report a `QueueException` whose `isFatal` is `false`, thrown itself or as the `cause` of an `UnrecoverableError`. `isFatal` defaults to `false` on `QueueException` and to `true` on `QueueUnrecoverableException`, so an unrecoverable failure reports.
 - The rate limiter fails open on a reply it cannot read: it logs a `RequestThrottleResponseInvalidException` as a warning and lets the request through. The exception never reaches a filter. A cache Redis error in the limiter throws `RedisUnavailableException` (503), which a filter renders.
 
 <!-- REFERENCES -->
@@ -172,5 +177,6 @@ An error with no request to answer ends in a log, a Sentry report, or a process 
 [ref-doc-request-pipeline]: request-pipeline.md
 [ref-doc-concept-logging]: logging.md
 [ref-doc-concept-sentry]: sentry.md
+[ref-doc-sentry-logs]: sentry.md#logs-and-issues
 [ref-doc-concept-queue-retries]: queue.md#retries-and-unrecoverable-failure
 [ref-doc-guide-status-code]: ../guides/status-code.md

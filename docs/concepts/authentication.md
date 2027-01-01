@@ -66,18 +66,18 @@ sequenceDiagram
 
 Each method has its own route and its own seeded feature flag. A disabled flag answers `FeatureFlagDisabledException` (404, `50601`) before any credential is read. `loginWithPasskey` gates both passkey calls. The nonce route and the MFA verify call carry no login flag.
 
-- Password: flag `loginWithCredential`. The caller sends an email and a password.
+- Credential: flag `loginWithCredential`. The caller sends an email and a password.
 - Passkey: flag `loginWithPasskey`. The caller sends a WebAuthn assertion.
 - GitHub: flag `loginWithGithub`. The caller sends a GitHub authorization code with its PKCE verifier and a nonce.
 - Google: flag `loginWithGoogle`. The caller sends a Google authorization code with its PKCE verifier and a nonce.
 
-Every first-factor login route also takes the request's device (a fingerprint, a platform, an optional name and push token) and the client kind (`website` or `mobile`).
+The credential route, the second passkey call, and the two social routes also take the request's device (a fingerprint, a platform, an optional name and push token) and the client kind (`website` or `mobile`).
 
-Password login (`UserLoginCredentialUseCase`) gives one answer, `UserCredentialInvalidException` (401, `51025`), for an unknown email, an account whose status is not `active`, an account with no password, a wrong password, the failure that locks the account, and a locked account with the right or the wrong password. Each of those refusals costs one Argon2id hash, so the hashing work does not depend on whether an account holds the email. The checks run in a fixed order:
+Credential login (`UserLoginCredentialUseCase`) gives one answer, `UserCredentialInvalidException` (401, `51025`), for an unknown email, an account whose status is not `active`, an account with no password, a wrong password, the failure that locks the account, and a locked account with the right or the wrong password. Each of those refusals costs one Argon2id hash, so the hashing work does not depend on whether an account holds the email. The checks run in a fixed order:
 
 1. For an unknown email, an account that is not active, and an account with no password, the given password is hashed once, the hash is dropped, and the request answers `51025`.
 2. For any other account, the password is compared with its Argon2id hash, whether or not a lock is running. The compare is the one hash of the request.
-3. A wrong password on an account that is not locked is counted in a transaction of its own that also writes the `userLoginFailed` entry. The count commits before the request throws `51025`, so the failed attempt survives the failure. The failure that reaches the budget also locks the password login in that transaction, and the `loginLocked` email tells the owner about the lock and when it ends ([Status and lockout][ref-doc-concept-user-lockout]).
+3. A wrong password on an account that is not locked is counted in a transaction of its own that also writes the `userLoginFailed` entry. The count commits before the request throws `51025`, so the failed attempt survives the failure. The failure that reaches the budget also locks the credential login in that transaction, and the `loginLocked` email tells the owner about the lock and when it ends ([Status and lockout][ref-doc-concept-user-lockout]).
 4. A locked account answers `51025` whether the password matches or not, and nothing is counted, recorded, or sent.
 5. An unverified email sends a verification email when the account is outside its resend window, then answers `UserEmailNotVerifiedException` (403, `51015`) whether or not it sent one.
 6. An expired password answers `UserPasswordExpiredException` (403, `51010`). Only a temporary password an admin issued expires: [Password, reset, and history][ref-doc-concept-user-password].
@@ -100,7 +100,12 @@ The second call ends in one of these ways:
 
 Passkey enrollment is an MFA feature: [Passkeys][ref-doc-concept-mfa-passkeys]. The `loginWithPasskey` flag alone gates the login, and the `mfa` flag alone gates registration.
 
-After the first factor, a login outcome has one of two shapes. Both carry `lastWorkspaceId` and `lastWorkspaceChangedAt`, which name the workspace the user last selected:
+After the first factor, a login outcome has one of two shapes. Both carry `lastWorkspaceId` and `lastWorkspaceChangedAt`:
+
+- `lastWorkspaceId` is the user's last workspace while that workspace is live and the user is a member of it. Otherwise it is the user's personal workspace, and `null` only when neither exists (`WorkspaceMemberService.resolveLastWorkspaceId`).
+- `lastWorkspaceChangedAt` is the stored time the user's last workspace changed.
+
+Each shape adds its own fields:
 
 - A token outcome (`isMfaRequired: false`) carries `tokens`.
 - An MFA outcome (`isMfaRequired: true`) carries `mfa`: the `challengeToken`, its lifetime in `expiresInMs`, the `methods` the user can answer with, and the WebAuthn options when a passkey is one of them. The session starts when the verify call succeeds: [Challenge at login][ref-doc-concept-mfa-challenge].
@@ -128,9 +133,9 @@ A password enters the system at sign-up, a change, and a reset. `AuthPasswordSer
 
 - The access token is an ES256 JWT valid for one hour (`auth.jwt.accessToken.expiresInSeconds`). The refresh token is an ES512 JWT valid for 30 days (`auth.jwt.refreshToken.expiresInSeconds`).
 - `AuthJwtService` signs both with the private keys from the environment and stamps the `kid`, the audience, the issuer, the user id as `sub`, and the session `jti` into each.
-- The client sends a token as `Authorization: Bearer <token>`. A login response reports `Bearer` as its `tokenType` and the access token lifetime in seconds as `expiresInSeconds`.
+- The client sends a token as `authorization: Bearer <token>`. A login response reports `Bearer` as its `tokenType` and the access token lifetime in seconds as `expiresInSeconds`.
 - The access payload carries `userId`, `roleId`, `username`, `sessionId`, `deviceOwnershipId`, `loginAt`, `loginFrom`, and `loginWith`; the user id is also the `sub` claim. The refresh payload carries the same fields without `roleId` and `username`.
-- A private key that is missing or not a base64 PKCS#8 DER key fails the boot, when `AuthJwtService` builds its keys, with `AuthJwtConfigMissingException` or `AuthJwtConfigInvalidException`. Neither has a status code of its own.
+- The boot fails on an unset or empty private key at the environment validation (`AppEnvSchema`). `AuthJwtService` then builds its keys: a blank key throws `AuthJwtConfigMissingException`, and a value that is not a base64 PKCS#8 DER key throws `AuthJwtConfigInvalidException`. Neither has a status code of its own.
 - `jti` is a random 32-character string drawn for every issue. The session row and the login entry hold only its SHA-256 digest ([Cryptography used][ref-doc-concept-security-crypto]).
 
 `pnpm generate:secret` writes `keys/access-jwks.json` and `keys/refresh-jwks.json`, and the Compose JWKS server (`ci/jwks-server/`) serves them ([Installation][ref-doc-installation-keys]).
@@ -183,7 +188,7 @@ A refresh swaps the token pair under a new `jti` and keeps the session. `AuthJwt
 
 1. The use case reads the session row. A row that is revoked, past its `expiredAt`, idle past `session.idleTimeoutInMs`, or holding another digest means the token was replayed. The use case revokes the session when it is unrevoked and inside its expiry and idle bounds, adds the purge row and the `userSessionRevoked` entry, and answers `SessionRevokedException` (401, `50401`).
 2. A live session gets a new pair under a fresh `jti`. The new refresh token expires when the presented one would, so a refresh never extends the session. A refresh token with no `jti` or `exp` answers `50801` before anything is signed.
-3. One transaction rotates the digest with a guarded write that matches only the old digest on a live row, stamps `lastLoginAt` and the other `last*` columns of the user and the ownership's `lastActiveAt` (the `loginAt` claim keeps the original login time), and adds the `userTokenRefreshed` entry.
+3. One transaction rotates the digest with a guarded write that matches only the old digest on a live row, stamps `lastActiveAt` on the session, the ownership, and the device, stamps `lastLoginAt` and the other `last*` columns of the user (the `loginAt` claim keeps the original login time), and adds the `userTokenRefreshed` entry.
 4. A rotation that matches no row, because a concurrent refresh rotated first, answers `50401` and revokes nothing. Both racing requests presented the current token, so neither is a replay.
 5. The rotation writes no cache entry. The first request with the new access token reloads the entry, and the old access token passes only while the entry still holds the old digest.
 
@@ -206,8 +211,8 @@ GitHub and Google login is an OAuth authorization-code exchange that the API com
 - The guard (`AuthSocialGithubGuard`, `AuthSocialGoogleGuard`) picks `code`, `redirectUri`, `codeVerifier`, and `nonce` from the body and parses them with the provider's request schema. A missing or malformed field answers `AuthSocialGithubRequiredException` (401, `50810`) or `AuthSocialGoogleRequiredException` (401, `50802`) before any provider call. The verifier is 43 to 128 characters of `A-Z`, `a-z`, `0-9`, `-`, `.`, `_`, and `~`.
 - Each provider is one adapter service in the auth module (`AuthSocialGithubService`, `AuthSocialGoogleService`) behind a typed map in `AuthSocialService`. Both adapters verify the code and revoke a grant, and both return the same shape: the subject, the email, whether it is verified, the provider token, and the client id the token was issued to.
 - A provider with no client id and client secret answers 501 before any call that sends its credentials (`AuthSocialGoogleNotConfiguredException`, `50804`; `AuthSocialGithubNotConfiguredException`, `50812`).
-- A network error, a timeout, a provider 5xx, or a provider rate limit answers `AuthProviderUnavailableException` (503, `50805`). Every provider call is bounded by `auth.social.timeoutInMs`.
-- A bad, expired, or reused code, a `redirectUri` the provider rejects, or a refused identity answers `AuthSocialGithubInvalidException` (401, `50811`) or `AuthSocialGoogleInvalidException` (401, `50803`). A wrong client secret or an unparsable provider body answers 500 through `AppUnknownException`.
+- A network error, a timeout, a provider 5xx, or a provider rate limit answers `AuthProviderUnavailableException` (503, `50805`). Every provider call is bounded by `auth.social.timeoutInMs`, refuses a redirect, and is not retried. That includes the fetch of Google's certificates by `google-auth-library`, so a failed fetch ends after one request with `AuthProviderUnavailableException`.
+- A bad, expired, or reused code, a `redirectUri` the provider rejects, or a refused identity answers `AuthSocialGithubInvalidException` (401, `50811`) or `AuthSocialGoogleInvalidException` (401, `50803`). A provider error the API does not list, such as a wrong client id or client secret, and an unparsable provider body answer 500 through `AppUnknownException`, which is logged.
 
 The client sends an S256 `code_challenge` to the provider's authorize page and the `codeVerifier` to the login route, so the provider accepts the code only with the verifier of the client that started the flow. Each adapter then exchanges the code:
 
@@ -217,7 +222,7 @@ The client sends an S256 `code_challenge` to the provider's authorize page and t
 The nonce is spent after the provider accepts the code:
 
 - `AuthService` deletes the nonce row after the adapter's `verify` resolves, with one `deleteMany` on the hash with a live expiry, so one of two concurrent requests wins. A forged code cannot burn a client's nonce, and a login that fails later still spent it.
-- A missing, unknown, expired, or used nonce answers `AuthSocialNonceInvalidException` (401, `50809`). The nonce route is public, so the row binds a nonce to no browser or provider; it makes each nonce single-use and short-lived. The login CSRF defense sits at the client: it compares the returned `state` to the value it sent (GitHub's `state` is the nonce), and Google's `id_token` carries the `nonce` claim that the adapter matches to the body.
+- An unknown, expired, or used nonce answers `AuthSocialNonceInvalidException` (401, `50809`). The nonce route is public, so the row binds a nonce to no browser or provider; it makes each nonce single-use and short-lived. The login CSRF defense sits at the client: it compares the returned `state` to the value it sent (GitHub's `state` is the nonce), and Google's `id_token` carries the `nonce` claim that the adapter matches to the body.
 - The guard writes the verified `email`, `emailVerified`, `subject`, the provider token, and its client id to the request store.
 
 The provider token is stored for revocation:
@@ -232,7 +237,7 @@ The provider token is stored for revocation:
 
 1. A `UserSocial` row for the provider and the `subject` names the user. Only an active user logs in: any other status answers `UserInactiveForbiddenException` (403, `51007`).
 2. With no link, the provider-verified email finds the account. An account found by email passes the same active-only check, and any other status answers `51007`. An account that already has a link for this provider with another subject answers the provider's invalid exception (401).
-3. With no account, the `signUpAllowed` metadata of the provider's flag decides. When it is true the request creates the user, its workspace, its term-policy acceptances, and the link in one transaction ([Sign-up and personal workspace][ref-doc-concept-user-sign-up]). When it is false the login answers `UserNotFoundException` (404, `51000`).
+3. With no account, the `signUpAllowed` metadata of the provider's flag decides. When it is true the request creates the user, its personal workspace, its term-policy acceptances, and the link in one transaction, which also accepts the invite of an `inviteToken` and makes the inviting workspace the last one ([Sign-up and personal workspace][ref-doc-concept-user-sign-up]). When it is false the login answers `UserNotFoundException` (404, `51000`).
 4. An unverified credential account that the email matches is marked verified in the login transaction and its password is cleared, which leaves the email owner as the only credential holder.
 5. The login transaction writes the link when the subject was new.
 

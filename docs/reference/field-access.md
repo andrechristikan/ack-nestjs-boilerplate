@@ -58,7 +58,7 @@ Every schema follows these conventions.
 
 - A response schema is `z.object` and strips every field it does not declare. A request schema is `z.strictObject` and rejects one.
 - A response schema built on `DatabaseResponseSchema` carries `id` and the six audit fields `createdAt`, `createdBy`, `updatedAt`, `updatedBy`, `deletedAt`, and `deletedBy`. The delete pair is `deletedAt` and `deletedBy`, and an entry names the fields its schema leaves out.
-- A rank rule requires the actor's role type to outrank the target's (`RoleRank`: `superAdmin` 3, `admin` 2, `user` 1). A `superAdmin` actor passes against any target (`RoleService.assertActorOutranks`), and every platform admin write on a user, a session, a device, an MFA reset, a role, and a role's policies goes through it.
+- A rank rule requires the actor's role type to outrank the target's (`RoleRank`: `superAdmin` 3, `admin` 2, `user` 1). A `superAdmin` actor passes against any target (`RoleService.assertActorOutranks`). The platform admin user create, status change, password reset, MFA reset, session revoke, device removal, and writes on a role and its policies go through it. The CSV import checks no rank: every user it creates gets the fixed role `user.default.role`.
 - A blocked user is final: the platform admin status, password, session, device, and MFA reset writes refuse a blocked target.
 
 ## Audiences
@@ -67,7 +67,7 @@ Every schema follows these conventions.
 - Account holder: the logged-in user acting on their own account on the `/shared` and `/user` scopes.
 - Logged-in user with no membership: any `/user` caller, for a workspace create or a join request.
 - Member of the active workspace: a caller the workspace guard accepts through `x-workspace-id`. The member role is the workspace `owner`, a workspace `admin`, or a workspace `member`, and the project member role is a project `admin`, `member`, or `viewer`.
-- Visitor: the `/public` scope, no session. It signs up, logs in, and previews a public workspace or an invite.
+- Visitor: the `/public` scope, no session. It signs up, logs in, resets a forgotten password, and previews a public workspace or an invite.
 - System scope: `/system`, a system API key and no JWT. It checks a username or an email.
 - Holder of an invite token: previews on `/public` and claims on `/user`, logged in.
 
@@ -79,7 +79,7 @@ Every schema follows these conventions.
     - A platform admin reads any user and writes the users the rank rule allows.
     - The account holder reads and writes their own account, lists the linked social accounts, and deletes the account when the role type is `user`.
     - A platform admin also imports users from a CSV file and exports them to one.
-    - A visitor signs up and logs in.
+    - A visitor signs up, logs in, and resets a forgotten password.
     - The system scope checks availability.
     - Every reader of an embedded user sees the reference shape.
 - Response:
@@ -105,26 +105,30 @@ Every schema follows these conventions.
     - The account holder sets the photo in two steps: a presign request (`size`, `extension`), then a save (`key`) once the browser has sent the file to the signed link. The account holder removes it with a request that takes no body.
     - A visitor signs up with `UserSignUpRequestSchema`: `UserCreateRequestSchema` without `roleId`, plus `password`, `marketing`, `cookies`, `from`, and an optional `inviteToken`.
     - A visitor logs in with `UserLoginRequestSchema`: `email`, `password`, `from`, and `device`.
+    - A visitor logs in with Google or GitHub with `UserCreateSocialGoogleRequestSchema` or `UserCreateSocialGithubRequestSchema`: `username`, `countryId`, an optional `name`, `marketing`, `cookies`, an optional `inviteToken`, `from`, `device`, and the fields of the provider.
+    - A visitor resets a forgotten password with `UserForgotPasswordResetRequestSchema`: `token`, `newPassword`, and the MFA fields `method`, `code`, `backupCode`, `passkeyChallengeToken`, and `passkeyResponse`.
     - A platform admin imports in three steps: a presign request (`size`), the browser's upload of the CSV to the signed link, then the import request (`key`). The rows of the file follow `UserImportRequestSchema` (`email`, `name`, `username`).
     - A platform admin exports with `UserExportRequestSchema`: the optional `status`, `roleId`, and `countryId` filters.
     - The account holder deletes the account with `UserDeleteSelfRequestSchema`, the reauthentication proof.
     - No route changes an `email` after creation.
 - Attribute:
-    - A platform admin write follows the rank rule. A create checks the role it assigns.
+    - The platform admin create, status change, password reset, MFA reset, session revoke, and device removal follow the rank rule. A create checks the role it assigns.
+    - The CSV import checks no rank and assigns the fixed role `user.default.role`.
     - A platform admin status or password write refuses the admin's own account and a blocked target.
-    - The self-deletion refuses a role type of `admin` or `superAdmin`, and an account that owns a workspace with another member until the ownership is transferred.
+    - The self-deletion refuses a role type of `admin` or `superAdmin`.
+    - The self-deletion refuses an account that owns an ordinary workspace with another member until the ownership is transferred, and one whose personal workspace has another member until that member is gone.
     - The censoring depends on the scope: the non-admin use case censors, and the schema carries no transform.
 
 ### Workspace
 
 - Audiences:
-    - A platform admin lists and reads any workspace, a soft-deleted one included, and transfers ownership.
+    - A platform admin lists and reads any workspace, a soft-deleted one included, and transfers ownership. A personal workspace is transferred only while its owner is `blocked`.
     - A member lists and reads the workspaces they belong to, switches the active workspace, and leaves it unless they are its `owner`.
     - A workspace `admin` updates it.
-    - The workspace `owner` transfers ownership and deletes it.
+    - The workspace `owner` transfers ownership and deletes it, unless it is a personal workspace.
     - A visitor previews a public workspace by slug.
 - Response:
-    - A platform admin and a member answer `WorkspaceResponseSchema`: `name`, `slug`, `description`, `isPublic`, and the audit fields. The create and every update answer it too.
+    - A platform admin and a member answer `WorkspaceResponseSchema`: `name`, `slug`, `description`, `isPublic`, `isPersonal`, and the audit fields. The create and every update answer it too.
     - The public preview answers `WorkspacePreviewResponseSchema`: `id`, `createdAt`, `updatedAt`, `deletedAt`, `name`, `slug`, and `description`.
 - Request:
     - A logged-in user with no membership creates with `WorkspaceCreateRequestSchema`: `name`, and optional `description` and `isPublic`.
@@ -135,7 +139,8 @@ Every schema follows these conventions.
 - Attribute:
     - The member's workspace role (`owner`, `admin`, `member`). A role list on the route passes the workspace `owner` always.
     - The preview needs an active workspace with `isPublic` true.
-    - A create counts the workspaces the caller owns against `maxWorkspacesPerUser` of the `workspace` feature flag.
+    - `isPersonal` marks the personal workspace of its owner. No request schema writes it: a workspace created with the account has it `true`, one from the create route `false`, and the transfer of a blocked user's personal workspace sets it `false`.
+    - A create counts the workspaces the caller owns against `maxWorkspacesPerUser` of the `workspace` feature flag, and a transfer of ownership counts those of the target user.
 
 ### Workspace member
 
@@ -163,7 +168,7 @@ Every schema follows these conventions.
 - Attribute:
     - The invite is pending, its token digest matches, and its workspace is active.
     - The claim needs the caller's email to equal the invite's `email`.
-    - A `projectId` needs a `projectRole`, and the project belongs to the invite's workspace.
+    - `projectId` and `projectRole` are given together or not at all, and the project belongs to the invite's workspace.
     - An invite never grants `owner`.
     - `inviterName` is the workspace name when the inviter's account is deleted.
 
@@ -174,7 +179,9 @@ Every schema follows these conventions.
 - Request:
     - The requester creates with `WorkspaceJoinRequestCreateRequestSchema`: `workspaceId` and an optional `message`.
     - A workspace `admin` rejects with `WorkspaceJoinRequestRejectRequestSchema`: `rejectReasonCode`.
-- Attribute: the request status and the reviewer's workspace role.
+- Attribute:
+    - A create needs a workspace that is not soft-deleted, has `isPublic` true, and does not count the requester as a member.
+    - An accept or a reject depends on the request status and the reviewer's workspace role.
 
 ### Project
 
@@ -252,7 +259,7 @@ Every schema follows these conventions.
     - The account holder updates a setting with `NotificationUserSettingRequestSchema`: `channel`, `type`, and `isActive`.
     - Marking one notification or all as read takes no body.
 - Attribute:
-    - A setting row exists for each pair `NotificationSettingContract` lists: `userActivity` with `email`, `inApp`, and `push`, and `marketing` with `email` and `push`. An update to any other pair answers `NotificationSettingInvalidException`.
+    - A setting row exists for each pair `NotificationSettingContract` lists: `userActivity` with `email`, `inApp`, and `push`, and `marketing` with `email` and `push`. An update to any other pair answers `NotificationInvalidChannelException`.
     - A channel switched off applies to the kinds of that type that are not mandatory.
 
 ### MFA
@@ -261,8 +268,9 @@ Every schema follows these conventions.
 - Response:
     - `MfaStatusResponseSchema`: `isEnabled`, `backupCodesRemaining`, `totp` (`isEnabled`, `isPendingConfirmation`, `confirmedAt`, `lastUsedAt`), and `passkeys`.
     - Each passkey answers `id`, `name`, `deviceType`, `backedUp`, `createdAt`, and `lastUsedAt`. It has no public key and no credential id.
-    - `MfaTotpSetupResponseSchema` returns the `secret` and the `otpauthUrl` once, and `MfaBackupCodesResponseSchema` returns the `backupCodes` once, `null` while the account already holds backup codes.
-    - `MfaPasskeyRegisterResponseSchema` returns the registered passkey and the same `backupCodes`.
+    - `MfaTotpSetupResponseSchema` returns the `secret` and the `otpauthUrl` once.
+    - `MfaBackupCodesResponseSchema` returns the `backupCodes` once. A regeneration always returns a new list, and TOTP enable returns `null` while the account already holds backup codes.
+    - `MfaPasskeyRegisterResponseSchema` returns the registered passkey and `backupCodes`, `null` while the account already holds backup codes.
 - Request:
     - TOTP setup takes no body. TOTP enable and disable, backup-code regeneration, and passkey registration and deletion carry a reauthentication proof, as `UserReauthenticationRequestSchema` or a schema that extends it; TOTP enable adds the `code` of the new authenticator and limits `method` to `backupCode` or `passkey`.
     - A passkey registration adds `challengeToken`, `name`, and `registrationResponse` to the proof. The two generate routes take no body and answer a `challengeToken`, `expiresInMs`, and the `passkeyOptions` for the browser: the registration options and the reauthentication options.

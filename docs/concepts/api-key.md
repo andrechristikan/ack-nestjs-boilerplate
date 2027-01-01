@@ -43,7 +43,7 @@ flowchart TB
 - A key identifies an application, such as a web client, a mobile client, or an operator tool. It carries no user.
 - Every route behind `/public`, `/user`, `/shared`, and `/admin` carries the default key decorator, and every `/system` route, the `/system/health` checks included, carries the system key decorator. The one route that needs no key is the hello route (`GET /api/public/hello`, `HelloPublicController`).
 - One decorator mounts two guards in a fixed order: `ApiKeyXApiKeyGuard` validates the header and writes the key to the request store, and `ApiKeyXApiKeyTypeGuard` compares the key's type with the decorator.
-- The key decorator runs first on every route, so a request with no valid key is refused before any JWT, user, or database work of the route starts.
+- The key guards run before every other guard a route mounts, so a request with no valid key is refused before any JWT, user, or database work of the route starts.
 
 ## Default and system keys
 
@@ -116,10 +116,10 @@ The cache holds a side copy of the row, and MongoDB stays the source of truth:
 An admin delete soft-deletes the key: `softDeleteInTx` sets `deletedAt` and `deletedBy` (the id of the deleting admin) on the live row, and the same transaction adds the cache invalidation row. The row stays because the activity entries that name the key point at it (`ActivityLog.apiKey` is `Restrict`, `prisma/schema.prisma`), and the trace of a leaked key stays listable.
 
 - Every read and every guarded update of `ApiKey` filters `deletedAt: null`. Once the invalidation job has run, a deleted key answers the `x-api-key` guard as an unknown key (`50701`), and the entry TTL bounds the window until then.
-- The admin get, update, and delete routes answer `ApiKeyNotFoundException` for a deleted key, and the admin key list leaves it out. No route restores a deleted key.
+- Every API key admin route that takes a key id answers `ApiKeyNotFoundException` for a deleted key, and the admin key list leaves it out. No route restores a deleted key.
 - The deleted row keeps its `key` and `hash`, and the unique index on each keeps a deleted key's values from being issued again.
 - Every entry a request or a job writes stores the `apiKeyId` of the request that caused it. Seed rows hold `null`, and the hello route writes no entry.
-- The row stays in the database and its entries keep `apiKeyId`, so the admin list by key lists them ([Activity Log][ref-doc-concept-activity-log]). The API cannot read the key itself.
+- The admin activity list by key does not look the key up, so it lists the entries of a deleted key ([Activity Log][ref-doc-concept-activity-log]). No route reads the deleted key itself.
 - A deleted key counts in no analytic card, such as the API key card that counts active, expired, and inactive keys (`AnalyticApiKeyRepository`).
 
 <!-- REFERENCES -->

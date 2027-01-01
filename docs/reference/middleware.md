@@ -5,7 +5,7 @@ description: Each request middleware and global or response interceptor with its
 
 # Middleware Reference
 
-This page lists every middleware and request or response interceptor of the HTTP kit, for a developer who looks up what runs on a request and which key tunes it.
+This page lists the middleware that applies to every route and the global and response interceptors, for a developer who looks up what runs on a request and which key tunes it.
 
 ## Table of Contents
 
@@ -15,13 +15,14 @@ This page lists every middleware and request or response interceptor of the HTTP
 - [Request ID](#request-id)
 - [Request log](#request-log)
 - [Helmet](#helmet)
-- [Body parser](#body-parser)
 - [CORS](#cors)
 - [URL version](#url-version)
 - [Response time](#response-time)
 - [Custom language](#custom-language)
 - [Compression](#compression)
+- [Body parser](#body-parser)
 - [Active workspace](#active-workspace)
+- [Sentry tracing](#sentry-tracing)
 - [Request timeout](#request-timeout)
 - [Response interceptors](#response-interceptors)
 
@@ -29,9 +30,10 @@ This page lists every middleware and request or response interceptor of the HTTP
 
 - [Request Pipeline][ref-doc-request-pipeline]: the order of the stages that the middleware chain below is one part of
 - [Security][ref-doc-security]: the Helmet, CORS, rate-limit, and timeout behavior these entries configure
-- [Configuration Reference][ref-doc-reference-configuration-request]: the `request` keys each entry names, with their defaults
+- [Configuration Reference][ref-doc-reference-configuration]: the config keys the entries name, with their defaults
 - [HTTP Contract Reference][ref-doc-http-contract]: the headers and metadata the entries below write
 - [I18n][ref-doc-i18n]: the language the custom language middleware resolves
+- [Sentry][ref-doc-sentry]: the Sentry setup that the tracing interceptor belongs to
 
 Every entry has the same fields: its class, where it is mounted, the order, the config keys, and what it does. A field with no value reads `none`. The chain order is the array order in `src/common/request/request.middleware.module.ts`, and all nine middlewares of the chain apply to every route. NestJS registers the middleware of global modules first and the other modules by distance from the root, so the two entries before the chain run first and `WorkspaceIdMiddleware` runs after it.
 
@@ -46,8 +48,8 @@ Every entry has the same fields: its class, where it is mounted, the order, the 
 
 - Class: the HTTP middleware of `nestjs-pino`, mounted by the logger module.
 - Order: before the chain, after the request store.
-- Config keys: `logger.accessLogEnabled` and `logger.excludedRoutes`.
-- Behavior: when `logger.accessLogEnabled` is on, it writes the access log of every route that `logger.excludedRoutes` does not match.
+- Config keys: `logger.enabled`, `logger.accessLogEnabled`, and `logger.excludedRoutes`.
+- Behavior: when `logger.enabled` and `logger.accessLogEnabled` are on, it writes the access log of every route that `logger.excludedRoutes` does not match.
 
 ## Request ID
 
@@ -71,52 +73,52 @@ Every entry has the same fields: its class, where it is mounted, the order, the 
 - Class: `RequestHelmetMiddleware`, mounted by `RequestMiddlewareModule`.
 - Order: 3.
 - Config keys: `request.helmet.maxAgeInSeconds`, `request.helmet.includeSubDomainsEnabled`, and `request.helmet.preloadEnabled`.
-- Behavior: it sets `Cache-Control: no-store` and runs Helmet with an explicit options object. The headers it sets are listed in [Security][ref-doc-security-headers].
-
-## Body parser
-
-- Class: `RequestBodyParserMiddleware`, mounted by `RequestMiddlewareModule`.
-- Order: 4.
-- Config keys: `request.body.json.limitInBytes`, `request.body.text.limitInBytes`, `request.body.urlencoded.limitInBytes`, and `request.body.applicationOctetStream.limitInBytes`.
-- Behavior:
-    - It picks the parser from the `Content-Type`: `application/json`, `application/x-www-form-urlencoded`, `text/*`, or `application/octet-stream`. Any other type, `multipart/form-data` included, passes through unparsed, and no route takes a multipart body.
-    - A parser error with status 413 becomes `RequestPayloadTooLargeException`, and 415 becomes `RequestUnsupportedMediaTypeException`.
-    - Any other 4xx becomes a `RequestValidationException` with one `invalid_format` issue on `body`.
+- Behavior: it sets `cache-control: no-store` and runs Helmet with an explicit options object. The headers it sets are listed in [Security][ref-doc-security-headers].
 
 ## CORS
 
 - Class: `RequestCorsMiddleware`, mounted by `RequestMiddlewareModule`.
-- Order: 5.
+- Order: 4.
 - Config keys: `request.cors.allowedOrigins`, `request.cors.allowedMethods`, `request.cors.allowedHeaders`, `request.cors.exposedHeaders`, and `request.cors.maxAgeInSeconds`.
-- Behavior: it matches the `Origin` against the allowed patterns, allows credentials unless the list holds `*`, and answers a preflight with 204. The matching rules are in [Security][ref-doc-security-cors].
+- Behavior: it matches the `Origin` against the allowed patterns, allows credentials unless the list holds `*`, and answers a preflight that passes the origin check with 204. The matching rules are in [Security][ref-doc-security-cors].
 
 ## URL version
 
 - Class: `RequestUrlVersionMiddleware`, mounted by `RequestMiddlewareModule`.
-- Order: 6.
+- Order: 5.
 - Config keys: `app.globalPrefix`, `app.urlVersioning.enabled`, `app.urlVersioning.prefix`, and `app.urlVersioning.defaultVersion`.
 - Behavior: when versioning is on and the URL starts with the global prefix and the version prefix, it reads the version from the second path segment, so `/api/v1/...` is version `1`. Otherwise it takes the default version. It writes the result to the request store, which the response metadata reads.
 
 ## Response time
 
 - Class: `RequestResponseTimeMiddleware`, mounted by `RequestMiddlewareModule`.
-- Order: 7.
+- Order: 6.
 - Config keys: none.
-- Behavior: it wraps the `response-time` package and sets the `X-Response-Time` header with the handling time in milliseconds.
+- Behavior: it wraps the `response-time` package and sets the `x-response-time` header with the handling time in milliseconds.
 
 ## Custom language
 
 - Class: `RequestCustomLanguageMiddleware`, mounted by `RequestMiddlewareModule`.
-- Order: 8.
+- Order: 7.
 - Config keys: `message.availableLanguages` and `message.defaultLanguage`.
-- Behavior: it normalizes the `x-custom-lang` header, keeps it only when it names an available language, and writes the result to the request store and back to the header. Normalizing takes the first entry of a `,` or `;` list, drops the region subtag after `-` or `_`, trims, and lower-cases, so `en-US,en;q=0.9` becomes `en`. The rules are in [I18n][ref-doc-i18n-resolution].
+- Behavior: it normalizes the `x-custom-lang` header, keeps it only when it names an available language, takes `message.defaultLanguage` otherwise, and writes the result to the request store and back to the header. Normalizing takes the first entry of a `,` or `;` list, drops the region subtag after `-` or `_`, trims, and lower-cases, so `en-US,en;q=0.9` becomes `en`. The rules are in [I18n][ref-doc-i18n-resolution].
 
 ## Compression
 
 - Class: `RequestCompressionMiddleware`, mounted by `RequestMiddlewareModule`.
-- Order: 9.
+- Order: 8.
 - Config keys: none.
 - Behavior: it wraps the `compression` package with its defaults and compresses responses the client accepts.
+
+## Body parser
+
+- Class: `RequestBodyParserMiddleware`, mounted by `RequestMiddlewareModule`.
+- Order: 9.
+- Config keys: `request.body.json.limitInBytes`, `request.body.text.limitInBytes`, `request.body.urlencoded.limitInBytes`, and `request.body.applicationOctetStream.limitInBytes`.
+- Behavior:
+    - It picks the parser from the `content-type`: `application/json`, `application/x-www-form-urlencoded`, `text/*`, or `application/octet-stream`. Any other type, `multipart/form-data` included, passes through unparsed, and no route takes a multipart body.
+    - A parser error with status 413 becomes `RequestPayloadTooLargeException`, and 415 becomes `RequestUnsupportedMediaTypeException`.
+    - Any other 4xx becomes a `RequestValidationException` with one `invalid_format` issue on `body`.
 
 ## Active workspace
 
@@ -125,14 +127,21 @@ Every entry has the same fields: its class, where it is mounted, the order, the 
 - Config keys: none.
 - Behavior: it copies the `x-workspace-id` header into the request store, or `null` when the header is absent or not a string. It validates nothing, because the workspace guard resolves and validates the id.
 
+## Sentry tracing
+
+- Class: `SentryTracingInterceptor` of `@sentry/nestjs`, an `APP_INTERCEPTOR` registered by the `SentryModule.forRoot()` of `@sentry/nestjs/setup`, which `src/common/sentry/sentry.module.ts` imports.
+- Order: the outermost interceptor.
+- Config keys: none.
+- Behavior: it names the Sentry transaction after the HTTP method and route path, and it leaves the response as it is.
+
 ## Request timeout
 
 - Class: `RequestTimeoutInterceptor`, an `APP_INTERCEPTOR` provided by `RequestModule.forRoot()`.
-- Order: the outermost interceptor. A global interceptor runs before the interceptors of a route and, on the way out, after them, so it wraps every other interceptor.
+- Order: inside `SentryTracingInterceptor` and around the interceptors of a route. A global interceptor runs before the interceptors of a route and, on the way out, after them.
 - Config keys: `request.timeoutInMs`.
 - Behavior:
     - It fails a handler that runs past the limit with `RequestTimeoutException` (HTTP 408).
-    - The limit covers the route's interceptors on the way in, the validation pipe, and the handler. It ends when the handler's result reaches the response interceptor, so that interceptor's own work is not counted.
+    - The limit covers the route's interceptors on the way in, the validation pipe, and the handler. It ends when the handler's result reaches the response interceptor, so that interceptor's own work is not counted: it maps the result with an async callback, which emits a promise at once, and the timeout ends at that emission.
     - `@RequestTimeout('1m')` sets another limit for one handler, in the [ms][ref-ms] format.
 
 ## Response interceptors
@@ -151,14 +160,14 @@ Three interceptors build the response. A route mounts one through its response d
 - Class: `ResponsePaginationInterceptor`, mounted by `@ResponsePagination`.
 - Order: innermost, around the handler.
 - Config keys: none.
-- Behavior: it serializes each row, then merges the page and the request-store list state into the metadata.
+- Behavior: it serializes each row, then merges the page fields (`type`, `count`, `perPage`, `hasNext`, and the cursor or page position) and the request-store list state into the metadata.
 
 ### ResponseFileInterceptor
 
 - Class: `ResponseFileInterceptor`, mounted by `@ResponseFile`.
 - Order: innermost, around the handler.
 - Config keys: `response.filenameExportPattern`, `file.maxSizeExportInBytes`, and `file.maxDataExport`, or the config key the route names for its row cap.
-- Behavior: it validates the file payload, enforces the row and size caps, and answers a `StreamableFile` with a `Content-Disposition: attachment` header.
+- Behavior: it validates the file payload, enforces the size cap and, for a CSV file, the row cap, and answers a `StreamableFile` with a `content-disposition: attachment` header.
 
 <!-- REFERENCES -->
 
@@ -167,8 +176,9 @@ Three interceptors build the response. A route mounts one through its response d
 [ref-doc-security]: ../concepts/security.md
 [ref-doc-security-headers]: ../concepts/security.md#headers
 [ref-doc-security-cors]: ../concepts/security.md#cors
-[ref-doc-reference-configuration-request]: configuration.md#request
+[ref-doc-reference-configuration]: configuration.md
 [ref-doc-http-contract]: http-contract.md
 [ref-doc-i18n]: ../concepts/i18n.md
 [ref-doc-i18n-resolution]: ../concepts/i18n.md#language-resolution
 [ref-doc-response]: ../concepts/response.md
+[ref-doc-sentry]: ../concepts/sentry.md

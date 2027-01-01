@@ -26,7 +26,7 @@ This page explains the `workspace` module, for a developer who changes how a req
 - [User][ref-doc-concept-user]: the sign-up that writes the personal workspace and redeems an invite token
 - [Feature Flag][ref-doc-concept-feature-flag]: the `workspace` flag and the sub-keys that gate the routes
 - [Queue][ref-doc-concept-queue]: the outbox rows and the `workspace` queue behind the effects and the sweeps
-- [Notification][ref-doc-concept-notification]: the invite, join request, and answer messages
+- [Notification][ref-doc-concept-notification]: the invite, join-request, and answer messages
 - [Database][ref-doc-concept-database]: the generated unique values behind the slug and the invite reference
 - [Route Protection Guide][ref-doc-guide-route-protection]: how to put the workspace guard on a route
 - [Decorators and Guards Reference][ref-doc-reference-decorators-and-guards]: the decorator order, the store keys, and the missing-entry exceptions
@@ -38,7 +38,7 @@ This page explains the `workspace` module, for a developer who changes how a req
 
 ## Overview
 
-A request that names a workspace passes the middleware and the guard, then the controller hands it to a use case, which opens the one transaction. The services write the rows, and the use case and the services add the outbox rows.
+A request on a workspace-scoped route passes the middleware and the guard, then the controller hands it to a use case. For a write, the use case opens one transaction, the services write the rows, and the use case and the services add the outbox rows.
 
 ```mermaid
 flowchart TB
@@ -52,10 +52,10 @@ flowchart TB
     SV -.->|outbox rows| QU
 ```
 
-- A workspace is the tenancy boundary. Every user belongs to at least one, because a sign-up writes a personal workspace or joins the invited one.
+- A workspace is the tenancy boundary. Every user owns one [personal workspace](#personal-workspace), except a `blocked` user whose personal workspace a platform admin has transferred.
 - A workspace-scoped `/user` or `/shared` route names its workspace in the `x-workspace-id` header, never in the path.
 - The module owns four models: `Workspace`, `WorkspaceMember`, `WorkspaceInvite`, and `WorkspaceJoinRequest`. The fields are in `prisma/schema.prisma`.
-- A flow runs controller, use case, service, repository. The use case opens the one transaction, and each notification and activity entry is an outbox row added in it, by the use case or by a service that injects the queue class ([Queue][ref-doc-concept-queue-outbox]).
+- A flow runs controller, use case, service, repository. A write flow's use case opens the one transaction, and each notification and activity entry is an outbox row added in it, by the use case or by a service that injects the queue class ([Queue][ref-doc-concept-queue-outbox]).
 - The `workspace` flag gates every user and public route of the module. An `/admin` route carries no flag and no workspace guard: it is behind `@RoleProtected()` for a platform admin and a `workspace` policy, and takes the workspace id from the path. Admin routes list and read workspaces and their members, and transfer ownership.
 
 ## Active workspace selection
@@ -99,7 +99,7 @@ if (isRoleChecked && !hasRole) {
 return { workspaceId, workspace, workspaceMember };
 ```
 
-This request reads the current workspace of the seeded account with the seeded default API key. The access token comes from the credential login ([Seeded rows][ref-doc-reference-database-api-key]), and the workspace id from the workspace list:
+This request reads the current workspace of the seeded account with the seeded default API key ([apiKey][ref-doc-reference-database-api-key]). The access token comes from the credential login, and the workspace id from the workspace list:
 
 ```bash
 curl -s 'http://localhost:3000/api/v1/user/workspace/get' \
@@ -108,9 +108,9 @@ curl -s 'http://localhost:3000/api/v1/user/workspace/get' \
   -H 'x-workspace-id: <workspaceId>'
 ```
 
-Switching is a stored preference. `WorkspaceSwitchUseCase` runs the same membership check on the id in the body, then writes `lastWorkspaceId` and `lastWorkspaceChangedAt` on the user and a `workspaceSwitched` entry in one transaction. It does not change how a request is scoped: the client still sends the header on every workspace-scoped call. A login hands the client the stored id only while the user still holds a member row in a live workspace.
+Switching is a stored preference. `WorkspaceSwitchUseCase` runs the same membership check on the id in the body, then writes `lastWorkspaceId` and `lastWorkspaceChangedAt` on the user and a `workspaceSwitched` entry in one transaction. It does not change how a request is scoped: the client still sends the header on every workspace-scoped call. A login resolves the id it answers ([Personal workspace](#personal-workspace)).
 
-Five `/user` routes carry no workspace guard, because they act across workspaces or before membership exists: the workspace list, create, switch, the invite claim, and the join request create.
+Five `/user` routes carry no workspace guard, because they act across workspaces or before membership exists: the workspace list, create, switch, the invite claim, and the join-request create.
 
 ## Roles and ownership
 
@@ -120,22 +120,38 @@ A member has the role `owner`, `admin`, or `member` (`EnumWorkspaceMemberRole`).
 | --- | --- |
 | `member` | Read the workspace, list members, leave |
 | `admin` | Everything a `member` may, and update the workspace, its visibility, and its slug, manage members, and manage invites and join requests |
-| `owner` | Everything an `admin` may except leave, and transfer ownership and soft-delete the workspace |
+| `owner` | Everything an `admin` may except leave, and transfer ownership and soft-delete the workspace (neither applies to a [personal workspace](#personal-workspace)) |
 
 - A member list answers each member's email whole to an `owner` or `admin` (`WorkspaceMemberService.managesMembers`) and censored to a `member`, whose own row is censored too. The `/admin` member list answers it whole. The project member list follows the project role too ([Project][ref-doc-concept-project-membership]).
 - A member's nested user answers its photo as an asset view (`key`, `contentType`, `size`, `url`), built on read by `WorkspaceMemberService.toMemberView`, and `null` when the user has none.
 - A workspace update is a full replace. The body carries the `name` and a `description` that is `null` to clear it.
 - A role update and a member removal load the target through `getPeerTarget`. A member id that is not in the workspace answers `WorkspaceMemberNotFoundException` (404). Every other refusal is `WorkspaceMemberPeerForbiddenException` (403): the target is the caller (use leave), the target is an `owner`, or the caller and the target are both `admin`. The check reads the target's current role only, never the new role.
 - A role update assigns `admin` or `member`. No route assigns `owner` except the transfer. An `admin` may promote a `member` to `admin`, and from then on only the `owner` changes or removes that `admin`.
-- A transfer of ownership (`WorkspaceTransferOwnershipUseCase`) checks before it writes, in parallel: the target is not the caller (`WorkspaceSelfTransferException`), is a member (`WorkspaceMemberNotFoundException`), is an active user (`WorkspaceTransferTargetInactiveException`), and owns fewer workspaces than the cap (`WorkspaceCapReachedException`). One transaction then promotes the target and demotes the caller to `admin`. The promote matches a target that is not `owner` while the caller's row is still `owner`, and the demote matches the caller's row as `owner`, so a transfer that loses a race fails and writes nothing.
-- A platform admin transfer (`WorkspaceTransferOwnershipByAdminUseCase`) makes the same checks (the target is not the current owner, is a member, is an active user, and is under the cap) and the same promote and demote: the previous owner becomes `admin`. It runs behind the `workspace` `update` policy and writes three entries: one for the platform admin, one for the previous owner, and one for the new owner.
-- Leave (`WorkspaceLeaveUseCase`) refuses an `owner` with `WorkspaceLastOwnerException` (400), so an `owner` transfers first and then leaves as an `admin`. Otherwise one transaction hard-deletes the member row and the caller's project memberships in that workspace, and sets the user's `lastWorkspaceId` to `null`, stamping `lastWorkspaceChangedAt`, when it names the workspace. A member removal runs the same cleanup for the removed member and also revokes the pending invite addressed to the removed member's email.
-- The cap is the `maxWorkspacesPerUser` sub-key of the `workspace` flag ([Feature Flag Reference][ref-doc-reference-feature-flag-workspace]). It counts the caller's `owner` memberships of live workspaces, and a create and the target of a transfer check it. A sign-up, an invite claim, and a join request accept do not.
-- Self-deletion soft-deletes the workspaces the user owns when nobody else is a member. An owned workspace with another member answers `WorkspaceOwnerTransferRequiredException` (400), so the owner transfers first ([User][ref-doc-concept-user-deletion]).
+- A transfer of ownership (`WorkspaceTransferOwnershipUseCase`) refuses a [personal workspace](#personal-workspace) first. It then checks before it writes, in parallel: the target is not the caller (`WorkspaceSelfTransferException`), is a member (`WorkspaceMemberNotFoundException`), is an active user (`WorkspaceTransferTargetInactiveException`), and owns fewer workspaces than the cap (`WorkspaceCapReachedException`). One transaction then promotes the target and demotes the caller to `admin`. The promote matches a target that is not `owner` while the caller's row is still `owner`, and the demote matches the caller's row as `owner`, so a transfer that loses a race fails and writes nothing.
+- A platform admin transfer (`WorkspaceTransferOwnershipByAdminUseCase`) makes the same checks (the target is not the current owner, is a member, is an active user, and is under the cap) and the same promote and demote: the previous owner becomes `admin`. It refuses a [personal workspace](#personal-workspace) whose owner is not `blocked` with `WorkspacePersonalForbiddenException` (403, `51627`). It runs behind the `workspace` `update` policy and writes three entries: one for the platform admin, one for the previous owner, and one for the new owner.
+- Leave (`WorkspaceLeaveUseCase`) refuses an `owner`. In an ordinary workspace the answer is `WorkspaceLastOwnerException` (400), so the `owner` transfers first and then leaves as an `admin`. The `owner` of a personal workspace gets `WorkspacePersonalForbiddenException` (403). For any other member, one transaction hard-deletes the member row and the caller's project memberships in that workspace, and sets the user's `lastWorkspaceId` to `null`, stamping `lastWorkspaceChangedAt`, when it names the workspace. A member removal runs the same cleanup for the removed member and also revokes the pending invite addressed to the removed member's email.
+- The cap is the `maxWorkspacesPerUser` sub-key of the `workspace` flag ([Feature Flag Reference][ref-doc-reference-feature-flag-workspace]). It counts the `owner` memberships of live workspaces, the personal workspace included, and a create and the target of a transfer check it. Account creation, an invite claim, and a join-request accept do not.
+- Self-deletion soft-deletes the workspaces the user owns, the personal one included, when none of them has another member ([User][ref-doc-concept-user-deletion]). `WorkspaceService.getOwnedForSelfDelete` refuses the request otherwise:
+    - An ordinary owned workspace with another member answers `WorkspaceOwnerTransferRequiredException` (400, `51624`), so the owner transfers it first.
+    - With no such ordinary workspace, another member in the personal workspace answers `WorkspacePersonalMembersRemainException` (400, `51628`), so the owner removes those members first.
 
 ## Personal workspace
 
-A sign-up, a social sign-up, a platform admin create, and a platform admin import write a personal workspace in their creation transaction, named from `workspace.personalNamePattern`, with the user as its `owner`. A sign-up or a social sign-up that carries a valid invite token joins the inviting workspace and gets no personal one. A sign-up whose email an account holds creates no user, so an invite it names stays pending, and the account owner claims it after a login. The creation flow, its slug candidates, and the invite redemption are in [User][ref-doc-concept-user-signup].
+Every user owns one personal workspace, marked `Workspace.isPersonal`, except a `blocked` user whose personal workspace a platform admin has transferred. It keeps a workspace for a user who leaves every other one, is removed from it, or sees it deleted, so a login has a workspace to answer. It is named from `workspace.personalNamePattern`, with the user as its `owner`.
+
+- A sign-up, a first social login, a platform admin create, and a platform admin import each write it in the transaction that creates the account.
+- The `workspace` seed writes it for each seeded account that owns no live personal workspace. The `user` seed creates those accounts in an earlier step.
+- A sign-up or a first social login that carries a valid invite token gets the personal workspace and also joins the inviting one, which becomes the account's `lastWorkspaceId`. The creation flow, its slug candidates, and the invite redemption are in [User][ref-doc-concept-user-signup].
+- A sign-up whose email an account holds creates no user, so an invite it names stays pending, and the account owner claims it after a login.
+- A workspace made with the create route is not personal.
+- Another user becomes a member as in any workspace: through an [invite](#invites), or through a [join request](#join-requests) while the workspace is public.
+- A `/user` or `/admin` route that answers a workspace uses `WorkspaceResponseSchema`, which carries `isPersonal`. The public preview of a workspace by its slug uses `WorkspacePreviewResponseSchema`, which does not.
+
+The `owner` of a personal workspace cannot leave or transfer it, and the delete route refuses it. Each of these requests answers `WorkspacePersonalForbiddenException` (403, `51627`, `workspace.error.personalForbidden`). A [self-deletion](#roles-and-ownership) soft-deletes the personal workspace with the account and, in the same transaction, rewrites its `name` to `deleted-<id>`, the workspace's own id (`workspace.deletedPersonalNamePattern`). Any other member can leave the personal workspace. An ordinary workspace keeps its `name` through a soft delete.
+
+A platform admin transfer of a personal workspace answers the same exception unless its owner is `blocked`. `blocked` is final ([User][ref-doc-concept-user]), so the transfer gives the other members an owner who can act. It sets `isPersonal` to `false` in its transaction: the workspace becomes an ordinary one, and the blocked user owns no personal workspace.
+
+A login answers the stored `lastWorkspaceId` while the user is a member of that live workspace. Otherwise it answers the id of the live personal workspace the user owns, or `null` when there is none (`WorkspaceMemberService.resolveLastWorkspaceId`), as for a seeded account before the `workspace` seed runs. The login only answers the id: it writes no `lastWorkspaceId`.
 
 ## Invites
 
@@ -145,8 +161,8 @@ Creating an invite (`WorkspaceCreateInviteUseCase`) queues the invite email as a
 
 - The lifetime defaults to the `inviteExpiresInDays` sub-key of the flag.
 - A project and a project role come together or not at all (`WorkspaceInviteRoleRequiredException`), and the project belongs to this workspace (`WorkspaceInviteProjectMismatchException`).
-- An address that already belongs to a member answers `WorkspaceMemberAlreadyExistsException`.
-- Before the transaction one parallel batch looks up the project and the active user of the email, and draws the invite id, the nonce, and the lifetime.
+- The email of an existing member answers `WorkspaceMemberAlreadyExistsException`, whatever the account status (`WorkspaceInviteService.assertEmailNotMember`).
+- Before the transaction one parallel batch runs that check, looks up the project and the active user of the email, and draws the invite id, the nonce, and the lifetime.
 - The token is a random value of `workspace.invite.tokenLength` characters, and only its SHA-256 hash is stored. The plain token exists only in the links of the message.
 - The `reference` is `workspace.invite.referencePrefix` (`WIN`), a dash, and `workspace.invite.referenceRandomLength` random characters. A collision on it retries up to `workspace.invite.referenceMaxAttempts` times, each attempt with a fresh token and reference in its own transaction, and running out answers `AppUnknownException` ([Generated unique values][ref-doc-concept-database-generated]). A resend retries the same way.
 - The `nonce` keeps one pending invite per address in a workspace: a pending invite holds the SHA-256 hash of the `workspace.invite.noncePattern` value (`{workspaceId}:{email}`), so a second one collides (`WorkspaceInviteDuplicateException`). An invite that leaves `pending` takes the hash of its own id, which frees the pair. A create first flips a `pending` invite of that pair that is past `expiredAt` to `expired`, so it does not block the new one.
@@ -168,13 +184,13 @@ A write that rotates an invite or ends its pending state matches `status: pendin
 
 Claiming an invite (`WorkspaceClaimInviteUseCase`) is for a logged-in user.
 
-- The token hashes to a pending, unexpired invite, and the invite email matches the caller's email case-insensitively. Any miss answers `WorkspaceInviteInvalidException`, so a caller learns nothing about the invite. An invite whose workspace is soft-deleted answers `WorkspaceNotFoundException`.
+- The token hashes to a pending, unexpired invite, and the invite email matches the caller's email case-insensitively. Any miss answers `WorkspaceInviteInvalidException`, so a caller learns nothing about the invite. A workspace [soft delete](#soft-delete) ends the pending invites, so their tokens miss too. A pending invite whose workspace is soft-deleted answers `WorkspaceNotFoundException`.
 - A caller who is already a member answers `WorkspaceMemberAlreadyExistsException`.
 - One transaction accepts the invite, creates the member with the invite's role, creates the project membership when the invite carries one, cancels the caller's pending join request to that workspace, writes `lastWorkspaceId` and `lastWorkspaceChangedAt` as a switch does, and adds the entries: `workspaceInviteAccepted` for the caller and, when the inviter is another user, `workspaceInviteAcceptedByInvitee` for the inviter.
 
-Previewing an invite is a public route that takes the token and shows the workspace name, the inviter name (the workspace name when the inviter's account is deleted), the offered role, and the expiry. An unknown, expired, or non-pending token answers the same `WorkspaceInviteInvalidException`, and an invite whose workspace is soft-deleted answers `WorkspaceNotFoundException`.
+Previewing an invite is a public route that takes the token and shows the workspace name, the inviter name (the workspace name when the inviter's account is deleted), the offered role, and the expiry. An unknown, expired, or non-pending token, one whose invite a workspace soft delete ended included, answers the same `WorkspaceInviteInvalidException`. A pending invite whose workspace is soft-deleted answers `WorkspaceNotFoundException`.
 
-The `workspace` queue declares two schedulers, `expireStaleInvites` and `expireStaleJoinRequests`, on the cron `workspace.invite.expirySweepCron`, and they also run at once when a boot creates or changes them. Each flips every `pending` row past its `expiredAt` to `expired`, in chunks of `workspace.invite.expireChunkSize` and `workspace.joinRequest.expireChunkSize` ([Queue Reference][ref-doc-reference-queue]).
+The `workspace` queue declares two schedulers, `expireStaleInvites` and `expireStaleJoinRequests`, on the cron `workspace.invite.expirySweepCron`, and each also runs at once whenever a boot upserts it: the scheduler is missing, differs from its declaration, or holds no pending run ([Queue classes][ref-doc-concept-queue-classes]). Each flips every `pending` row past its `expiredAt` to `expired`, in chunks of `workspace.invite.expireChunkSize` and `workspace.joinRequest.expireChunkSize` ([Queue Reference][ref-doc-reference-queue]).
 
 ## Join requests
 
@@ -197,7 +213,7 @@ A user asks to join a public workspace (`isPublic`), and an `owner` or `admin` d
 
 ## Soft delete
 
-The delete route (`owner` only) opens one transaction that holds one outbox row, the `softDelete` effect of the `workspace` queue, and answers the row's id. The job does the work because a workspace can hold an unbounded number of projects ([Queue][ref-doc-concept-queue-outbox]).
+The delete route (`owner` only) refuses a [personal workspace](#personal-workspace) (403, `51627`). For any other workspace it opens one transaction that holds one outbox row, the `softDelete` effect of the `workspace` queue, and answers the row's id. The job does the work because a workspace can hold an unbounded number of projects ([Queue][ref-doc-concept-queue-outbox]).
 
 `WorkspaceSoftDeleteUseCase` in `src/modules/workspace/use-cases/workspace.soft-delete.use-case.ts` builds the effect from the activity payload and adds it in its transaction:
 
@@ -224,7 +240,7 @@ return { data: { outboxId } };
 1. It reads whether the workspace is live. For a live workspace, one transaction with the timeout `workspace.delete.timeoutInMs` sets `deletedAt` and `deletedBy` on the workspace and rewrites its slug, revokes its pending invites (`expired` for one already past its expiry), cancels its pending join requests, and adds the `workspaceDeleted` entry. A workspace that is already soft-deleted gets no transaction.
 2. In both cases, it then soft-deletes the workspace's live projects in chunks of `project.delete.chunkSize`, one `update()` per project that matches `deletedAt: null`, until none is left. A missed write fails the job, and the retry finishes the projects left ([Project][ref-doc-concept-project-soft-delete]).
 
-Member rows stay. A deleted workspace answers `WorkspaceNotFoundException` to every guard and lookup, and no route restores it. Until the job's first transaction commits, the workspace stays live.
+Member rows stay. A deleted workspace answers `WorkspaceNotFoundException` to the workspace guard and to the `/public` and `/user` lookups by id or slug. The `/admin` routes still list and read it, and its members. No route restores it. Until the job's first transaction commits, the workspace stays live.
 
 <!-- REFERENCES -->
 
@@ -238,6 +254,7 @@ Member rows stay. A deleted workspace answers `WorkspaceNotFoundException` to ev
 [ref-doc-concept-feature-flag]: feature-flag.md
 [ref-doc-concept-queue]: queue.md
 [ref-doc-concept-queue-outbox]: queue.md#outbox-row-in-the-transaction
+[ref-doc-concept-queue-classes]: queue.md#queue-classes
 [ref-doc-concept-notification]: notification.md
 [ref-doc-concept-notification-email]: notification.md#email-channel
 [ref-doc-concept-database]: database.md

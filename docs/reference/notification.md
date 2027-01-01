@@ -106,7 +106,7 @@ The queue priority of a job is a separate value, the `queuePriority` of the kind
 
 ## Email templates
 
-A template file is `src/modules/notification/templates/notification.<kind-in-kebab-case>.template.hbs`, and the SES template name is the kind. Every email also receives `homeName`, `supportEmail`, and `homeUrl`. `secrets` are the context fields of the kind sealed as `encrypted<Field>` in the job payload and in `Notification.metadata`. The sealed column lists them, and the job opens them before it builds the template data.
+A template file is `src/modules/notification/templates/notification.<kind-in-kebab-case>.template.hbs`, and the SES template name is the kind. Every email also receives `homeName`, `supportEmail`, and `homeUrl`. `secrets` are the context fields of the kind sealed as `encrypted<Field>` in the job payload, and in `Notification.metadata` when the kind's `metadataFields` names them. The Sealed column lists them, and the job opens them before it builds the template data.
 
 | Kind | File | Subject | Placeholders | Sealed |
 | --- | --- | --- | --- | --- |
@@ -133,6 +133,7 @@ A template file is `src/modules/notification/templates/notification.<kind-in-keb
 | `workspaceJoinAccepted` | `notification.workspace-join-accepted.template.hbs` | `Workspace Join Request Accepted` | `workspaceName` | none |
 | `workspaceJoinRejected` | `notification.workspace-join-rejected.template.hbs` | `Workspace Join Request Rejected` | `workspaceName`, `rejectReasonLabel` | none |
 
+- `verificationMobileNumber` has no template: its sealed field is `otp`, and its SMS body `notification.sms.verificationMobileNumber` takes `otp`, `reference`, and `expiresInMinutes`.
 - Every template also receives `username`: the recipient's username, and the invitee's address for an invite to an address with no account.
 - Every date placeholder in the table is in its kind's `dateFields` and arrives formatted to RFC 2822: `passwordExpiredAt` and `passwordCreatedAt` for `welcomeByAdmin` and `temporaryPasswordByAdmin`, `expiredAt` for `verificationEmail`, `forgotPassword`, and `workspaceInvite`, `lockedUntil` for `loginLocked`, `loginAt` for `newDeviceLogin`, and `linkExpiredAt` for `processResult`.
 - The publication email carries `type` and `version` as template data of one bulk send, and `username` per recipient.
@@ -149,9 +150,9 @@ A user holds one `NotificationUserSetting` row for every channel and type pair (
 - The settings list returns only the pairs the contract lists.
 - The settings list is cursor-paginated: `data` is the array of setting rows. Its one `orderBy` preset, `latest` (`createdAt` descending), is the default.
 - An update names a type (`userActivity` or `marketing`) and a channel (`email`, `push`, or `inApp`) and sets `isActive`. Any other value fails request validation (422, `50300`). `marketing` with `inApp` answers `NotificationInvalidChannelException`, and a pair with no stored row `NotificationSettingInvalidException`.
-- Disabling `inApp` for a type gives later notifications of that type no `inApp` delivery row and hides the type's earlier notifications from the list.
+- Disabling `inApp` for a type gives later non-mandatory notifications of that type no `inApp` delivery row, and hides every notification of the type from the list, mandatory kinds included.
 - A notification whose channels are all disabled, or only `silent` after the disabled ones are dropped, is not created: the job completes with the `notification.queue.error.noChannel` message, with no exception and no retry.
-- A mandatory kind, and a kind whose type the contract does not list, ignore the settings. A pair the contract does not list is not switchable: every `sms` pair, `marketing` with `inApp`, every `securityAlert` and `transactional` pair, and `silent`.
+- A mandatory kind, and a kind whose type the contract does not list, ignore the settings when the channels are resolved. A pair the contract does not list is not switchable: every `sms` pair, `marketing` with `inApp`, every `securityAlert` and `transactional` pair, and `silent`.
 
 ## Steps
 
@@ -208,7 +209,7 @@ A job added from an outbox row carries `{ outboxId }` and the row keeps the payl
 - `send` on the `notificationEmail` queue: `kind`, `notificationId`, `userId`, `username`, `encryptedEmail`, `context`, and `completedSteps`.
 - `send` on the `notificationSms` queue: `kind`, `notificationId`, `userId`, `username`, `encryptedMobileNumber`, `context`, and `completedSteps`.
 - `send` on the `notificationPush` queue: `kind`, `notificationId`, `userId`, `username`, `encryptedTokens`, `context`, `completedSteps`, `encryptedPendingTokens`, and `encryptedFailureTokens`.
-- `sendUnregistered` on the `notificationEmail` queue: `encryptedEmail` and `context`, whose `reference` is the invite reference and whose other fields are sealed.
+- `sendUnregistered` on the `notificationEmail` queue: `encryptedEmail` and `context`, the invite fields with `reference` as the invite reference and `inviteAcceptLink` sealed as `encryptedInviteAcceptLink`.
 - `publishTermPolicy` on the `notificationEmail` queue: `data` (`termPolicyId`, `type`, `version`, `recipientCutoffAt`, and `resendNonce`), `batchId`, `proceedBy`, and `recipients`, each with `userId`, `notificationId`, `encryptedEmail`, and `username`.
 
 <!-- REFERENCES -->

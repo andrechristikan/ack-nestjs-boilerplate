@@ -20,7 +20,7 @@ This page explains devices and device ownership, for a developer who changes a l
 
 - [Authentication][ref-doc-concept-authentication]: the login transaction that upserts the device
 - [Session][ref-doc-concept-session]: the sessions that belong to an ownership and the purge that ends them
-- [User][ref-doc-concept-user]: the deletion job that revokes every ownership
+- [User][ref-doc-concept-user]: the self-deletion job that revokes every ownership
 - [MFA][ref-doc-concept-mfa]: the reauthentication a device removal asks for
 - [Notification][ref-doc-notification]: how the push job reads and sends to the tokens
 - [Activity Log Reference][ref-doc-activity-log]: the entries a removal and a device login write
@@ -52,7 +52,7 @@ sequenceDiagram
 
 `Device` holds:
 
-- `fingerprint`, unique across the table. The client sends it on every login (32 to 128 characters of letters, digits, and `._:-`), and the login upserts the device on it. A token refresh and a device refresh identify the device from the `deviceOwnershipId` claim of the access token.
+- `fingerprint`, unique across the table. The client sends it on every login (32 to 128 characters of letters, digits, and `._:-`), and the login upserts the device on it. A device refresh identifies the device from the `deviceOwnershipId` claim of the access token, and a token refresh from the same claim of the refresh token.
 - `name`, optional. A login writes `platform` on this shared row, and `name` when the request carries one. A device refresh writes `name` and `platform` as given. Every owner of the device sees the change.
 - `platform`: `ios`, `android`, or `web`.
 - `lastActiveAt`, stamped by a login, a device refresh, and a token refresh.
@@ -63,7 +63,7 @@ sequenceDiagram
 - `lastActiveAt`, stamped by a login, a device refresh, a token refresh, and a logout.
 - `notificationToken` and `notificationProvider`, the push token and its provider: `fcm` for `android`, `apns` for `ios`, and `null` when no token is stored. A web ownership stores its token with provider `null`.
 
-The device list answers the ownership: `isRevoked`, `revokedAt`, `revokedBy`, `notificationProvider`, `activeSessionCount`, `isCurrentDevice`, and the nested device's `name`, `platform`, and `lastActiveAt`. Only the fingerprint and `notificationToken` never reach a response. The nested `revokedBy` answers its photo as an asset view (`key`, `contentType`, `size`, `url`), built on read by `DeviceService.toOwnershipView`, and `null` when that user has none.
+The device list answers the ownership: `isRevoked`, `revokedAt`, `revokedBy`, `notificationProvider`, `activeSessionCount`, `isCurrentDevice`, and the nested device's `name`, `platform`, and `lastActiveAt`. The fingerprint and `notificationToken` reach no response, and the list leaves out the ownership's own `lastActiveAt`. The nested `revokedBy` answers its photo as an asset view (`key`, `contentType`, `size`, `url`), built on read by `DeviceService.toOwnershipView`, and `null` when that user has none.
 
 A login on a revoked ownership reactivates the same row. A login that creates an ownership or reactivates one counts as a new device and queues the `newDeviceLogin` notification. In the steps below, "new" means created or reactivated, and a reactivated ownership holds no unrevoked session to revoke.
 
@@ -75,7 +75,7 @@ The push token belongs to the ownership, so two users of one device hold separat
 
 ## One logged-in user per device
 
-Every login (password, passkey, social, and a verified MFA challenge) runs in one transaction. The use case upserts the device (`DeviceService.upsertForLoginInTx`), then `UserAuthService.createTokenAndSessionInTx` writes the session. Inside that transaction the login:
+Every login (credential, passkey, social, and a verified MFA challenge) runs in one transaction. The use case upserts the device (`DeviceService.upsertForLoginInTx`), then `UserAuthService.createTokenAndSessionInTx` writes the session. Inside that transaction the login:
 
 1. Upserts the device and the caller's ownership, and reads the ids of every other user's non-revoked ownership of the same device.
 2. Revokes the caller's earlier unrevoked sessions on that ownership, unless the ownership is new. The caller is not an affected user: these sessions get a purge row and no activity entry.
@@ -90,7 +90,7 @@ For each affected user, a user whose unrevoked sessions on the device the login 
 The outcome for an affected user:
 
 - Their ownership stays unrevoked, so the device stays in their list with no live session.
-- Their access and refresh tokens fail with `SessionRevokedException` once the purge job runs.
+- Their refresh token fails with `SessionRevokedException` from the commit on, and their access token once the purge job runs.
 - No notification goes to them, and the logging-in user's own login entry is unchanged.
 - No push reaches them from the commit on, because a producer selects tokens only from ownerships that hold a live session. Their push token is cleared in the login transaction when the new login carries the same token, and by the stale-token cleanup otherwise.
 
@@ -99,29 +99,27 @@ A previous owner whose ownership holds no unrevoked session is not affected: it 
 The credential login in `src/modules/user/use-cases/user.login-credential.use-case.ts` shows the two calls inside the one transaction, the device upsert and the session creation that runs the revokes above:
 
 ```typescript
-            const { tokens } = await this.databaseService.withTransaction(
-                async tx => {
-                    const upserted =
-                        await this.deviceService.upsertForLoginInTx(
-                            tx,
-                            user.id,
-                            device,
-                            loginAt
-                        );
+const { tokens } = await this.databaseService.withTransaction(async tx => {
+    const upserted = await this.deviceService.upsertForLoginInTx(
+        tx,
+        user.id,
+        device,
+        loginAt
+    );
 
-                    return this.userAuthService.createTokenAndSessionInTx(
-                        tx,
-                        requestContext,
-                        apiKeyContext,
-                        user,
-                        upserted,
-                        loginFrom,
-                        loginWith,
-                        loginAt,
-                        false,
-                        true
-                    );
-                }
+    return this.userAuthService.createTokenAndSessionInTx(
+        tx,
+        requestContext,
+        apiKeyContext,
+        user,
+        upserted,
+        loginFrom,
+        loginWith,
+        loginAt,
+        false,
+        true
+    );
+});
 ```
 
 ## Removing an ownership
@@ -130,7 +128,7 @@ A user removes one of their own ownerships after a reauthentication. An admin re
 
 1. It revokes the unrevoked sessions of that ownership and adds the purge row.
 2. It marks the ownership revoked with the acting user as `revokedById`, and clears its push token and provider. The row stays for the audit trail, with `lastActiveAt` at its last real activity.
-3. It adds the activity entries. A self removal writes `userDeviceRemoved`. An admin removal of another user's device writes `adminDeviceRemoved` for the admin and `userDeviceRemovedByAdmin` for the owner, and an admin removal of the admin's own device writes the first only. Each carries the count of revoked sessions.
+3. It adds the activity entries. A self removal writes `userDeviceRemoved`. An admin removal of another user's device writes `adminDeviceRemoved` for the admin and `userDeviceRemovedByAdmin` for the owner, and a removal of the actor's own device through the admin route writes the first only. Only a `superadmin` passes the rank check against their own role. Each carries the count of revoked sessions.
 
 - An ownership that does not exist, belongs to another user than the one the route names, or is already revoked answers `DeviceNotFoundException` (404, `51300`) before the transaction opens, and on a self removal before the reauthentication proof. The revoking write matches only an unrevoked ownership of that user.
 - An admin removal checks the target user and the ownership together, and whichever check fails first answers. An unknown user therefore answers `UserNotFoundException` (404, `51000`) or `DeviceNotFoundException` (404, `51300`). After those checks, it refuses a target the admin does not outrank with `RoleRankForbiddenException` (403, `50504`), and a blocked target with `UserBlockedInvalidException` (400, `51006`).

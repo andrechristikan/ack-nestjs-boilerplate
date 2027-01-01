@@ -90,7 +90,7 @@ The challenge of step 1 lives `mfa.challengeExpiresInMs` (5 minutes, answered as
       -d '{ "challengeToken": "<challengeToken>", "name": "laptop", "registrationResponse": <credentialJson>, "password": "<currentPassword>", "otp": "<emailCode>" }'
     ```
 
-    The answer holds the passkey and, when it is the user's first factor, the backup codes. The codes are shown once, so store them. The account holder receives the `changeMfa` email and push.
+    The answer holds the passkey and, when the account holds no backup codes (as with its first factor), a fresh set of them. The codes are shown once, so store them. The account holder receives the `changeMfa` email and push.
 
 ### Log in with the passkey
 
@@ -190,7 +190,7 @@ A mobile client also needs `/.well-known/apple-app-site-association` for iOS and
     }
     ```
 
-3. Check the origin list on an authenticator that holds no passkey for the account, so before the Register task or after deleting the passkey. Remove the client's origin from `MFA_PASSKEY_ORIGINS`, keeping exact entries and no `*`, and restart the API, because configuration is read at boot. Send the registration from that origin. It answers `MfaPasskeyInvalidException` (401, `52610`). With a passkey registered the account has MFA on, so that call carries the MFA-on proof. Restore the origin and restart again. The error answer carries this body:
+3. Check the origin list on an authenticator that holds no passkey for the account, so before the Register task or after deleting the passkey. In `MFA_PASSKEY_ORIGINS`, replace the client's origin with a different exact origin, such as `http://localhost:4000`, and keep no `*` entry. The list needs at least one entry. Restart the API, because configuration is read at boot. Run steps 1, 2, and 4 of the Register task from the client's origin. The register call answers `MfaPasskeyInvalidException` (401, `52610`). The origin is checked before any reauthentication proof, so the body needs only `challengeToken`, `name`, and `registrationResponse`. Restore the origin and restart again. The error answer carries this body:
 
     ```json
     {
@@ -210,7 +210,7 @@ A mobile client also needs `/.well-known/apple-app-site-association` for iOS and
     }
     ```
 
-4. After the Register task, start a second registration on the same authenticator. The browser refuses it (`InvalidStateError`) before any request.
+4. After the Register task, start a second registration on the same authenticator. The browser refuses it (`InvalidStateError`), so no register call follows.
 5. Turn the login flag off as an admin. Log in as `superadmin@mail.com` ([Seeded rows][ref-doc-reference-database-user]), read the flag id from `GET /api/v1/admin/feature-flag/list`, and replace the status of `loginWithPasskey`. The update sends `isEnable`, `rolloutPercent`, and `targetUserIds` together, and the seeded flag holds `100` and an empty list:
 
     ```bash

@@ -55,7 +55,7 @@ sequenceDiagram
 - MFA is opt-in per user. A factor is effective when the user enrolled it and the `mfa` flag allows it (`totpAllowed`, `passkeyAllowed`), and MFA is on while one is effective. A user may enroll both and picks one per challenge.
 - Backup codes recover either factor. Every user has one `Mfa` row, created with the user: the attempt counter, the lock, and the backup codes.
 - The request schemas trim surrounding spaces from a typed TOTP code, email code, or backup code.
-- The `mfa` module owns the factors, the challenge, and the attempt budget. The `user` module's use cases call it for login, password reset, and reauthentication.
+- The `mfa` module owns the factors, the challenge, and the attempt budget. The use cases of the `user` module call it for login, password reset, and reauthentication, and those of the `session` and `device` modules for reauthentication.
 - Enrolling a factor (TOTP setup and enable, passkey registration options and register) needs a password on the account (`UserPasswordNotSetException`, 400, `51033`), so MFA on always means a password is set. A social account sets its first password through change password ([Change password][ref-doc-concept-user-password]) or through forgot and reset ([Forgot and reset][ref-doc-concept-user-forgot]).
 - Each factor change (TOTP enabled or disabled, passkey registered or deleted, backup codes regenerated) adds the mandatory `changeMfa` notification beside its activity entry in the action's transaction. It goes by email and push and is recorded in-app, and the owner cannot mute it. The push reaches the devices that hold a live session when the job resolves the recipient, so after a disable or a delete, which revoke the other sessions in the same transaction, it reaches the caller's device alone.
 - Every `/shared/mfa/*` route carries `@FeatureFlagProtected(EnumFeatureFlagKey.mfa)`, and enrolling a factor also needs its `...Allowed` metadata. The login verify route carries no flag, and with the flag off a pending challenge answers `MfaNotEnabledException` at step 2 of the verify call.
@@ -64,7 +64,7 @@ sequenceDiagram
 
 `MfaTotp` holds one row per user. `secret` is the confirmed authenticator and `pendingSecret` is a setup that is not confirmed yet.
 
-1. Setup needs a password on the account and no reauthentication, because a pending secret turns nothing on. It draws a secret of `mfa.totp.secretLength` characters, stores it encrypted as `pendingSecret`, and answers the secret with an `otpauth` URL for the authenticator app. Setup is refused while a confirmed secret exists (`MfaTotpAlreadyEnabledException`, 400, `52606`).
+1. Setup needs a password on the account and no reauthentication, because a pending secret turns nothing on. It draws a secret of `mfa.totp.secretLength` random bytes, encodes it as base32, stores it encrypted as `pendingSecret`, and answers the secret with an `otpauth` URL for the authenticator app. Setup is refused while a confirmed secret exists (`MfaTotpAlreadyEnabledException`, 400, `52606`).
 2. Enable needs a password on the account and a reauthentication ([Reauthentication](#reauthentication)). It also takes the code from the new authenticator app and checks it against `pendingSecret`. A user who never ran setup answers `MfaTotpSetupRequiredException` (400, `52608`). A wrong code counts on the MFA budget ([Attempts and lockout](#attempts-and-lockout)).
 3. A matching code moves `pendingSecret` into `secret`, resets the attempt budget, and applies the backup-code rule below.
 4. Disable needs a confirmed TOTP (`MfaTotpNotEnabledException`, 400, `52607`, checked before any proof) and a reauthentication. It deletes the row, revokes every session but the caller's, and empties the backup codes when TOTP was the last factor.
@@ -113,7 +113,7 @@ A login whose first factor passes and whose user has an effective factor answers
 4. A mismatch is counted in a transaction of its own and answers `MfaInvalidException` (401, `52600`), or `MfaPasskeyInvalidException` for a passkey. The failure that reaches `mfaMaxAttempts` answers `MfaAttemptMaxException` (403, `52603`).
 5. A match runs one transaction. It claims the challenge with a guarded update, resets the budget, stamps the TOTP step or the passkey counter, or removes the used backup code, adds the `userMfaVerified` entry, and creates the session as any login does.
 
-A password reset follows the same shape with a `resetPassword` challenge when the account has MFA on: it proves one effective factor (a TOTP code or a passkey) or a backup code.
+A password reset runs the same check when the account has MFA on: it proves one effective factor (a TOTP code or a passkey) or a backup code. A passkey proof also needs a `resetPassword` challenge, which the reset flow creates with the passkey request options.
 
 ## Reauthentication
 
@@ -165,12 +165,12 @@ await this.databaseService.withTransaction(async tx => {
 - A user gets `mfa.backupCodes.count` codes of `mfa.backupCodes.length` uppercase alphanumeric characters. They are shown once.
 - Only Argon2id hashes are stored, in `Mfa.backupCodes`. The enrollment rule under [TOTP](#totp) decides when a set is written, and the last factor's removal empties it.
 - A code is consumed by its matched hash with a guarded write against the codes the transaction read, so one code cannot be spent twice.
-- A reauthenticated user regenerates the whole set. Regenerating needs MFA on (`MfaNotEnabledException` otherwise, before any proof) and replaces the whole set, whether codes remain or not.
+- A reauthenticated user regenerates the whole set. Regenerating needs MFA on (`MfaNotEnabledException` otherwise, before any proof), and it works whether codes remain or not.
 - The status read answers how many codes remain, never the codes.
 
 ## Attempts and lockout
 
-One budget covers every MFA method in every flow (login, password reset, TOTP enable, reauthentication), so switching methods earns no extra tries. Only `MfaService` counts.
+One budget covers every MFA method in every flow (login, passkey login, password reset, TOTP enable, reauthentication), so switching methods earns no extra tries. Only `MfaService` counts.
 
 1. A flow first asserts that no lock is running. It checks the credential without writing, so a mismatch is the one path that writes.
 2. A mismatch is counted in a transaction of its own that adds the `userMfaVerificationFailed` entry. It commits on its own because the request then throws, so the count survives the failed request.

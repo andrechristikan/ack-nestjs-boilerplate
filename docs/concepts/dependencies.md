@@ -84,7 +84,7 @@ MongoDB is the source of truth. The cache Redis is a side resource: it never hol
 
 Stored files (profile photos, term-policy content, import and export CSVs) live in two S3-compatible buckets, the disks `public` and `private`, and every email (notifications, invites, verification) goes through SES. Both are required kit clients and not optional adapters: `StorageObjectService` in `src/common/storage/` and `AwsSesService` in `src/common/aws/` have no unset mode. The storage credentials, region, base URL, and both bucket names, the SES credentials and region, and the two sender addresses (`EMAIL_NO_REPLY_ADDRESS`, `EMAIL_SUPPORT_ADDRESS`) are required. `STORAGE_ENDPOINT`, `AWS_SES_IDENTITY_ARN`, and `AWS_SES_ENDPOINT` stay optional.
 
-- Neither kit reaches its provider at boot. `StorageDiskFactory` builds the two disks and `AwsSesService` builds its client in `onModuleInit`. A failure while building the disks stops the boot with `StorageInitializationFailedException`.
+- Neither kit reaches its provider at boot. `StorageDiskFactory` builds the two disks as the options of the storage module, and `AwsSesService` builds its client in `onModuleInit`. A failure while building the disks stops the boot with `StorageInitializationFailedException`.
 - `AppEnvSchema` checks that each credential key is present, so a random value in each boots the application. `STORAGE_PUBLIC_BASE_URL` must be an absolute URL and each `EMAIL_*_ADDRESS` an email address. A seed that writes to a bucket, an upload, and an email then fail until the keys of a real account are set.
 - A set `STORAGE_ENDPOINT` points the disks at that provider and turns on path-style addressing, for a provider that addresses a bucket in the URL path.
 - Both services return their own shapes and never an SDK output. `StorageObjectService` returns an `IStorage*` shape from `src/common/storage/interfaces/`, a `Buffer`, or nothing. `AwsSesService.send` returns `{ messageId }` and `sendBulk` returns `{ outcomes }`.
@@ -104,11 +104,12 @@ The auth module, a feature module and no kit, fetches the keys that verify a tok
 
 - The access and refresh JWKS URIs verify the application's own tokens. The two JWKS endpoints are also in the third-party health check.
 - GitHub login calls GitHub's token, user, and grant endpoints. Google login calls Google's token and revoke endpoints and fetches Google's certificates. Both are optional integrations and answer 501 while unset.
+- Each GitHub and Google call, the certificate fetch included, takes `auth.social.timeoutInMs`, refuses a redirect, and is not retried ([Social login and its nonce][ref-doc-concept-authentication-social]).
 - A JWKS fetch, a GitHub or Google call, or a Google certificate fetch that fails on the network, times out, or answers 5xx or a rate limit throws `AuthProviderUnavailableException` (HTTP 503). `AuthService.toProviderUnavailableException` maps the JWKS case and each social adapter maps its own provider. A code or token that fails verification answers 401.
 
 ## Optional adapters
 
-`FirebaseService` with unset credentials logs one `warn` in `onModuleInit` and stays uninitialized. `isInitialized()` reports its state, and every later call logs its own `warn` and returns an empty result. The GitHub and Google adapters hold no initialized state: they answer 501 when asked.
+`FirebaseService` with unset credentials logs one `warn` in `onModuleInit` and stays uninitialized. `isInitialized()` reports its state, and every later send logs its own `warn` and returns an empty result. The GitHub and Google adapters hold no initialized state: they answer 501 when asked.
 
 - Firebase (`FirebaseService`): `sendPush` returns `false` and `sendMulticast` returns a failure count equal to the token count and no token lists. The push send step checks `isInitialized()` first and skips the job without a failure or a retry.
 - GitHub and Google login: with credentials unset, the login route throws `AuthSocialGithubNotConfiguredException` or `AuthSocialGoogleNotConfiguredException` (HTTP 501).
@@ -130,7 +131,7 @@ The auth module, a feature module and no kit, fetches the keys that verify a tok
         // ...
 ```
 
-No optional adapter, no storage client, and no SES client checks that its provider is reachable at boot. MongoDB and Redis are the ones that are ([Required: MongoDB and Redis](#required-mongodb-and-redis)). Firebase is the one adapter that parses its credentials at boot: a private key that cannot be normalized or an SDK initialization error fails boot with `FirebasePrivateKeyInvalidException` or `FirebaseInitializationFailedException`. A call to a configured Firebase adapter whose provider does not answer throws `FirebaseUnavailableException` (HTTP 503) when the send of every chunk rejects. A partial rejection returns that chunk's tokens for a retry.
+No optional adapter, no storage client, and no SES client checks that its provider is reachable at boot. MongoDB and Redis are the ones that are ([Required: MongoDB and Redis](#required-mongodb-and-redis)). Firebase is the one adapter that parses its credentials at boot: a private key that cannot be normalized or an SDK initialization error fails boot with `FirebasePrivateKeyInvalidException` or `FirebaseInitializationFailedException`. `sendMulticast` on a configured adapter throws `FirebaseUnavailableException` (HTTP 503) when the send of every chunk rejects, and a partial rejection returns the tokens of the rejected chunks for a retry. `sendPush` logs a send error and returns `false`.
 
 The variables that turn each integration on: [Integration triggers][ref-doc-reference-configuration-triggers].
 
@@ -138,7 +139,7 @@ The variables that turn each integration on: [Integration triggers][ref-doc-refe
 
 Five system routes, each behind a system API key, report the state of the dependencies:
 
-- The database check covers MongoDB, the cache Redis, and the queue, through the indicators `database`, `redis`, and `queue`. It answers 503 with its normal body while one is down, at `/api/system/health/database`.
+- The database check covers MongoDB, the cache Redis, and the queue, through the indicators `database`, `redis`, and `queue`. It answers 503 while one is down, at `/api/system/health/database`. A down queue Redis leaves the normal body, which names the failing indicator. A down cache Redis answers with the `RedisUnavailableException` envelope before any indicator runs, because the global throttle guard reads that Redis. A down MongoDB leaves the normal body while the API key is cached, and answers with the `DatabaseUnavailableException` envelope otherwise.
 - The storage check covers the two buckets, through the indicators `storagePublic` and `storagePrivate`, at `/api/system/health/storage`. Each indicator lists one object of its disk within `storage.probeTimeoutInMs` and reports `down` with `Object storage check failed` when the call fails or the time runs out.
 - The AWS check covers SES alone, through the indicator `ses`, at `/api/system/health/aws`. The indicator calls `GetSendQuota` and reports `down` with `AWS SES connection failed` when the call fails.
 - The third-party check covers Sentry, Firebase, Google, GitHub, and the two JWKS endpoints, through the indicators `sentry`, `firebase`, `google`, `github`, `jwksAccessToken`, and `jwksRefreshToken`.
@@ -170,6 +171,7 @@ Five system routes, each behind a system API key, report the state of the depend
 <!-- REFERENCES -->
 
 [ref-doc-concept-configuration]: configuration.md
+[ref-doc-concept-authentication-social]: authentication.md#social-login-and-its-nonce
 [ref-doc-concept-error-handling-wrapping]: error-handling.md#wrapping-a-cause
 [ref-doc-reference-configuration]: ../reference/configuration.md
 [ref-doc-reference-configuration-triggers]: ../reference/configuration.md#integration-triggers

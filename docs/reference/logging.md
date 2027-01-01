@@ -22,7 +22,7 @@ This page lists the facts of the log output, for a developer who looks up a log 
 ## Related Documents
 
 - [Logging][ref-doc-concept-logging]: how the logger produces the records, request log, and redaction listed here
-- [Sentry][ref-doc-concept-sentry]: the event scrub that reads the same key list as Redacted keys
+- [Sentry][ref-doc-concept-sentry]: the event scrub that reads the Redacted keys list and the client-IP keys
 - [Middleware Reference][ref-doc-reference-middleware]: the request id and Pino HTTP middleware that fill `requestId` and the access-log line
 - [Configuration Reference][ref-doc-reference-configuration-logger]: the `logger` keys behind the switches and filters named here
 
@@ -45,34 +45,35 @@ This page lists the facts of the log output, for a developer who looks up a log 
 | Target | Switch | Level filter | Behavior |
 | --- | --- | --- | --- |
 | Pretty console | `logger.prettyEnabled` (`LOGGER_PRETTY_ENABLED`) | records at or above `logger.level` | `pino-pretty` with colors, the level first, the time as `SYS:standard`, and the message as `[{context}] {msg}` |
-| Rolling file | `logger.fileEnabled` (`LOGGER_FILE_ENABLED`) | records at or above `logger.level` | `pino-roll` writes `api.log` under `logger.filePath` (`/logs`, relative to the working directory of the process, so `./logs/api.log`), rolls daily or at 10 MB, and creates the folder |
+| Rolling file | `logger.fileEnabled` (`LOGGER_FILE_ENABLED`) | records at or above `logger.level` | `pino-roll` writes `api.<n>.log`, numbered from 1, under `logger.filePath` (`/logs`, relative to the working directory of the process, so `./logs/api.1.log` first), starts a new number daily or at 10 MB, and creates the folder |
 | Standard output | neither switch is on | Pino's own level, `logger.level` | One JSON record per line |
 
 ## Log record fields
 
-A record is one object with these fields, in this order:
+A record is one JSON object with these fields:
 
 | Field | Type | Holds |
 | --- | --- | --- |
+| `level` | number | The Pino level number, as the Levels table shows |
 | `severity` | string | The Pino level number mapped to a severity name, as the Levels table shows |
 | `context` | string | The class that logged, or `LoggerAutoContext` when none is set |
 | `requestId` | string or `null` | The request id from the request store |
 | `correlationId` | string or `null` | The correlation id from the request store |
 | `userId` | string or `null` | The acting user from the request store |
 | `timestamp` | number | The time in epoch milliseconds |
-| `msg` | string | The message, cleaned of ANSI sequences, `~`, `→`, numbers at the start of a line (`^\s*\d+\s+` on each line), and extra whitespace |
+| `msg` | string | The message. A `msg` or `message` value of the logged object is cleaned of ANSI sequences, `~`, `→`, numbers at the start of a line (`^\s*\d+\s+` on each line), and extra whitespace. A message passed as a string argument, as the NestJS `Logger` passes it, is written as passed |
 | `service` | object | `name` (`app.name`), `environment` (`app.env`), and `version` (`app.version`) |
 | `additionalData` | object | The extra data of the call, redacted by `LoggerUtil.redactValue`. Present only when the call passed some |
 | `debug` | object | Outside production: `memory.rss` and `memory.heapUsed` in MB, `uptime` in seconds, `pid`, and `hostname` |
-| `err` | object | A serialized error: `type` (the class name), `message`, `httpStatus` (the HTTP status), `statusCode` (an `AppBaseException`'s five-digit code), `errorCode` (a foreign error's own `code`), `stack`, and `cause`, each level leaving out a field the error does not carry. The redacted keys do not apply to this object, except to a `cause` that is not an `Error` |
+| `err` | object or other value | A serialized `Error`: `type` (the error's `name`), `message`, `httpStatus` (the HTTP status), `statusCode` (an `AppBaseException`'s five-digit code), `errorCode` (a foreign error's own `code`), `stack`, and `cause`, each level leaving out a field the error does not carry. The redacted keys do not apply to a serialized error, except to a `cause` that is not an `Error`. Any other value under `err`, such as a provider's error text or object, goes through `LoggerUtil.redactValue`: an object is redacted by key, and a string stays as written |
 | `res` | object | The response, on the access-log line |
-| `req` | object | The request, on the access-log line |
+| `req` | object | The request, on every line logged during an HTTP request, the access-log line included |
 | `route` | string | The matched route template, or the unmatched path, on the access-log line ([URL redaction](#url-redaction)) |
 | `url` | string | The request URL after redaction, on the access-log line |
 
 ## Request and response fields
 
-`req`, on the access-log line:
+`req`, on every line logged during an HTTP request:
 
 | Field | Holds |
 | --- | --- |
@@ -80,7 +81,7 @@ A record is one object with these fields, in this order:
 | `userAgent` | The `user-agent` header |
 | `contentType` | The `content-type` header |
 | `referer` | The `referer` header as a URL with its sensitive query values replaced by `[REDACTED]` and its fragment dropped, or `null` ([URL redaction](#url-redaction)). The key `referer` redacts the `referer` header inside `headers`, and this top-level field keeps the redacted URL |
-| `ip` | `request.ip`, the socket address, or `unknown` |
+| `ip` | `request.ip`, else the socket address, else `unknown` |
 | `headers` | The headers, redacted |
 
 `res`, on the access-log line:
@@ -89,7 +90,7 @@ A record is one object with these fields, in this order:
 | --- | --- |
 | `httpCode` | The HTTP status |
 | `contentLength` | The `content-length` header |
-| `responseTime` | The `X-Response-Time` header, in milliseconds with the `ms` suffix |
+| `responseTime` | The `x-response-time` header, in milliseconds with the `ms` suffix |
 | `headers` | The response headers, redacted |
 
 ## URL redaction
@@ -128,13 +129,13 @@ In Sentry each item takes its template from its own data: `http.route` in span a
 - an unmatched path
 - an event with no `transaction`, or one that is not a `METHOD /path` name
 
-The scrubbers apply `redactUrl` to `request.url` and to these keys: `url`, `to`, `from`, `url.full`, `url.path`, `http.url`, `http.target`, and `http.request.header.referer` (`LoggerSentryUrlKeys`). They apply `redactQuery` to `url.query`, `http.query`, and `request.query_string`, delete `url.fragment` and `http.fragment`, and redact the body at `http.request.body.data` (`LoggerSentryBodyKeys`). A header attribute (`http.request.header.<name>` and the other `LoggerSentryHeaderKeyPrefixes`) is redacted when its header name is in `LoggerSensitiveFields` or in `LoggerSentryClientIpHeaders`: `x-client-ip`, `x-forwarded-for`, `fly-client-ip`, `cf-connecting-ip`, `fastly-client-ip`, `true-client-ip`, `x-real-ip`, `x-cluster-client-ip`, `x-forwarded`, `forwarded-for`, `forwarded`, and `x-vercel-forwarded-for`. The client-IP list is not part of `LoggerSensitiveFields`, so the access log keeps the client IP. A transaction or span name is redacted with no template, so its path stays as written ([Sentry][ref-doc-concept-sentry-scrubbing]).
+The scrubbers apply `redactUrl` to `request.url` and to these keys: `url`, `to`, `from`, `url.full`, `url.path`, `http.url`, `http.target`, and `http.request.header.referer` (`LoggerSentryUrlKeys`). They apply `redactQuery` to `url.query`, `http.query`, and `request.query_string`, delete `url.fragment` and `http.fragment`, and redact the body at `http.request.body.data` (`LoggerSentryBodyKeys`). A header attribute (`http.request.header.<name>` and the other `LoggerSentryHeaderKeyPrefixes`) is redacted when its header name is in `LoggerSensitiveFields` or in `LoggerSentryClientIpFields` ([Redacted keys](#redacted-keys)). A transaction or span name is redacted with no template, so its path stays as written ([Sentry][ref-doc-concept-sentry-scrubbing]).
 
 ## Redacted keys
 
-`LoggerSensitiveFields` (`src/common/logger/constants/logger.constant.ts`) lists 45 keys, matched case-insensitively. The marker is `[REDACTED]`.
+`LoggerSensitiveFields` (`src/common/logger/constants/logger.constant.ts`) lists 46 keys, matched case-insensitively. The marker is `[REDACTED]`.
 
-`accessToken`, `apiKey`, `authorization`, `backupCode`, `backupCodes`, `bearer`, `challengeToken`, `code`, `codeVerifier`, `cookie`, `cookies`, `coordinates`, `credential`, `encryptedInviteAcceptLink`, `encryptedJoinRequestReviewLink`, `encryptedLink`, `encryptedPassword`, `gps`, `inviteToken`, `jwt`, `latitude`, `link`, `location`, `longitude`, `newPassword`, `nonce`, `oldPassword`, `otp`, `otpauthUrl`, `passkeyChallengeToken`, `password`, `pendingSecret`, `privateKey`, `recoveryCode`, `referer`, `refreshToken`, `secret`, `secretKey`, `sessionId`, `set-cookie`, `token`, `X-Amz-Credential`, `X-Amz-Security-Token`, `X-Amz-Signature`, and `x-api-key`. The three `X-Amz-*` keys are the query parameters of a presigned storage URL, so the query rule of URL redaction replaces their values.
+`accessToken`, `apiKey`, `authorization`, `backupCode`, `backupCodes`, `bearer`, `challengeToken`, `code`, `codeVerifier`, `cookie`, `cookies`, `coordinates`, `credential`, `encryptedInviteAcceptLink`, `encryptedJoinRequestReviewLink`, `encryptedLink`, `encryptedPassword`, `gps`, `inviteToken`, `jwt`, `latitude`, `link`, `location`, `longitude`, `newPassword`, `nonce`, `oldPassword`, `otp`, `otpauthUrl`, `passkeyChallengeToken`, `password`, `pendingSecret`, `privateKey`, `recoveryCode`, `referer`, `refreshToken`, `secret`, `secretKey`, `sessionId`, `set-cookie`, `token`, `X-Amz-Credential`, `X-Amz-Security-Token`, `X-Amz-Signature`, `x-anonymous-id`, and `x-api-key`. The three `X-Amz-*` keys are the query parameters of a presigned storage URL, so the query rule of URL redaction replaces their values.
 
 Pino's `redact` option takes each key under these container paths. A key with a dash is addressed as `container["key"]`.
 
@@ -147,6 +148,15 @@ Pino's `redact` option takes each key under these container paths. A key with a 
 
 The record has `req` and `res`, with no body, query, or params, so the `body`, `query`, `params`, `request`, and `response` paths match no field of the tables above.
 
+The Sentry scrubbers also match the 13 keys of `LoggerSentryClientIpFields`, case-insensitively: `ip` (the field the request log writes), `x-client-ip`, `x-forwarded-for`, `fly-client-ip`, `cf-connecting-ip`, `fastly-client-ip`, `true-client-ip`, `x-real-ip`, `x-cluster-client-ip`, `x-forwarded`, `forwarded-for`, `forwarded`, and `x-vercel-forwarded-for`. The logger does not read this list, so the application's own log keeps the client IP.
+
+| Sentry data | Client-IP keys |
+| --- | --- |
+| Log attributes, `extra`, contexts, and a JSON body | redacted at any depth |
+| Request headers of an event, and a header attribute | redacted |
+| Query string and form body | not matched |
+| Span attribute or breadcrumb field that is no header attribute | not matched |
+
 ## Redaction limits
 
 Depth counts from the value handed to `LoggerUtil.redactValue`, which is depth 0.
@@ -155,7 +165,7 @@ Depth counts from the value handed to `LoggerUtil.redactValue`, which is depth 0
 | --- | --- | --- |
 | `logger.redactMaxDepth` | 5 | `LoggerUtil.redactValue`: an object or array at depth 5 is replaced whole with `[REDACTED]` |
 | `logger.redactMaxArrayLength` | 10 | `LoggerUtil.redactValue`: an array is cut after 10 items, and one final item `{ truncated: '...[TRUNCATED] - total length <n>' }` holds the total length |
-| `LoggerSentryRedactMaxDepth` | 10 | The Sentry scrub of events, contexts, and bodies |
+| `LoggerSentryRedactMaxDepth` | 10 | The Sentry scrub of `extra`, contexts, log attributes, and bodies |
 | Buffer | `{ buffer: '[BUFFER]' }` | `LoggerUtil.redactValue` |
 | Error cause depth | 5 | `LoggerUtil.serializeError`, counted by its own counter from the error: a cause past depth 5 is left out of `cause` |
 

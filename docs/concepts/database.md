@@ -52,7 +52,7 @@ flowchart TB
 `DatabaseModule.forRoot()` is a global kit module. It provides `DatabaseExtensionFactory`, `DatabaseClientFactory`, the `DatabaseClient` token, `DatabaseService`, and `DatabaseUtil`. It exports `DatabaseService` and `DatabaseUtil`.
 
 - `DatabaseClientFactory` extends `PrismaClient`. Its constructor passes `datasourceUrl` from `DatabaseUtil.buildClientUrl(database.url)`, which appends `serverSelectionTimeoutMS` and `connectTimeoutMS` from `database.serverSelectionTimeoutInMs` and `database.connectTimeoutInMs`.
-- `DatabaseClientFactory.create()` returns the extended client, typed `IDatabaseClient`: the one client the application uses. It chains two extensions on the base client, the audit extension first and the unavailable extension second. The module provides the result once, under the `DatabaseClient` token.
+- `DatabaseClientFactory.create()` returns the extended client, typed `IDatabaseClient`: the one client the application uses. It chains two extensions on the base client, the audit extension first and the unavailable extension second, named `auditActor` and `unavailable` (`EnumDatabaseExtensionName`). The module provides the result once, under the `DatabaseClient` token.
 - `DatabaseService` holds that client as `client` and exposes `withTransaction`, `beforeCommit`, and `afterCommit`. It does not extend `PrismaClient` and exposes no model delegate.
 - At boot `onModuleInit` registers the query log handlers, then runs `$connect()` and `$runCommandRaw({ ping: 1 })`. An `AppBaseException` from either, such as `DatabaseUnavailableException`, passes through, and any other failure throws `AppUnknownException`, so the application does not boot while MongoDB is unreachable. A failed `$disconnect` at shutdown is logged and the shutdown continues.
 - A query that takes `database.slowQueryThresholdInMs` or longer logs one `warn` with its model, action, and duration, and never the query text or parameters. A faster query logs at `verbose` only while `database.debugEnabled` is on, and the Prisma `error`, `warn`, and `info` events log only then too. The handlers attach to `DatabaseClientFactory`, the base client, because the extended client has no `$on`.
@@ -86,7 +86,7 @@ The unavailable extension wraps every operation, on `client` and on a `tx` alike
 
 ## Transactions
 
-Inside a feature module only a use case opens a transaction, so every write of a flow commits together. It opens one through `DatabaseService.withTransaction(fn, options?)`, Prisma's interactive `$transaction` on the extended client. A seed opens its own the same way ([Seed Guide][ref-doc-guide-seed]). A service or a repository that takes part in it exposes an `*InTx` method with a `tx: IDatabaseTransactionClient` parameter and runs every statement on that `tx`. A statement on `databaseService.client` inside the callback escapes the transaction.
+Inside a feature module only a use case opens a transaction, so the writes inside it commit together. A use case opens one through `DatabaseService.withTransaction(fn, options?)`, Prisma's interactive `$transaction` on the extended client. A seed opens its own the same way ([Seed Guide][ref-doc-guide-seed]). A service or a repository that takes part in it exposes an `*InTx` method with a `tx: IDatabaseTransactionClient` parameter and runs every statement on that `tx`. A statement on `databaseService.client` inside the callback escapes the transaction.
 
 `ProjectLeaveUseCase.execute` (`src/modules/project/use-cases/project.leave.use-case.ts`) asserts membership before the transaction opens, then opens it and calls one service `*InTx` method on its `tx`:
 
@@ -117,6 +117,7 @@ async execute(
 ```
 
 - An action opens a transaction only when its writes span more than one table or include an outbox row. An action that writes one table and no outbox row goes from the service to the repository on the client with no transaction.
+- A job that pages an unbounded collection, such as the project soft delete that follows a workspace deletion, writes that collection in chunks outside the transaction.
 - Validation runs before the transaction opens, so the transaction holds the writes and their guards.
 - A statement that writes one row named by its id or another unique key is `update()` or `delete()`, with its guard in `where`, and a miss is Prisma `P2025`.
 - `updateMany` and `deleteMany` are for a write over many rows, a one-row write whose row may rightly be absent, and a write whose count is the answer, such as a one-time claim or a write that no check before the transaction answers for.
@@ -133,13 +134,13 @@ async execute(
 
 ## Audit stamping
 
-The `audit-actor` extension registers a query hook on every model for `create`, `createMany`, `update`, `updateMany`, and `upsert`.
+The `auditActor` extension registers a query hook on every model for `create`, `createMany`, `update`, `updateMany`, and `upsert`.
 
 - It fills `createdBy` and `updatedBy` from the acting user in the request store (`RequestActorStoreKey`). The JWT access and refresh guards write that key, so only an authenticated HTTP request has an actor.
 - A create hook fills both fields, an update hook fills `updatedBy`, and an upsert fills the `create` and the `update` payloads. `createMany` stamps every item of its array.
 - It fills a field only when the model has the column and the payload holds `null` or omits it. A non-null value the caller passes wins, and an explicit `null` is overwritten by the actor.
 - It stamps the top-level payload only. A nested write passes its audit values explicitly.
-- A processor, a seed, and a public route have no actor, so nothing is stamped. A row that names a user passes it explicitly, and a system row such as a nonce, a snapshot, or an outbox row leaves `createdBy` unset.
+- A processor, a seed, and a public route have no actor, so nothing is stamped. A row that names a user passes it explicitly, and a system row such as a nonce, a snapshot, or an outbox row passes no `createdBy`. An outbox row added during an authenticated request is stamped with the acting user like any other row.
 - `createdBy`, `updatedBy`, and `deletedBy` are `String? @db.ObjectId` and hold a user id. `deletedBy` exists only on a model with `deletedAt`.
 
 ## Soft delete and restore
@@ -150,8 +151,9 @@ The extension adds `softDelete` and `restore` to every model at runtime. Their t
 - `restore({ where, data? })` clears `deletedAt` and `deletedBy`, sets `updatedBy` to the actor, or to `null` when there is no actor, unless `data` names one, and merges `data`.
 - A soft delete with a guard is a live-row `update()` or `updateMany` that carries `deletedAt` and `deletedBy` in `data`, chosen as [Transactions](#transactions) describes.
 - A hard `delete` or `deleteMany` writes no audit field.
-- The repository, not the extension, rewrites the slug when it soft-deletes a `Workspace` or a `Project`: the slug becomes `deleted-<id>` (`workspace.deletedSlugPattern`, `project.deletedSlugPattern`), one statement per row. The slug is unique on `Workspace` and unique per workspace on `Project`, so the original slug is free for a new row.
-- A user's self-deletion rewrites the row in the same statement: `email` and `username` become `user.deleteSelfEmailPattern` and `user.deleteSelfUsernamePattern` (`deleted.{id}`), `status` becomes `inactive`, and the password, name, gender, photo, and last-login fields are cleared. The unique `email` and `username` are free for a new account. `UserRepository.deleteSelfInTx` (`src/modules/user/repositories/user.repository.ts`) is one live-row `update()` that carries `deletedAt`, `deletedBy`, and `updatedBy` in `data`:
+- The repository, not the extension, rewrites the slug when it soft-deletes a `Workspace` or a `Project`: the slug becomes `deleted-<id>` (`workspace.deletedSlugPattern`, `project.deletedSlugPattern`), in the soft-delete `update()` of each row. The slug is unique on `Workspace` and unique per workspace on `Project`, so the original slug is free for a new row.
+- A soft delete of a personal workspace, which only a self-deletion performs, also rewrites its `name` to `deleted-<id>` (`workspace.deletedPersonalNamePattern`), in a second `update()` on the row inside the same transaction. An ordinary workspace keeps its `name`.
+- A user's self-deletion rewrites the user row in its soft-delete statement: `email` and `username` become `user.deleteSelfEmailPattern` and `user.deleteSelfUsernamePattern` (`deleted.{id}`), `status` becomes `inactive`, and the password, name, gender, photo, and last-login fields are cleared. The unique `email` and `username` are free for a new account. `UserRepository.deleteSelfInTx` (`src/modules/user/repositories/user.repository.ts`) is one live-row `update()` that carries `deletedAt`, `deletedBy`, and `updatedBy` in `data`:
 
     ```typescript
     try {
@@ -182,10 +184,10 @@ The extension adds `softDelete` and `restore` to every model at runtime. Their t
 
 A slug, or a short reference, that sits behind a unique index can collide with a row that holds it. The application retries such a value up to a `*MaxAttempts` config key (`workspace.slugMaxAttempts`, `project.slugMaxAttempts`, `workspace.invite.referenceMaxAttempts`), and the retries end with an exception, never an unbounded loop. A long random value such as a token or an API key is not retried.
 
-1. The use case draws its candidates before the loop. A slug comes from `HelperStringService.generateSlugCandidates(prefix, maxLength, count)`, which the module's service wraps (`WorkspaceService.drawSlugCandidates`).
-2. It writes with one candidate per attempt, each attempt in its own transaction where the write has one.
-3. A unique collision on the generated field reaches the use case as the repository's typed exception, for example `WorkspaceSlugAlreadyExistsException`. The loop continues with the next candidate.
-4. When the candidates run out, the use case throws `AppUnknownException` carrying the last collision.
+1. Slug candidates are drawn before the loop with `HelperStringService.generateSlugCandidates(prefix, maxLength, count)`, which the module's service wraps (`WorkspaceService.drawSlugCandidates`). A workspace invite draws its token and reference inside the loop, once per attempt (`WorkspaceInviteService.createInviteTokenData`).
+2. The use case writes with one value per attempt, each attempt in its own transaction where the write has one.
+3. A unique collision on the generated field reaches the use case as the repository's typed exception, for example `WorkspaceSlugAlreadyExistsException`. The loop continues with the next attempt.
+4. When the attempts run out, the use case throws `AppUnknownException` carrying the last collision.
 
 `WorkspaceCreateUseCase.execute` (`src/modules/workspace/use-cases/workspace.create.use-case.ts`) opens one transaction per candidate inside a `for` loop. This is the end of that loop: the typed collision exception continues with the next candidate, any other `AppBaseException` passes through, and an exhausted list throws `AppUnknownException` with the last collision:
 
@@ -215,7 +217,7 @@ A repository whose write catches extends `DatabaseRepositoryBase` and declares a
 
 - The contract is a constant that `satisfies IDatabaseErrorContract`. It maps `EnumDatabasePrismaErrorCode.recordNotFound` (`P2025`) to an exception class, and `EnumDatabasePrismaErrorCode.uniqueConstraint` (`P2002`) to a map from a model field to an exception class.
 - `toException(error)` returns and never throws. It passes an `AppBaseException` through, then returns a new instance of the class the contract names for the error code or the collided field, and otherwise an `AppUnknownException` carrying the error.
-- A contract names a generated field that a retry loop acts on, or a business answer that no check before the transaction gives. Every other database error, a race included, answers 500.
+- A contract names a generated field that a retry loop acts on, or a business answer that no check before the transaction gives. A MongoDB outage answers 503, and every other database error, a race included, answers 500.
 - A repository with nothing to name uses `DatabaseEmptyErrorContract`. `WorkspaceDatabaseErrorContract` (`src/modules/workspace/contracts/workspace.database-error.contract.ts`) maps a slug collision to `WorkspaceSlugAlreadyExistsException`:
 
     ```typescript

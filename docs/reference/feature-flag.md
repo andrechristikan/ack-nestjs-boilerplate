@@ -65,7 +65,7 @@ The seed (`src/migration/data/migration.feature-flag.data.ts`) writes the same e
 - Description: `Enable login with passkey`.
 - Sub-keys: none.
 - Gates: the two passkey login routes of the public scope, the challenge and the login.
-- Rule: passkey login reads `loginWithPasskey` alone. Registering a passkey reads `mfa` and its `passkeyAllowed`, never `loginWithPasskey`.
+- Rule: `loginWithPasskey` alone gates passkey login, so the `mfa` switch and `passkeyAllowed` do not apply to it. A failed assertion reads `mfaMaxAttempts` and `mfaLockDurationInMinutes` from the `mfa` row. Registering a passkey reads `mfa` and its `passkeyAllowed`, never `loginWithPasskey`.
 
 ### `mfa`
 
@@ -74,14 +74,14 @@ The seed (`src/migration/data/migration.feature-flag.data.ts`) writes the same e
 
     | Sub-key | Seeded | Bounds | Meaning | Read by |
     | --- | --- | --- | --- | --- |
-    | `totpAllowed` | `true` | boolean | Whether TOTP is offered and accepted. Off, it closes enrollment, and a stored TOTP factor is neither offered at login nor accepted | `MfaService` |
-    | `passkeyAllowed` | `true` | boolean | Whether passkeys are offered and accepted. Off, it closes enrollment, and a stored passkey is neither offered at login nor accepted | `MfaService` |
+    | `totpAllowed` | `true` | boolean | Whether TOTP is offered and accepted. Off, it closes enrollment, and a stored TOTP factor is neither offered nor accepted as a second factor | `MfaService` |
+    | `passkeyAllowed` | `true` | boolean | Whether passkeys are offered and accepted. Off, it closes enrollment, and a stored passkey is neither offered nor accepted as a second factor (passkey login follows `loginWithPasskey`) | `MfaService` |
     | `passkeyMaxPerUser` | `10` | integer 1 to 20 | Passkeys a user may register | `MfaPasskeyService` |
     | `mfaMaxAttempts` | `5` | integer 3 to 10 | Failed second-factor attempts before the MFA lock | `MfaService` |
     | `mfaLockDurationInMinutes` | `15` | integer 5 to 1440 | Minutes the MFA lock lasts | `MfaService` |
 
 - Gates: every `/shared/mfa/*` route. Off, each answers `disabled`.
-- Rule: the one flag that switches a security control. Off, or with a method's sub-key off, a stored factor is neither offered nor accepted, and a user with no factor left that applies logs in with no MFA challenge, as an account with MFA off. Stored factors and backup codes stay, and the admin reset acts on them whatever the flag says ([MFA][ref-doc-concept-mfa]).
+- Rule: the one flag that switches a security control. Off, or with a method's sub-key off, a stored factor is neither offered nor accepted as a second factor, and a user with no factor left that applies logs in with no MFA challenge, as an account with MFA off. Stored factors and backup codes stay, and the admin reset acts on them whatever the flag says ([MFA][ref-doc-concept-mfa]).
 
 ### `signUp`
 
@@ -109,11 +109,12 @@ The seed (`src/migration/data/migration.feature-flag.data.ts`) writes the same e
     | --- | --- | --- | --- | --- |
     | `invitationAllowed` | `true` | boolean | Whether invites may be listed, created, resent, revoked, claimed, or previewed by token, and a sign-up may carry an invite token | `WorkspaceInviteService` |
     | `joinRequestAllowed` | `true` | boolean | Whether join requests and the public workspace preview by slug are open | `WorkspaceService`, `WorkspaceJoinRequestService` |
-    | `maxWorkspacesPerUser` | `10` | integer 1 to 100 | Workspaces a user may own | `WorkspaceService` |
+    | `maxWorkspacesPerUser` | `10` | integer 1 to 100 | Workspaces a user may own, the personal workspace included | `WorkspaceService` |
     | `inviteExpiresInDays` | `7` | integer 1 to 30 | Default invite lifetime | `WorkspaceInviteService` |
     | `joinRequestExpiresInDays` | `7` | integer 1 to 30 | Join request lifetime | `WorkspaceJoinRequestService` |
 
 - Gates: every `/user` and `/public` route of the workspace and project modules, the workspace analytic routes of the user scope, and the shared workspace activity-log list. Admin routes carry no flag.
+- Rule: account creation writes the personal workspace whether the flag is on or off, with no `maxWorkspacesPerUser` check. A sign-up or first social login that carries an invite token answers `FeatureFlagDisabledException` (404) while the flag is off or `invitationAllowed` is `false`.
 
 ## Metadata rules
 
@@ -133,7 +134,7 @@ The seed (`src/migration/data/migration.feature-flag.data.ts`) writes the same e
     - The service compares the keys and the value types with the stored metadata: the request carries the same keys and the same value types, and an array cannot change its element type. A request that breaks that match, or targets a flag with no stored metadata, answers `FeatureFlagInvalidMetadataException` (400).
 - On both updates, a flag id no row holds answers `FeatureFlagNotFoundException` (404) before the transaction opens.
 - Each update commits with an invalidation row for the flag's cache entry and lease ([Caching][ref-doc-concept-feature-flag-caching]).
-- The admin routes need the `featureFlag` policy: `read` for the list, and `read` and `update` for both updates. Both lists take `search` on `key` and an `orderBy` of `latest` or `key`. The admin list pages by offset. The system list pages by cursor and takes a system API key and no JWT.
+- The admin routes need an admin role and the `featureFlag` policy: `read` for the list, and `read` and `update` for both updates. Both lists take `search` on `key` and an `orderBy` of `latest` or `key`. The admin list pages by offset. The system list pages by cursor and takes a system API key and no JWT.
 
 <!-- REFERENCES -->
 

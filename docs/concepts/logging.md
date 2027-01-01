@@ -42,31 +42,31 @@ flowchart TB
 - Application code logs through the NestJS `Logger`, and `LoggerModule.forRoot()` puts Pino (`nestjs-pino`) behind it. `LoggerOptionService` builds the options once.
 - `logger.enabled` switches logging on, and `logger.level` sets the threshold. With `LOGGER_ENABLED` off Pino's level is the string `silent`, which is not an `EnumLoggerLevel` member, and Pino drops every line, a `fatal` one included.
 - A level says who must act: `fatal` means the process cannot continue, `error` means someone must look, `warn` means degraded but handled, `info` is a lifecycle fact, and `debug` and `trace` are detail.
-- The output goes to a pretty console when `logger.prettyEnabled` is on, to a rolling file when `logger.fileEnabled` is on, and to standard output as JSON when neither is on. The file is `./logs/api.log` (`logger.filePath`), rotated daily or at 10 MB.
-- A log record is one flat object with a fixed set of fields ([Logging Reference][ref-doc-reference-logging-fields]).
+- The output goes to a pretty console when `logger.prettyEnabled` is on, to a rolling file when `logger.fileEnabled` is on, and to standard output as JSON when neither is on. The files are `./logs/api.<n>.log` under `logger.filePath`, numbered from 1, and a new number starts daily or at 10 MB.
+- A log record is one JSON object with a fixed set of fields ([Logging Reference][ref-doc-reference-logging-fields]).
 
 ## Logger handover
 
 The application creates its Pino logger while it boots, so NestJS buffers what it logs until Pino is ready.
 
 - `NestFactory.create` receives `ConfigureOptions` with `bufferLogs: true`, `logger: ['fatal']`, and `abortOnError: false`. `abortOnError: false` makes NestJS throw a boot error, so it reaches `.catch(bootstrapFailed)`. With `true`, NestJS ends the process itself.
-- With `bufferLogs`, NestJS buffers every log call at every level. Before Pino takes over, the default logger prints only `fatal`, and the lines below `fatal` are dropped when the buffer is replayed through it.
-- `configure(app)` calls `app.useLogger(app.get(Logger))`, where `Logger` is the class from `nestjs-pino`. From then on the buffered lines replay through Pino at `LOGGER_LEVEL`. A replay empties the buffer, so a line prints once.
+- With `bufferLogs`, NestJS holds every log call at every level. A boot that fails before the handover replays the buffer through the default logger, which prints only `fatal`.
+- `configure(app)` calls `app.useLogger(app.get(Logger))`, where `Logger` is the class from `nestjs-pino`. That call replays the buffered lines through Pino at `LOGGER_LEVEL` and empties the buffer, so a line prints once.
 - The seed entry does the same: `CommandFactory.createWithoutRunning` receives the same three options, then `app.useLogger(app.get(Logger))` and `app.flushLogs()` run before the command, so the buffered lines print before the command starts.
 - A failure that happens before the handover still reaches the process output, because `bootstrapFailed` logs it ([Boot and seed failures](#boot-and-seed-failures)).
 
 ## Request logs and request id
 
-Every log line a request causes carries `requestId`, `correlationId`, and `userId`.
+Every log line a request causes carries `requestId`, `correlationId`, `userId`, and the serialized request in `req`. `pino-http` binds `req` to the request's logger, so the field is there with the access log off too.
 
-- The Pino `mixin` reads them from the request store (`RequestIdStoreKey`, `RequestCorrelationIdStoreKey`, `RequestActorStoreKey`). A line outside a request, or before the JWT guard runs, carries `null` for the missing value. `userId` holds the actor from `RequestActorStoreKey`, which the JWT access and refresh guards write, so it is `null` on a public route and in a job.
+- The Pino `mixin` reads the two ids and the actor from the request store (`RequestIdStoreKey`, `RequestCorrelationIdStoreKey`, `RequestActorStoreKey`). A line outside a request, or before the JWT guard runs, carries `null` for the missing value. `userId` holds the actor from `RequestActorStoreKey`, which the JWT access and refresh guards write, so it is `null` on a public route and in a job.
 - `RequestModule.forRoot()` comes before `LoggerModule.forRoot()` in `CommonModule`, so the request store wraps the completion line that `pino-http` writes.
-- A request id and a correlation id are the inbound `x-request-id` and `x-correlation-id` headers when they match the allowed pattern, and a new UUID v7 otherwise ([Request ID][ref-doc-reference-middleware-request-id]).
+- A request id and a correlation id are the inbound `x-request-id` and `x-correlation-id` headers when they match the allowed pattern and length, and a new UUID v7 otherwise ([Request ID][ref-doc-reference-middleware-request-id]).
 
 The access log is one completion line per request, written only when `logger.accessLogEnabled` is on.
 
 - `logger.excludedRoutes` skips the liveness route, the health routes, `/metrics`, `/favicon.ico`, the Swagger prefix, and `/`. `LoggerUrlUtil.matchesPatterns` compares the path in lower case. A pattern matches exactly, as a prefix when it ends in `*`, or as a glob when it holds an inner `*`.
-- The request serializer logs the method, the user agent, the content type, the client IP, the referer, and redacted headers. The completion line also carries a top-level `route`, the matched route template or else the unmatched path, and `url`, the request URL with the value of a sensitive route param or query key replaced by `[REDACTED]` and the fragment dropped ([URL redaction][ref-doc-reference-logging-url]). The `req` object holds no URL, query, or params. The `X-Amz-Signature`, `X-Amz-Credential`, and `X-Amz-Security-Token` keys of a presigned storage URL are in `LoggerSensitiveFields`, so their query values read `[REDACTED]`. A request or response body is never logged.
+- The request serializer puts the method, the user agent, the content type, the client IP, the referer, and redacted headers in `req`. The completion line also carries a top-level `route`, the matched route template or else the unmatched path, and `url`, the request URL with the value of a sensitive route param or query key replaced by `[REDACTED]` and the fragment dropped ([URL redaction][ref-doc-reference-logging-url]). The `req` object holds no URL, query, or params. The `X-Amz-Signature`, `X-Amz-Credential`, and `X-Amz-Security-Token` keys of a presigned storage URL are in `LoggerSensitiveFields`, so their query values read `[REDACTED]`. A request or response body is never logged.
 - The response serializer logs the status code, the content length, the response time, and redacted headers.
 
 The exception filters add the failures. `AppGeneralFilter` and `AppHttpFilter` log one `error` line for every 5xx and report it to Sentry. `AppGeneralFilter`, `AppHttpFilter`, and `AppValidationFilter` log one `warn` line for a 401, 403, 413, 415, 422, or 429 refusal, and no filter logs any other 4xx. `AppValidationImportFilter` logs nothing, so a rejected CSV import (422) leaves no `warn` line ([Error Handling][ref-doc-concept-error-handling]).
@@ -88,9 +88,9 @@ this.sensitivePaths = LoggerSensitivePaths.map(path =>
 ).flat();
 ```
 
-`LoggerUtil.sanitizeMessage` is a separate step that uses no key list. It cleans a message string: it removes ANSI sequences, the decoration characters `~` and `→`, line numbers at the start of a line, and runs of whitespace. It runs on the record's message, on the error message, and on each string held by an object key inside `redactValue`; a string that is an array item stays as it is.
+`LoggerUtil.sanitizeMessage` is a separate step that uses no key list. It cleans a string: it removes ANSI sequences, the decoration characters `~` and `→`, and line numbers at the start of a line, and it collapses runs of whitespace. The same cleaning applies to a `msg` or `message` value of the logged object, to the error message, and to each string held by an object key inside `redactValue`. A message passed as a string argument, as the NestJS `Logger` passes it, is written as passed, and so is a string that is an array item.
 
-An error is serialized once, by the `err` serializer (`LoggerUtil.serializeError`), to `type`, `message`, `httpStatus`, `statusCode` (an `AppBaseException`'s five-digit code), `errorCode` (a foreign error's own `code`), and `stack`, plus its `cause` chain. Each level leaves out a field the error does not carry, and no `code` key is written. The chain follows at most five causes (`logger.redactMaxDepth`, counted from the error by its own counter), and a deeper cause is left out. A cause that is not an `Error` goes through `redactValue`.
+An `Error` under the `err` key is serialized once, by the `err` serializer (`LoggerUtil.serializeError`), to `type`, `message`, `httpStatus`, `statusCode` (an `AppBaseException`'s five-digit code), `errorCode` (a foreign error's own `code`), and `stack`, plus its `cause` chain. Each level leaves out a field the error does not carry, and no `code` key is written. The chain follows at most five causes (`logger.redactMaxDepth`, counted from the error by its own counter), and a deeper cause is left out. A cause that is not an `Error` goes through `redactValue`. So does any other value under `err`, such as a provider's error text or object: an object is redacted by key, and a string stays as written.
 
 The same constants feed the Sentry scrub, so a key added once is redacted in both places ([Sentry][ref-doc-concept-sentry-scrubbing]).
 
@@ -109,7 +109,7 @@ bootstrapApplication().catch(bootstrapFailed);
 `src/migration.ts` is the same file with `bootstrapMigration`.
 
 - `bootstrapFailed` (`src/bootstrap.ts`) logs one `fatal` line under the `Bootstrap` context, flushes the logger, calls `Sentry.captureException` and `Sentry.flush` directly, and exits with code 1. It uses Sentry directly because it runs outside the NestJS container. With `LOGGER_ENABLED` off and Pino in place, the `fatal` line is dropped, and the Sentry report and the exit code 1 still run.
-- An invalid environment value or an unreachable MongoDB, cache Redis, or queue Redis fails inside `bootstrapApplication` and takes this path. All three Redis clients connect before the application boots.
+- An invalid environment value or an unreachable MongoDB, cache Redis, or queue Redis fails inside `bootstrapApplication` and takes this path. All three Redis clients connect while NestJS builds the providers.
 - The seed runner sets nest-commander's `serviceErrorHandler`, whose default exits 0 on a failure. The handler rethrows an `AppBaseException` and wraps any other error in an `AppUnknownException` described `Running the migration command failed`, so a failed seed reaches `bootstrapFailed` and the process exits 1.
 
 <!-- REFERENCES -->

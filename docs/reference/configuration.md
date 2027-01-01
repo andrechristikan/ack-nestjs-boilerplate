@@ -53,7 +53,7 @@ This page lists every key of the 34 config namespaces in `src/configs/` with its
 ## Related Documents
 
 - [Configuration][ref-doc-concept-configuration]: how an `.env` value becomes a config key
-- [Installation][ref-doc-installation]: creating `.env` and `.env.docker` for the local stack
+- [Installation][ref-doc-installation]: creating `.env` and `.env.docker`
 - [Production][ref-doc-production]: the values a deployed environment sets by hand
 - [Dependencies][ref-doc-dependencies]: the required object storage and SES kits and what each optional integration does while it is unset
 
@@ -72,9 +72,11 @@ This page lists every key of the 34 config namespaces in `src/configs/` with its
     - `LOGGER_LEVEL` takes `fatal`, `error`, `warn`, `info`, `debug`, or `trace`.
     - A `string[]` variable is a comma-separated list. Each entry is trimmed and an empty entry is dropped. `REQUEST_CORS_ALLOWED_ORIGINS` and `MFA_PASSKEY_ORIGINS` are required, and `MFA_PASSKEY_ORIGINS` needs at least one entry.
     - `APP_ENCRYPTION_SECRET` and `MFA_TOTP_ENCRYPTION_SECRET` are exactly 64 base64url characters.
+    - `APP_HTTP_PORT` is an integer.
     - `APP_HTTP_TRUSTED_PROXIES` is a comma-separated list of the presets `loopback`, `linklocal`, and `uniquelocal`, IP addresses, and CIDRs. A blank value is `null`.
     - `FRONTEND_BASE_URL`, `STORAGE_PUBLIC_BASE_URL`, `STORAGE_ENDPOINT`, and `AWS_SES_ENDPOINT` are absolute URLs with no trailing slash. `AUTH_JWT_ACCESS_TOKEN_JWKS_URI`, `AUTH_JWT_REFRESH_TOKEN_JWKS_URI`, and `SENTRY_DSN` are URLs.
-    - With `APP_ENV` set to `production`, `AppEnvSchema` refuses `*` in `REQUEST_CORS_ALLOWED_ORIGINS`, a blank `APP_HTTP_TRUSTED_PROXIES`, and `DATABASE_DEBUG_ENABLED` set to `true`.
+    - `EMAIL_NO_REPLY_ADDRESS`, `EMAIL_SUPPORT_ADDRESS`, and `FIREBASE_CLIENT_EMAIL_ADDRESS` are email addresses, and `AWS_SES_IDENTITY_ARN` is an SES identity ARN.
+    - With `APP_ENV` set to `production`, `AppEnvSchema` refuses `*` in `REQUEST_CORS_ALLOWED_ORIGINS`, a blank `APP_HTTP_TRUSTED_PROXIES`, a `*` entry in `MFA_PASSKEY_ORIGINS`, and `DATABASE_DEBUG_ENABLED` set to `true`.
 
 ## Namespaces
 
@@ -481,7 +483,7 @@ Config file: `src/configs/project.config.ts`, interface `IConfigProject`.
 
 ### queue
 
-Config file: `src/configs/queue.config.ts`, interface `IConfigQueue`. The keys are the shared defaults `QueueModule.forRoot()` sets for `BullModule.forRootAsync`. Each queue's own job options are the `queue` keys of its module's namespace.
+Config file: `src/configs/queue.config.ts`, interface `IConfigQueue`. The keys are the shared defaults `QueueModule.forRoot()` sets for `BullModule.forRootAsync`. The job options a queue sets itself are the `queue` keys of its module's namespace. The health queue sets none and takes the shared defaults.
 
 | Key | Type | Default | Environment variable |
 | --- | --- | --- | --- |
@@ -518,8 +520,8 @@ Config file: `src/configs/request.config.ts`, interface `IConfigRequest`.
 | `request.timeoutInMs` | `number` | `30s` |  |
 | `request.cors.allowedMethods` | `string[]` | `GET`, `DELETE`, `PUT`, `PATCH`, `POST`, `HEAD`, `OPTIONS` |  |
 | `request.cors.allowedOrigins` | `string[]` |  | `REQUEST_CORS_ALLOWED_ORIGINS` |
-| `request.cors.allowedHeaders` | `string[]` | the standard CORS request headers plus `Authorization`, `x-api-key`, `x-workspace-id`, `x-anonymous-id`, `x-custom-lang`, `x-request-id`, `x-correlation-id`, `x-timestamp`, `x-timezone`, `x-version`, `x-repo-version`, `X-Response-Time`, `user-agent` |  |
-| `request.cors.exposedHeaders` | `string[]` | `Retry-After`, the `X-RateLimit-*` headers, `x-custom-lang`, `x-timestamp`, `x-timezone`, `x-version`, `x-repo-version`, `x-request-id`, `x-correlation-id` |  |
+| `request.cors.allowedHeaders` | `string[]` | `accept`, `accept-language`, `content-language`, `content-type`, `authorization`, `x-requested-with`, `user-agent`, `x-custom-lang`, `x-api-key`, `x-workspace-id`, `x-anonymous-id`, `x-request-id`, `x-correlation-id`, `sentry-trace`, `baggage` |  |
+| `request.cors.exposedHeaders` | `string[]` | `retry-after`; `x-ratelimit-limit`, `x-ratelimit-remaining`, and `x-ratelimit-reset`, each also with the `-route` and `-user` suffixes; `x-custom-lang`, `x-timestamp`, `x-timezone`, `x-version`, `x-repo-version`, `x-request-id`, `x-correlation-id`, `x-response-time`, `content-disposition` |  |
 | `request.cors.maxAgeInSeconds` | `number` | `1d` |  |
 | `request.helmet.maxAgeInSeconds` | `number` | `365d` |  |
 | `request.helmet.includeSubDomainsEnabled` | `boolean` | `true` |  |
@@ -683,6 +685,7 @@ Config file: `src/configs/workspace.config.ts`, interface `IConfigWorkspace`.
 | `workspace.slugMaxLength` | `number` | `30` |  |
 | `workspace.slugMaxAttempts` | `number` | `5` |  |
 | `workspace.deletedSlugPattern` | `string` | `deleted-{id}` |  |
+| `workspace.deletedPersonalNamePattern` | `string` | `deleted-{id}` |  |
 | `workspace.delete.timeoutInMs` | `number` | `10s` |  |
 | `workspace.invite.tokenLength` | `number` | `100` |  |
 | `workspace.invite.referencePrefix` | `string` | `WIN` |  |
@@ -717,8 +720,8 @@ The optional keys: `STORAGE_ENDPOINT`, `AWS_SES_IDENTITY_ARN`, and `AWS_SES_ENDP
 Notes on these keys:
 
 - `STORAGE_PUBLIC_BASE_URL` is the base URL of the public bucket or its CDN. The application joins it with an object key to build the URL of a public object.
-- A random value in each credential key is enough to boot, provided `STORAGE_PUBLIC_BASE_URL` is an absolute URL with no trailing slash and each `EMAIL_*_ADDRESS` is an email address. The boot reaches neither provider. A seed that writes to a bucket, an upload, and an email then fail until the keys of a real account are set.
-- `.env.example` holds a `<...>` placeholder for each of the four credential keys and an example value for each region, bucket, base URL, and address.
+- A random value in each credential key is enough to boot, provided `STORAGE_PUBLIC_BASE_URL` is an absolute URL with no trailing slash, each `EMAIL_*_ADDRESS` is an email address, and each optional key is blank or meets its format. The boot reaches neither provider. A seed that writes to a bucket, an upload, and an email then fail until the keys of a real account are set.
+- `.env.example` holds a `<...>` placeholder for each of the four credential keys and each of the three optional keys, and an example value for each region, bucket, base URL, and address.
 
 Each optional integration turns on from the variables in the second column, and `AppEnvSchema` then requires the variables in the third. An integration whose trigger is unset boots as a no-op: [Optional adapters][ref-doc-dependencies-optional-adapters].
 
@@ -746,7 +749,7 @@ The values a deployed environment sets: [Variables set by hand][ref-doc-producti
 
 The `DOCKER_*` variables sit in `.env.docker`, a file Docker Compose reads and the application never loads. Every Compose command passes it with `--env-file .env.docker`. There is no example file.
 
-| Variable | Local default | Effect | Required by `ci/docker-compose.yml` |
+| Variable | Default in the root `docker-compose.yml` | Effect | Required by `ci/docker-compose.yml` |
 | --- | --- | --- | --- |
 | `DOCKER_APIS_PORT` | `3000` | Host port of the `apis` container in `docker-compose.yml` | not read |
 | `DOCKER_MONGO_PORT` | `27017` | Host port of MongoDB only. The replica set member host is `mongo:27017` whatever the port | not read |
@@ -762,7 +765,7 @@ The `DOCKER_*` variables sit in `.env.docker`, a file Docker Compose reads and t
 | `DOCKER_APIS_UID` | not read | User id the `apis` and `migrate` containers of `ci/docker-compose.yml` run as: the id of the host account that owns `.env` | yes |
 | `DOCKER_APIS_GID` | not read | Group id of that account | yes |
 
-- The local file reads each variable as `${DOCKER_X:-default}`, so an absent `.env.docker` entry takes the default.
+- The root `docker-compose.yml` reads each variable it uses as `${DOCKER_X:-default}`, so an absent `.env.docker` entry takes the default.
 - `ci/docker-compose.yml` reads the eleven required variables as `${DOCKER_X:?message}` and stops every command, naming the empty one.
 - With authentication on, the credentials go into the application URLs: [Installation][ref-doc-installation].
 
@@ -774,11 +777,11 @@ The `DOCKER_*` variables sit in `.env.docker`, a file Docker Compose reads and t
 | --- | --- |
 | `TYPESAFE_API_KEY` | Turns on TypeSafe's Jev routing |
 | `JEV_ROUTER_ENABLED` | `false` turns Jev off |
-| `MCP_MONGODB_URL` | Connection URL of the read-only MongoDB MCP server. The server runs on the host, so the URL carries `directConnection=true` |
-| `MCP_REDIS_CACHE_URL` | Connection URL of the read-only cache Redis MCP server |
-| `MCP_REDIS_QUEUE_URL` | Connection URL of the read-only queue Redis MCP server |
+| `MCP_MONGODB_URL` | Connection URL of the MongoDB MCP server, which runs read-only. The server runs on the host, so the URL carries `directConnection=true` |
+| `MCP_REDIS_CACHE_URL` | Connection URL of the cache Redis MCP server |
+| `MCP_REDIS_QUEUE_URL` | Connection URL of the queue Redis MCP server |
 
-What each one controls: [Model and effort][ref-doc-harness-model] and [Database and Redis reads][ref-doc-harness-reads].
+What each one controls: [Model and Effort][ref-doc-harness-model] and [Database and Redis Reads][ref-doc-harness-reads].
 
 <!-- REFERENCES -->
 

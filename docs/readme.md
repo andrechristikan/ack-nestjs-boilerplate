@@ -54,7 +54,7 @@ This page lists the pages under `docs/` outside `docs/adr/` and `docs/agents/` b
 - [Device][ref-doc-concept-device]: device ownership, one logged-in user per device, and the push token
 - [Term Policy][ref-doc-concept-term-policy]: versioned legal documents, publication, and the acceptance gate
 - [Feature Flag][ref-doc-concept-feature-flag]: the enable switch, the allow-list, the rollout bucket, sub-keys, and the cache
-- [Workspace][ref-doc-concept-workspace]: the active workspace, roles and ownership, invites, join requests, slugs, and soft delete
+- [Workspace][ref-doc-concept-workspace]: the active workspace, roles and ownership, the personal workspace, invites, join requests, slugs, and soft delete
 - [Project][ref-doc-concept-project]: the project guard, the workspace bypass, membership, slugs, and soft delete
 - [Notification][ref-doc-concept-notification]: the recipient, orchestration and steps, the email, push, and SMS channels, and payload encryption
 - [Activity Log][ref-doc-concept-activity-log]: entries recorded in the action's transaction, actor and target rows, masking, and retention
@@ -74,7 +74,7 @@ This page lists the pages under `docs/` outside `docs/adr/` and `docs/agents/` b
 - [Schema][ref-doc-guide-schema]: write the request and response schemas of a route and bind them
 - [API Documentation][ref-doc-guide-api-documentation]: add `@Doc` and the error kits, and get `swagger.json`
 - [Pagination][ref-doc-guide-pagination]: build an offset or cursor list route
-- [Route Protection][ref-doc-guide-route-protection]: stack the key, JWT, role, policy, term-policy, workspace, and flag decorators
+- [Route Protection][ref-doc-guide-route-protection]: stack the API key, JWT, throttle, feature-flag, user, workspace, project, role, policy, and term-policy decorators
 - [Role][ref-doc-guide-role]: create a role and its policies and assign it
 - [Social Login][ref-doc-guide-social-login]: configure GitHub and Google and call the login routes
 - [Passkeys][ref-doc-guide-passkeys]: register a passkey and log in with it
@@ -92,7 +92,7 @@ This page lists the pages under `docs/` outside `docs/adr/` and `docs/agents/` b
 - [Commands][ref-doc-reference-commands]: every `pnpm` script, seed command, and Compose command
 - [Database][ref-doc-reference-database]: the models, relations and their referential actions, composite types, and seeded rows
 - [Queue][ref-doc-reference-queue]: every queue with its jobs, job ids, and options
-- [File Upload][ref-doc-reference-file-upload]: the extensions, limits, presign options, and file errors
+- [File Upload][ref-doc-reference-file-upload]: the extensions, limits, link lifetimes, service methods, wire shapes, profile photo removal members, and file and storage errors
 - [Logging][ref-doc-reference-logging]: the levels, record fields, and redacted keys
 - [Helper][ref-doc-reference-helper]: every public method of the helper services
 - [Notification][ref-doc-reference-notification]: the kinds, types, channels, email templates, and settings

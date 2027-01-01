@@ -91,6 +91,8 @@ This guide shows how to add background work to a feature module, for a developer
     },
     ```
 
+    The registration names the queue by its `EnumQueueName` member and takes its options from the queue factory:
+
     ```typescript
     BullModule.registerQueueAsync({
         name: EnumQueueName.workspace,
@@ -146,7 +148,7 @@ This guide shows how to add background work to a feature module, for a developer
     }
     ```
 
-7. Write one use case per job in `use-cases/<module>[.<concern>].process-<action>.use-case.ts`. The class is `<Module>[<Concern>]Process<Action>UseCase`, implements `IAppUseCase<[...], IQueueResponse>`, runs the whole job as one flow, and returns an `IQueueResponse` whose `message` is `setMessage('<module>.queue.<process>', { properties })`. `properties` fills the placeholders of the message. A failure no retry can fix throws `QueueUnrecoverableException`. Any other failure is retried: throw a `QueueException`, or let a typed exception (`AppBaseException`) through. `isFatal` decides only the Sentry report: `true` reports the failure, and `false` keeps it out of Sentry. Retries run either way. `QueueUnrecoverableException` defaults to `true` and `QueueException` to `false`. This is `src/modules/workspace/use-cases/workspace.process-expire-stale-invites.use-case.ts`:
+7. Write one use case per job in `use-cases/<module>[.<concern>].process-<action>.use-case.ts`. The class is `<Module>[<Concern>]Process<Action>UseCase`, implements `IAppUseCase<[...], IQueueResponse>`, runs the whole job as one flow, and returns an `IQueueResponse` whose `message` is `setMessage('<module>.queue.<process>', { properties })`. `properties` fills the placeholders of the message. A failure no retry can fix throws `QueueUnrecoverableException`. Any other failure is retried: throw a `QueueException`, or let a typed exception (`AppBaseException`) through. `HelperDecryptFailedException` is the typed exception that ends the job with no further attempt. `isFatal` decides only the Sentry report: `true` reports the failure, and `false` keeps it out of Sentry. Retries run either way. `QueueUnrecoverableException` defaults to `true` and `QueueException` to `false`. This is `src/modules/workspace/use-cases/workspace.process-expire-stale-invites.use-case.ts`:
 
     ```typescript
     @Injectable()

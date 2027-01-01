@@ -84,7 +84,7 @@ The caller builds an effect through the queue class of the module that owns the 
 - `dispatch` groups the rows by queue and resolves each queue class through `ModuleRef` from the row's `queue` name. Every queue class that builds an effect is provided under its queue's `EnumQueueName` member, so the outbox imports no module's queue class.
 - `QueueBase.enqueue(rows)` adds one job per row in a single `addBulk`. The job carries `{ outboxId }` only, its `jobId` is the row's `idempotencyKey`, and its priority is the row's.
 - A successful enqueue stamps the rows `enqueued`.
-- Dispatch never throws and never changes the response. A failed enqueue leaves the row `pending` and logs one `warn` with the `OutboxDispatchWarnKey` key, a connection error included, and nothing goes to Sentry. The `warn` is enough because the sweep re-dispatches the row. The request answers as if the enqueue had worked ([Required: MongoDB and Redis][ref-doc-dependencies-required]).
+- Dispatch never throws and never changes the response. A failed enqueue leaves the row `pending` and logs one `warn` with the `OutboxDispatchWarnKey` key, a connection error included, and raises no Sentry issue. The `warn` is enough because the sweep re-dispatches the row. The request answers as if the enqueue had worked ([Required: MongoDB and Redis][ref-doc-dependencies-required]).
 
 `OutboxService.getBuffer` in `src/common/outbox/services/outbox.service.ts` registers both callbacks the first time a transaction receives an effect:
 
@@ -111,7 +111,7 @@ The sweep recovers what dispatch missed. `OutboxQueue` declares it as a job sche
 The module that owns a job owns its queue and its queue class.
 
 - Every queue name is a member of `EnumQueueName` in `prisma/schema.prisma`, and the member is also the Redis queue name. The owning module registers its queue with `BullModule.registerQueueAsync` and its own queue factory, and keeps its job names in its own process enum (`Enum<Module>Process`). The `cache` and `outbox` queues belong to the kit.
-- A queue factory returns the `defaultJobOptions` of its queue from its module's `<namespace>.queue.*` keys (`notification.queue.*`, `session.queue.*`, `outbox.queue.*`): `maxAttempts`, `keepLogs`, the two removal ages, and `backoffDelayInMs` as an exponential backoff. A module with several queues has one `<concern>BackoffDelayInMs` per further queue (`notification.queue.emailBackoffDelayInMs`). `queue.job.*` holds only the shared defaults `QueueModule.forRoot()` sets.
+- The factory of a queue that takes jobs returns its `defaultJobOptions` from its module's `<namespace>.queue.*` keys (`notification.queue.*`, `session.queue.*`, `outbox.queue.*`): `maxAttempts`, `keepLogs`, the two removal ages, and `backoffDelayInMs` as an exponential backoff. A module with several queues has one `<concern>BackoffDelayInMs` per further queue (`notification.queue.emailBackoffDelayInMs`). `queue.job.*` holds only the shared defaults `QueueModule.forRoot()` sets.
 - The queue class (`queues/<module>.queue.ts`) extends `QueueBase`. It is the module's side-effect entry: it builds the module's effects (`<action>Effect`), inherits `enqueue` and `getJobState`, and declares the module's recurring jobs.
 - `WorkspaceQueue.softDeleteEffect` in `src/modules/workspace/queues/workspace.queue.ts` is an effect builder: it returns the row's queue, name, payload, priority, and key.
 
@@ -137,7 +137,7 @@ The module that owns a job owns its queue and its queue class.
     - A difference is any of `pattern`, `every`, `tz`, the template `name` or `data`, or the template `opts` merged over the queue's default job options.
     - A pending run is a next-run job in the `delayed`, `waiting`, `prioritized`, or `active` state.
     - An unchanged scheduler with a pending run stays as BullMQ holds it, and BullMQ's worker advances it from the slot it ran.
-    - A scheduler declared with `immediately: true` runs at once only when the boot creates or changes it.
+    - `immediately: true` acts only on an upsert. A cron scheduler (`workspace`) then runs at once on every upsert, and an interval scheduler (`analytic`) runs at once when the boot creates it or changes its interval.
     - It then removes every undeclared scheduler of the queue, one log line per removal.
     - A rejection fails the boot.
 - Each module purges its own expired rows with a daily `purgeExpired` job on its own queue (`<namespace>.purgeExpiredCron`): the `activityLog`, `session`, `mfa`, and `passwordHistory` queues, and the `userAuth` queue for verification and forgot-password rows. The `outbox` queue declares `scrubExpired` beside its sweep: it scrubs its rows and never purges them ([Scrubbing outbox rows](#scrubbing-outbox-rows)).
@@ -148,11 +148,14 @@ The module that owns a job owns its queue and its queue class.
 A processor is the entry of a job and holds no logic.
 
 - `@QueueProcessor(EnumQueueName.<member>, options?)` marks the class, which extends `OutboxProcessorBase`. Each worker runs one job at a time, and the email and push processors add a limiter that matches their provider's rate.
-- `OutboxProcessorBase.process(job)` writes job log lines (never `job.data`), loads the `Outbox` row of a job that carries an `outboxId`, and calls `handle(job, data, outboxId)` with the row's data. A job scheduler tick carries no `outboxId` and passes `job.data` and `null`. A failed job stamps its row `failed` with `lastError`, and writes the `Job failed` job-log line with the same string: the error's identifier chain, each `cause` level's `name` with its `statusCode` or its own `code`, joined by `>`, never a message (`AppUnknownException 50000 > MessageRejected`). A row the sweep reconciles holds BullMQ's `failedReason`.
+- `OutboxProcessorBase.process(job)` writes job log lines (never `job.data`), loads the `Outbox` row of a job that carries an `outboxId`, and calls `handle(job, data, outboxId)` with the row's data. A job scheduler tick carries no `outboxId` and passes `job.data` and `null`. A failed attempt writes the `Job failed` job-log line with the error's identifier chain, and a job that will not retry stamps its row `failed` with the same string as `lastError`. The chain holds each `cause` level's `name` with its `statusCode` or its own `code`, joined by `>`, never a message (`AppUnknownException 50000 > MessageRejected`). A row the sweep reconciles holds BullMQ's `failedReason`.
 - A subclass switches on `job.name` against the module's process enum and awaits one use case's `execute`. The use case runs the whole job as one flow, calling each module's services itself, and returns an `IQueueResponse` with a message built from `<module>.queue.*`.
 - An unknown job name throws a fatal `QueueException` from `throwUnknownProcess`. A payload the processor rejects throws `UnrecoverableError` from `throwUnrecoverable`.
 - A kit processor (`CacheProcessor`, `OutboxProcessor`) awaits its kit service, not a use case.
-- A job whose `outboxId` has no row throws `UnrecoverableError` with the `outbox.queue.error.rowMissing` message, and a handler that needs an `outboxId` and receives `null` throws through `throwUnrecoverable`.
+- A job whose `outboxId` has no row throws `UnrecoverableError` with the `outbox.queue.error.rowMissing` message.
+- A job whose row is scrubbed (`scrubbedAt` set) throws `UnrecoverableError` with the `outbox.queue.error.rowScrubbed` message ([Scrubbing outbox rows](#scrubbing-outbox-rows)).
+- In both refusals the base never calls `handle` and stamps no row, so a scrubbed row keeps its status. Each one fails the job with no further attempt and is reported to Sentry.
+- A handler that needs an `outboxId` and receives `null` throws through `throwUnrecoverable`.
 - A feature processor's constructor takes its own feature's use cases only. The base injects `SentryService`, `MessageService`, `OutboxService`, and `ConfigService` by property.
 
 `NotificationProcessor` in `src/modules/notification/processors/notification.processor.ts` is a processor with one case:
@@ -185,7 +188,7 @@ protected async handle(
 }
 ```
 
-A job may run again after a retry, a BullBoard re-run, or an operator action, so every handler decides the same way on every attempt. A handler with no per-step state that commits once records its result on its outbox row in that transaction and, on a later run, returns the recorded result and writes nothing. A handler with step state writes the whole payload back to the row with `OutboxService.replaceData`, or with `replaceDataInTx` inside the step's transaction. Both update the row by its id, so a missing row fails the job.
+A job may run again after a retry, a BullBoard re-run, or an operator action, so every handler decides the same way on every attempt. The user import and export handlers record their result on their outbox row in the transaction that commits their work. A later run that still finds the payload returns the recorded result and writes nothing, and a run on a scrubbed row is refused before it reaches the handler. A handler with step state writes the whole payload back to the row with `OutboxService.replaceData`, or with `replaceDataInTx` inside the step's transaction. Both update the row by its id, so a missing row fails the job.
 
 ## Job ids and dedupe
 
@@ -194,13 +197,14 @@ A job may run again after a retry, a BullBoard re-run, or an operator action, so
 - Most effects pass `null`, and the row's own id becomes the key, so every effect is its own job.
 - An effect carries a business key only where the normal flow produces a duplicate and one job is the right result. The key is a config pattern with the process in it, because the `jobId` space is per queue: `{process}-{notificationId}` for a notification channel step ([Job ids][ref-doc-reference-queue-ids]).
 - `addInTx` is `addManyInTx` for one effect, so both dedupe alike. `addManyInTx` returns the id of an existing row for an effect whose key the transaction already buffered or whose stored row exists. It reads stored rows by key on the `tx` (`findManyByIdempotencyKeysInTx`), inserts nothing for that effect, and dispatches a stored row still `pending` from the data the stored row holds.
-- BullMQ ignores an add while a job with that id exists, until retention removes it. A job that retention removed looks missing, so the sweep dispatches its row again. That is safe because every handler gives the same result on every run.
+- BullMQ ignores an add while a job with that id exists, until retention removes it. A job that retention removed looks missing, so the sweep dispatches its row again when the row is still `enqueued`. That is safe because every handler gives the same result on every run.
 - No producer reads, retries, or removes a job. The sweep reads a job state, and `QueueBase.onModuleInit` removes a stale scheduler.
 
 ## Retries and unrecoverable failure
 
-- A job runs up to `<namespace>.queue.maxAttempts` times with an exponential backoff from its queue factory. A completed job is kept for `<namespace>.queue.removeOnCompleteAgeInSeconds` and a failed one for `<namespace>.queue.removeOnFailAgeInSeconds`.
-- The processor base catches every failure. It logs the failure and one error line, and stamps the row `failed` on the last attempt or on an unrecoverable error. A retrying job stays `enqueued`. A stamp that fails logs one `warn` and leaves the job's outcome as it is, and the sweep reconciles the row later.
+- A job runs up to `<namespace>.queue.maxAttempts` times with an exponential backoff from its queue factory. A completed job is kept for at least `<namespace>.queue.removeOnCompleteAgeInSeconds` and a failed one for at least `<namespace>.queue.removeOnFailAgeInSeconds`. BullMQ removes an aged job only when another job of the same queue ends in the same state, completed or failed.
+- The `sweep` job of the `outbox` queue has its own completed retention: BullMQ keeps the last `outbox.sweepKeepCompleted` completed sweep jobs.
+- The processor base catches every failure. It logs the failure and one error line. Once the row's payload is loaded, it also stamps the row `failed` on the last attempt or on an unrecoverable error. A retrying job stays `enqueued`. A stamp that fails logs one `warn` and leaves the job's outcome as it is, and the sweep reconciles the row later.
 - A `QueueUnrecoverableException` or a `HelperDecryptFailedException` becomes BullMQ's `UnrecoverableError` with the original as `cause`, so the job fails with no further attempt. A use case throws the first when no retry can fix the failure.
 - The base converts the two unrecoverable kinds in `src/common/outbox/bases/outbox.processor.base.ts`:
 
@@ -217,16 +221,17 @@ A job may run again after a retry, a BullBoard re-run, or an operator action, so
     ```
 
 - `QueueException` carries a `message`, an `isFatal` flag (default `false`), and the `rawError`. `QueueUnrecoverableException` defaults `isFatal` to `true`, and `throwUnknownProcess` throws a `QueueException` with `isFatal` `true`. `isFatal` is the Sentry switch only: it never changes how retries run. The base rethrows a `QueueException`, an `AppBaseException`, and an `UnrecoverableError` as they are, and wraps anything else in a fatal `QueueException` with the `queue.error.unknown` message.
-- `onFailed` reports to Sentry once, when the job will not retry: on the last attempt or on an `UnrecoverableError`. It skips a `QueueException` whose `isFatal` is `false`, itself or as the `cause`. An unrecoverable failure therefore reaches Sentry unless its exception sets `isFatal` to `false` ([Sentry][ref-doc-concept-sentry]).
+- `OutboxProcessorBase.process` reports a failed job to Sentry once, through `reportFailure`, when the job will not retry: on the last attempt or on an `UnrecoverableError`. The report carries the `job.name` tag and the job context. It skips a `QueueException` whose `isFatal` is `false`, itself or as the `cause`. An unrecoverable failure therefore reaches Sentry unless its exception sets `isFatal` to `false`. The capture the Sentry SDK makes for each attempt is dropped ([Sentry][ref-doc-concept-sentry-reported]).
 - A cache Redis error inside a job throws `RedisUnavailableException`, which extends `AppBaseException` and which the base rethrows unchanged, so BullMQ retries the job.
 
 ## Scrubbing outbox rows
 
-The payload of an `Outbox` row of any queue can hold personal data: the sealed fields of a notification, and an activity-log entry's request log (IP address, user agent, location) in plain. The row does not keep the payload for good.
+The payload of an `Outbox` row of any queue can hold personal data: the sealed fields of a notification, and an activity-log entry's request log (IP address, user agent, location) in plain.
 
 - The `outbox` queue's `scrubExpired` job runs daily (`outbox.scrubExpiredCron`, `0 4 * * *`, in the `app.timezone` zone). `OutboxProcessor` calls `OutboxService.scrubExpired`, which scrubs with one `updateMany` every row that is `completed` or `failed`, has no `scrubbedAt`, and has an `updatedAt` older than `outbox.retentionInMs` (30 days). The scrub itself moves `updatedAt`, and `scrubbedAt` keeps the row out of a second pass.
 - A scrubbed row has `data` `{}`, `lastError` `null`, and `scrubbedAt` set to the scrub time. The row is never deleted: its queue, name, key, status, attempts, and stamps stay, so its `idempotencyKey` keeps deduplicating. This matters for a row with a business key; a row whose key is its own id matches nothing else.
-- The retention is longer than every queue's `removeOnCompleteAgeInSeconds` and `removeOnFailAgeInSeconds`, since completed rows are scrubbed too. No BullMQ job, completed or failed, outlives its row's payload, so a re-run from BullBoard never reads a scrubbed row: the recorded result of a handler sits in the row's `data`.
+- `outbox.retentionInMs` is longer than every queue's `removeOnCompleteAgeInSeconds` and `removeOnFailAgeInSeconds`, so a re-run from BullBoard within BullMQ's own retention finds its payload, a handler's recorded result included.
+- A finished job can stay in BullBoard after its row is scrubbed, because BullMQ removes it only when a later job of its queue ends in the same state ([Retries and unrecoverable failure](#retries-and-unrecoverable-failure)). A re-run of that job is refused ([Processor to use case](#processor-to-use-case)).
 
 <!-- REFERENCES -->
 
@@ -235,7 +240,7 @@ The payload of an `Outbox` row of any queue can hold personal data: the sealed f
 [ref-doc-concept-database]: database.md
 [ref-doc-concept-database-transactions]: database.md#transactions
 [ref-doc-concept-cache]: cache.md
-[ref-doc-concept-sentry]: sentry.md
+[ref-doc-concept-sentry-reported]: sentry.md#what-gets-reported
 [ref-doc-dependencies-required]: dependencies.md#required-mongodb-and-redis
 [ref-doc-architecture]: architecture.md
 [ref-doc-installation]: ../getting-started/installation.md#7-check-it-works

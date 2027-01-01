@@ -25,8 +25,9 @@ This page explains how a file reaches a bucket, how a CSV import and a CSV expor
 - [File Upload Reference][ref-doc-reference-file-upload]: the extensions, limits, link lifetimes, kit methods, wire shapes, and errors this page names
 - [Request Validation][ref-doc-concept-request-validation]: the issue-to-message mapping that a CSV import reuses for each row
 - [Response][ref-doc-concept-response]: the `@ResponseFile` response a route uses to return a CSV inline
-- [Notification][ref-doc-concept-notification]: the `processResult` kind that carries the export link to the admin
+- [Notification][ref-doc-concept-notification]: the `processResult` kind that reports the import result and carries the export link to the admin
 - [User][ref-doc-concept-user]: the profile and self-deletion flows that store and remove the profile photo
+- [Workspace][ref-doc-concept-workspace-personal]: the personal workspace each imported user gets
 - [Queue][ref-doc-concept-queue]: the outbox row that deletes a replaced, refused, or removed object after the commit
 - [Dependencies][ref-doc-dependencies-storage]: the required buckets and the 503 an unreachable bucket answers
 - [Production][ref-doc-production-s3]: the bucket policy, CORS, and the lifecycle rule that expires the temporary path
@@ -80,7 +81,7 @@ return this.storageObjectService.createSignedUpload(
 );
 ```
 
-Each flow holds its own key pattern, size cap, and link lifetime in its module's config (`user.config.ts`, `term-policy.config.ts`), and the kit holds no default lifetime: the caller passes `expiresInMs` on every signature. A signature is a credential, so it travels in the response and nowhere else, and it expires after the lifetime the flow sets. The lifetime on the wire is `expiresInMs`.
+Each flow holds its own key pattern, size cap, and link lifetime in its module's config (`user.config.ts`, `term-policy.config.ts`), and the kit holds no default lifetime: the caller passes `expiresInMs` on every signature. A signed upload is a credential, so it travels in the response and nowhere else, and it expires after the lifetime the flow sets. The lifetime on the wire is `expiresInMs`.
 
 ## Confirm and its verdicts
 
@@ -159,14 +160,15 @@ The profile photo flow confirms in this order (`UserUpdatePhotoProfileUseCase`):
 4. A refused object gets its delete row in a transaction that holds that row alone, the one write before the refusal. Then the exception of the verdict throws.
 5. A confirmed photo goes through one transaction (`UserProfileService.replacePhotoProfileInTx`) that stores the asset on the user, adds the delete row of the previous photo when its key differs and sits under the user's own prefix, and adds the `userPhotoProfileUpdated` activity entry.
 
-The term-policy content flow confirms the same way on the private bucket against `termPolicy.content.maxSizeInBytes`, in the create, update-content, and add-content flows. The confirm body is `{ language, key }`, and a key outside the policy's content path for that language throws `TermPolicyContentKeyInvalidException` before any read. The create flow confirms every content with `Promise.allSettled`, so one refusal does not hide another. One delete row (`TermPolicyContentService.deleteRejectedContentInTx`) holds the refused keys only, so the accepted contents stay stored. A refused key is one with a size or content refusal (`TermPolicyUtil.isContentRefused`). A missing object or a key outside the content path is not among them: each throws `TermPolicyContentKeyInvalidException` and adds no row.
+The term-policy content flow confirms the same way on the private bucket against `termPolicy.content.maxSizeInBytes`, in the create, update-content, and add-content flows. The confirm body is `{ language, key }`, and a key outside the policy's content path for that language throws `TermPolicyContentKeyInvalidException` before any object is read. The create flow confirms every content with `Promise.allSettled`, so a confirm that throws for one content does not discard the verdicts of the others. One delete row (`TermPolicyContentService.deleteRejectedContentInTx`) holds the refused keys only, so the accepted contents stay stored. A refused key is one with a size or content refusal (`TermPolicyUtil.isContentRefused`). A missing object or a key outside the content path is not among them: each throws `TermPolicyContentKeyInvalidException` and adds no row.
 
 ## Stored assets
 
-A stored file is a row of `key`, `disk`, `contentType`, `size`, and `etag`, such as `UserPhoto` and each content of a term policy. The row holds no URL and no signed link, and its size is the one the bucket reports. The URL of a public asset is `STORAGE_PUBLIC_BASE_URL` plus the key, so a new base URL applies to every stored row at once, and a signed link expires, so a stored one would go stale.
+A stored file is recorded as `key`, `disk`, `contentType`, `size`, and `etag` on the record that owns it, such as the `UserPhoto` of a user and each content of a term policy. That value holds no URL and no signed link, and its size is the one the bucket reports. The URL of a public asset is `STORAGE_PUBLIC_BASE_URL` plus the key, so a new base URL applies to every stored asset at once, and a signed link expires, so a stored one would go stale.
 
-- `StorageObjectService.toAssetView` builds the wire shape on read: `key`, `contentType`, `size`, and `url`. The URL of a public asset is `STORAGE_PUBLIC_BASE_URL` joined with the key, and the URL of a private asset is `null`.
-- A private asset is delivered through `StorageObjectService.signedDownload`, which answers `url` and `expiresInMs`. The term-policy content read route answers this shape, valid for `termPolicy.content.signedDownloadExpiresInMs`.
+- `StorageObjectService.toAssetView` builds the wire shape on read: `key`, `contentType`, `size`, and `url`. The `url` of a private asset is `null`.
+- A private asset is delivered through `StorageObjectService.signedDownload`, which answers `url` and `expiresInMs`. The term-policy content read route answers this shape for the content of a draft and of a published policy, valid for `termPolicy.content.signedDownloadExpiresInMs`.
+- Publishing a term policy copies each content to the same key on the public bucket with `StorageObjectService.copy`, so a published content has a public URL.
 - `UserProfileService.toProfileView` turns the stored photo into the asset view, so the profile read carries a public URL built at read time.
 - `StorageObjectService.write` stores a buffer the application produced, such as an export, and `StorageObjectService.store` does the same under a scope prefix with a generated key.
 
@@ -193,7 +195,11 @@ const [outboxId] = await this.databaseService.withTransaction(async tx =>
 );
 ```
 
-The route answers the `outboxId` of the import job. The rows travel in the job payload with each email sealed, and the job creates the users, so nothing reads the CSV a second time.
+The route answers the `outboxId` of the import job.
+
+- The rows travel in the job payload with each email sealed, so nothing reads the CSV a second time.
+- The job creates the users, each with a [personal workspace][ref-doc-concept-workspace-personal].
+- A `processResult` notification tells the admin that the users are created. It also reports an email or username that another account takes after the route's checks, in which case the job creates no user ([Notification][ref-doc-concept-notification]).
 
 ## CSV export
 
@@ -221,8 +227,8 @@ Deleting a stored object is a side effect, so it is an outbox row of the module 
 
 - The bucket sits outside the database transaction, so the object goes only once the write that frees it commits: the row is written in that transaction, and the queue class enqueues it after the commit. A rolled-back removal keeps both the photo field and the object.
 - The row joins the transaction of the database write that replaces or deletes the object. When no other write happens, as for an object refused after its key check, the use case opens a transaction for the delete row alone.
-- `UserQueue.deletePhotoEffect`, `UserQueue.deleteImportEffect`, and `TermPolicyQueue.deleteContentEffect` build the rows, and their processors call `StorageObjectService.delete`.
-- A profile photo is deleted this way when a new photo replaces it, when the user removes it, and when the self-deletion job deletes the account ([Self-deletion and purge][ref-doc-concept-user-self-deletion]). A replaced, removed, or refused term-policy content object is deleted the same way, and so is an import CSV, as soon as its import is accepted (the delete row joins the transaction that queues the import job) or refused (a refusal after the key and missing-object checks).
+- `UserQueue.deletePhotoEffect`, `UserQueue.deleteImportEffect`, and `TermPolicyQueue.deleteContentEffect` build the rows, and the jobs they queue call `StorageObjectService.delete`.
+- A profile photo is deleted this way when a new photo replaces it, when the user removes it, and when the self-deletion job deletes the account ([Self-deletion and purge][ref-doc-concept-user-self-deletion]). A replaced, removed, or refused term-policy content object is deleted the same way, as are the content objects of a deleted draft policy and the private originals of a published one. So is an import CSV, as soon as its import is accepted (the delete row joins the transaction that queues the import job) or refused (a refusal after the key and missing-object checks).
 - `UserProfileService.deleteOwnedPhotoInTx` adds the photo delete for a replaced, removed, or self-deleted photo, and only for a key under the user's own photo prefix (`UserProfileService.isPhotoProfileKeyOwned`), so a delete never reaches an object outside that prefix. It adds nothing for a null photo. A refused upload adds its row through `UserProfileService.deleteRejectedPhotoInTx`, which checks no prefix because the key passed the ownership check first.
 - An export file needs no delete row. It sits under the `storage.temporaryPath` prefix in the private bucket, and the deployment's lifecycle rule expires everything under that prefix ([Production][ref-doc-production-s3]). The same rule expires an import CSV that was presigned and never submitted, because its key sits under that prefix too.
 
@@ -236,6 +242,7 @@ Deleting a stored object is a side effect, so it is an outbox row of the module 
 [ref-doc-concept-notification]: notification.md
 [ref-doc-concept-queue-outbox]: queue.md#outbox-row-in-the-transaction
 [ref-doc-concept-user]: user.md
+[ref-doc-concept-workspace-personal]: workspace.md#personal-workspace
 [ref-doc-concept-user-self-deletion]: user.md#self-deletion-and-purge
 [ref-doc-dependencies-storage]: dependencies.md#required-object-storage-and-aws-ses
 [ref-doc-production-s3]: ../production.md#s3-buckets

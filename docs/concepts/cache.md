@@ -22,8 +22,8 @@ This page explains how the application caches reads in Redis, for a developer wh
 - [Database][ref-doc-concept-database]: MongoDB, the source of truth every entry mirrors
 - [Required: MongoDB and Redis][ref-doc-dependencies-required]: how a cache Redis outage answers
 - [Security][ref-doc-concept-security]: the rate-limit counters that share the cache Redis
-- [Helper Reference][ref-doc-reference-helper]: `fillPattern`, which builds a key from its pattern
-- [Configuration Reference][ref-doc-reference-configuration-redis]: the `redis` keys and every cache TTL key
+- [Helper Reference][ref-doc-reference-helper]: `fillPattern`, which builds every cache key from its pattern
+- [Configuration Reference][ref-doc-reference-configuration]: the `redis` keys and every cache TTL key, each under its namespace
 
 ## Overview
 
@@ -73,7 +73,7 @@ createCache(): Redis {
 
 A cache entry has three parts that live in different places:
 
-- A cache class (`ApiKeyCache`, `FeatureFlagCache`, `SessionCache`, `AnalyticCache`) holds the key patterns and TTLs it reads from config, and one `build<Subject>Key` method per key. A leased cache adds `build<Subject>Lease`, which returns the lease key with its TTL, and `build<Subject>Keys`, which returns the entry key and the lease key. It holds no read, no delete, no loader, and no repository.
+- A cache class (`ApiKeyCache`, `FeatureFlagCache`, `SessionCache`, `AnalyticCache`) holds the key patterns and TTLs it reads from config, and one `build<Subject>Key` method per key, which fills the pattern through the injected `HelperStringService`. A leased cache adds `build<Subject>Lease`, which returns the lease key with its TTL, and `build<Subject>Keys`, which returns the entry key and the lease key. It holds no read, no delete, no loader, and no repository.
 - The service calls `CacheService.readThrough(key, schema, ttlInMs, loader, options?)` with the cache's key and TTL, a zod schema for the value, and a loader. The loader is a repository read, or a private method of the service that shapes what it caches.
 - `CacheService` stores the value as JSON with `PX` and the TTL. Its schema revives what JSON drops, such as dates.
 
@@ -83,13 +83,12 @@ A cache entry has three parts that live in different places:
 2. A missing entry, or one that fails either check, runs the loader. A failing entry logs one `warn` and its key is unlinked first.
 3. It stores the loader's result with the TTL. When the loader returns `null`, `readThrough` returns `null` and stores nothing.
 
-A shared hot key (`ApiKeyCache`, `FeatureFlagCache`) passes `options.lease`:
+A read of a shared hot key (`ApiKeyCache`, `FeatureFlagCache`) passes `options.lease`:
 
-- The lease keeps a stale entry from being written after a delete. A slow loader that read before an invalidation cannot write its value afterwards: the invalidation job removes the lease, and the Lua write checks the lease token.
+- The lease keeps a stale entry from being written after a delete. A slow loader that read before an invalidation cannot write its value afterwards: the invalidation job removes the lease, and the Lua write checks the lease token. Between the commit and the job, the old entry is still served.
 - The lease is a second key taken with `SET NX PX` before the loader runs. Only the reader that took the lease writes the value, through one Lua script that checks the lease token, writes the entry, and deletes the lease.
 - A reader that finds the lease taken still runs the loader and returns its result without storing it.
 - A lease that no write releases expires after its lease TTL.
-- No stale entry outlives the key delete. Between the commit and the job, the old entry is still served.
 
 `ApiKeyService` (`src/modules/api-key/services/api-key.service.ts`) takes the key and the lease from `ApiKeyCache`, then reads through with the cache's TTL, a zod schema, and a repository read as the loader:
 
@@ -105,9 +104,9 @@ const apiKey = await this.cacheService.readThrough(
 );
 ```
 
-A key comes from a pattern in config, such as `ApiKey:{key}` or `User:{userId}:Session:{sessionId}`. A pattern with one token goes through `String.prototype.replace` with a function replacement, so a value containing `$&` stays literal. A pattern with two or more tokens goes through `HelperStringService.fillPattern`, which fills them in one pass so a substituted value is never read as a token again, and a token without a value throws `HelperPatternTokenMissingException`.
+A key comes from a pattern in config, such as `ApiKey:{key}` or `User:{userId}:Session:{sessionId}`. The cache class fills it through `HelperStringService.fillPattern`, which scans the pattern once, so a substituted value is never read as a token, and a token without a value throws `HelperPatternTokenMissingException`.
 
-Each cache reads its TTL from its own config key ([Configuration Reference][ref-doc-reference-configuration-redis]). `AnalyticCache` entries end by their TTL alone: no write invalidates them.
+Each cache reads its TTL from its own config key ([Configuration Reference][ref-doc-reference-configuration]). `AnalyticCache` entries end by their TTL alone: no write invalidates them.
 
 ## Invalidation through the outbox
 
@@ -180,4 +179,5 @@ The session check of every JWT access token reads one entry per login, `User:{us
 [ref-doc-dependencies-required]: dependencies.md#required-mongodb-and-redis
 [ref-doc-concept-security]: security.md#rate-limiting
 [ref-doc-reference-helper]: ../reference/helper.md
+[ref-doc-reference-configuration]: ../reference/configuration.md
 [ref-doc-reference-configuration-redis]: ../reference/configuration.md#redis

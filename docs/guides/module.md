@@ -28,7 +28,7 @@ This guide shows how to add a feature module under `src/modules/`, for a develop
 
 ## Prerequisites
 
-- The local stack runs ([Installation][ref-doc-installation]).
+- The application and the Compose dependencies run ([Installation][ref-doc-installation]).
 - The module is one domain. What it does together with another module is a use case's sequence, never a call from one module's service to another's.
 - The scopes it serves are known: `admin`, `public`, `shared`, `system`, `user`.
 - Every file name is the module name, an optional noun or action, and the role, such as `device.service.ts` and `device.refresh.request.dto.ts`, with at most four dot-separated parts. Every class is prefixed with the module name.
@@ -74,7 +74,7 @@ This guide shows how to add a feature module under `src/modules/`, for a develop
     }
     ```
 
-3. Choose the module's level. A module is `@Global()` only when a guard, strategy, interceptor, or decorator outside the module injects its classes. That condition is necessary and not sufficient: the global feature modules are `ApiKeyModule`, `AuthModule`, `FeatureFlagModule`, `PolicyModule`, `RoleModule`, `SessionModule`, and `TermPolicyModule`. A plain module whose own guard a controller carries stays plain (`WorkspaceModule`, `UserModule`), and the router module of the controller's scope imports it (step 6). Every plain feature module's services inject no other plain module's service or util.
+3. Choose the module's level. A module is `@Global()` only when a guard, strategy, interceptor, or decorator injects its classes. That condition is necessary and not sufficient: the global feature modules are `ApiKeyModule`, `AuthModule`, `FeatureFlagModule`, `PolicyModule`, `RoleModule`, `SessionModule`, and `TermPolicyModule`. A plain module whose own guard a controller carries stays plain (`WorkspaceModule`, `UserModule`), and the router module of the controller's scope imports it (step 6). Every plain feature module's services inject no other plain module's service or util.
 4. Write the files bottom up, each in its own folder under `src/modules/<module>/`:
 
     | Layer | File | Reference |
@@ -86,10 +86,10 @@ This guide shows how to add a feature module under `src/modules/`, for a develop
     | Module constants, selects and regexes | `constants/<module>.constant.ts` | `src/modules/device/constants/device.constant.ts` |
     | List constants | `constants/<module>.list.constant.ts` | `DeviceOrderBy` in `src/modules/device/constants/device.list.constant.ts` |
     | Module enums | `enums/<module>.enum.ts` | `src/modules/device/enums/device.enum.ts` |
-    | Error contract, only for a repository whose write catches | `contracts/<module>.<concern>.database-error.contract.ts` | `DeviceOwnershipDatabaseErrorContract` in `src/modules/device/contracts/device.ownership.database-error.contract.ts` |
+    | Error contract, only for a repository whose write catches | `contracts/<module>[.<concern>].database-error.contract.ts` | `DeviceOwnershipDatabaseErrorContract` in `src/modules/device/contracts/device.ownership.database-error.contract.ts` |
     | Exception, one class per file | `exceptions/<module>.<descriptor>.exception.ts` | `src/modules/device/exceptions/device.not-found.exception.ts` |
     | Cache, only for a cached read ([Cache][ref-doc-concept-cache]) | `caches/<module>.cache.ts` | `src/modules/api-key/caches/api-key.cache.ts` |
-    | Util, only when two classes or a use case share a pure method | `utils/<module>.util.ts` | `src/modules/device/utils/device.util.ts` |
+    | Util, only for a pure method with two or more callers, or one caller outside the module | `utils/<module>.util.ts` | `src/modules/device/utils/device.util.ts` |
     | Service | `services/<module>.service.ts` | `src/modules/device/services/device.service.ts` |
     | Queue class, only for a module with side effects ([Queue Guide][ref-doc-guide-queue]) | `queues/<module>.queue.ts` | `src/modules/activity-log/queues/activity-log.queue.ts` |
     | Request schema | `dtos/request/<module>.<action>.request.dto.ts` | `src/modules/device/dtos/request/device.refresh.request.dto.ts` |
@@ -178,7 +178,7 @@ This guide shows how to add a feature module under `src/modules/`, for a develop
 
     `DeviceModule` imports `ActivityLogModule` because `DeviceService` injects `ActivityLogQueue`. A plain module imports only the `<Module>Module` of each non-global feature whose queue class its services inject, the queue registrations for the queues it owns, `AwsModule` or `FirebaseModule` where a provider injects it, and a third-party module it alone uses.
 
-    `<module>.use-case.module.ts` provides and exports the module's use cases and imports the `<Module>Module` of each non-global module whose services its use cases inject, its own included. Nothing but `src/router/` imports a use-case module. This is `src/modules/device/device.use-case.module.ts`:
+    `<module>.use-case.module.ts` provides and exports the module's use cases and imports the `<Module>Module` of each non-global module whose services, utils, or queue classes its use cases inject, its own included. Nothing but `src/router/` imports a use-case module. This is `src/modules/device/device.use-case.module.ts`:
 
     ```typescript
     @Module({

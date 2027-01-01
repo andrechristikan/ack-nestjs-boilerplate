@@ -1,17 +1,19 @@
 ---
 title: Status Code Guide
-description: Allocate a status code, write the typed exception, add its message in every language, and throw it from a service.
+description: Allocate a status code, write the typed exception, add its message in every language, throw it from a service, and remove one.
 ---
 
 # Status Code Guide
 
-This guide shows how to add a typed error to a module, for a developer who needs a failure with its own status code and message in a flow.
+This guide shows how to add a typed error to a module or remove one, for a developer who changes which failures a flow reports.
 
 ## Table of Contents
 
 - [Related Documents](#related-documents)
 - [Prerequisites](#prerequisites)
 - [Steps](#steps)
+    - [Add a status code](#add-a-status-code)
+    - [Remove a status code](#remove-a-status-code)
 - [Check the result](#check-the-result)
 - [Related tasks](#related-tasks)
 
@@ -25,11 +27,13 @@ This guide shows how to add a typed error to a module, for a developer who needs
 
 ## Prerequisites
 
-- The failure is a request failure with its own meaning. A failure that no client acts on takes an existing member.
-- The module that owns the failed subject. A missing workspace is a `workspace` exception wherever the check runs, and no other module allocates a code for it.
+- To add a code: the failure is a request failure with its own meaning. A failure that no client acts on takes an existing member.
+- To add a code: the module that owns the failed subject. A missing workspace is a `workspace` exception wherever the check runs, and no other module allocates a code for it.
 - A checkout where `pnpm typecheck` passes.
 
 ## Steps
+
+### Add a status code
 
 1. Scan the registry before you allocate. The enum files are the source of every code, and the command prints the lowest and highest member of each owner:
 
@@ -40,7 +44,7 @@ This guide shows how to add a typed error to a module, for a developer who needs
     done
     ```
 
-2. Look for a member that already means what you need in the enum of the owner, and reuse it. Add a member only when nothing fits.
+2. Look for a member that already means what you need in the enum of the owner, reuse it, and go to step 8. Add a member only when nothing fits.
 3. Name the failure by its descriptor. The descriptor is kebab-case in the exception file name (`role.has-policies.exception.ts`) and camelCase in the enum member (`hasPolicies`) and in the message key (`role.error.hasPolicies`). Add the member at the end of the owner's block, at the next number, with no gap (`src/modules/role/enums/role.status-code.enum.ts`):
 
     ```typescript
@@ -52,7 +56,7 @@ This guide shows how to add a typed error to a module, for a developer who needs
     ```
 
     - A block holds a hundred codes, so check that the next number stays inside it. When it does not, the block is full and takes no member: reuse a member that fits, or raise it with the maintainers, because an owner holds one block only.
-    - A module with no enum yet takes the lowest free hundred from `50000` up, one that no owner's range from the step 1 scan touches, and creates `src/modules/<module>/enums/<module>.status-code.enum.ts` with its first member at the base. The lowest free hundred is `52300`.
+    - A module with no enum yet takes the lowest free hundred from `50000` up, one that no owner's range from the step 1 scan touches, and creates `src/modules/<module>/enums/<module>.status-code.enum.ts` with its first member at the base. The Block map of [Status Codes Reference][ref-doc-reference-status-codes] names the lowest free hundred.
 
 4. Create `src/modules/<module>/exceptions/<module>.<descriptor>.exception.ts` with one class that extends `AppBaseException`. The `module` field is the module name in camelCase, so `api-key` is `apiKey`. The `statusCodeKey` is the reverse lookup of the same member (`src/modules/role/exceptions/role.has-policies.exception.ts`):
 
@@ -97,7 +101,7 @@ This guide shows how to add a typed error to a module, for a developer who needs
     }
     ```
 
-8. Throw the exception where the check runs: `throw new RoleHasPoliciesException();`. The exception belongs to the subject that failed, so a service or a use case of another module that finds a missing workspace throws `WorkspaceNotFoundException` and allocates no code of its own. Throw a typed exception only, never a NestJS `HttpException` or an `Error`. When a `catch` wraps another error, throw `new AppUnknownException(error)` so the cause rides in `rawError`. This is the check that throws it, after `dropsToUser` is computed (`src/modules/role/services/role.service.ts`):
+8. Throw the exception where the check runs: `throw new RoleHasPoliciesException();`. The exception belongs to the subject that failed, so a service or a use case of another module that finds a missing workspace throws `WorkspaceNotFoundException` and allocates no code of its own. Throw a typed exception only, never a NestJS `HttpException` or an `Error`. In a `catch`, rethrow an `AppBaseException` as it is and wrap any other error in `new AppUnknownException(error)`, so the cause rides in `rawError`. This is the check that throws it, after `dropsToUser` is computed (`src/modules/role/services/role.service.ts`):
 
     ```typescript
     if (dropsToUser && role._count.policies > 0) {
@@ -105,7 +109,7 @@ This guide shows how to add a typed error to a module, for a developer who needs
     }
     ```
 
-9. Add a unit spec in `test/unit/modules/<module>/exceptions/<module>.<descriptor>.exception.spec.ts`. It asserts that the exception extends `AppBaseException` and carries the `module`, `statusCode`, `statusCodeKey`, `httpStatus`, and `messagePath` (`test/unit/modules/role/exceptions/role.has-policies.exception.spec.ts`):
+9. Add a case for the check that throws the exception to the spec of the service or use case that runs it. Add a unit spec for the class in `test/unit/modules/<module>/exceptions/<module>.<descriptor>.exception.spec.ts`. It asserts that the exception extends `AppBaseException` and carries the `module`, `statusCode`, `statusCodeKey`, `httpStatus`, and `messagePath` (`test/unit/modules/role/exceptions/role.has-policies.exception.spec.ts`):
 
     ```typescript
     describe('RoleHasPoliciesException', () => {
@@ -129,10 +133,23 @@ This guide shows how to add a typed error to a module, for a developer who needs
     });
     ```
 
-10. Add the member to the module table of [Status Codes Reference][ref-doc-reference-status-codes].
-11. To remove a member, delete the enum member and its exception, renumber the later members so the block stays contiguous, and remove the message key from every language file. The integer is client-visible, so the renumber changes what a client reads.
+10. Add the member to the module table of [Status Codes Reference][ref-doc-reference-status-codes], and update the `Range` and `Members` of its row in the Block map. For a module with no block yet, add its row to the Block map and a module table of its own, and correct the free hundreds listed under the Block map.
+
+### Remove a status code
+
+1. Delete the enum member, its exception class, the spec of that class, every `throw` of the class, and the spec cases that expect it. `pnpm typecheck` covers `src/` and `test/`, so it names each reference that is left.
+2. Renumber the later members so the block stays contiguous. The integer is client-visible. A client that branches on `module` with `statusCodeKey` is not affected, because the key is the member's name.
+3. Remove `error.<descriptor>` from `src/languages/<language>/<module>.json` in every language directory. An exception on an `http.*` path has no key to remove.
+4. Delete the row from the module table of [Status Codes Reference][ref-doc-reference-status-codes], renumber the later rows, and update the `Range` and `Members` of the block in the Block map.
+5. Search `docs/` for the removed code and the old number of each renumbered member, and correct every page that quotes one. This command searches for one number:
+
+    ```bash
+    grep -rnw '<code>' docs/
+    ```
 
 ## Check the result
+
+After a removal, run checks 1 and 2 as they are. Check 3 then finds nothing in the module's enum, exceptions, and language files, and check 4 does not apply.
 
 1. Run the typecheck and the unit specs of the module:
 
@@ -147,7 +164,7 @@ This guide shows how to add a typed error to a module, for a developer who needs
     grep -rn 'statusCode = [0-9]' src/
     ```
 
-3. Search for the descriptor and confirm it appears in the enum, the exception, and every language directory:
+3. Search for the camelCase descriptor and confirm it appears in the enum, the exception, and every language directory:
 
     ```bash
     grep -rn '<descriptor>' src/modules/<module>/ src/languages/

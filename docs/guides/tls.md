@@ -18,7 +18,7 @@ This guide shows how to add TLS to a production deployment, for a developer who 
 ## Related Documents
 
 - [Production][ref-doc-production]: the two deployment ways and the recommendations these steps carry out
-- [Sensitive Data Reference][ref-doc-reference-sensitive-data]: the transit level these connections meet
+- [Sensitive Data Reference][ref-doc-reference-sensitive-data]: TLS in transit as a deployment setting for the data these connections carry
 - [Configuration Reference][ref-doc-reference-configuration]: `APP_HTTP_TRUSTED_PROXIES` and the connection variables the steps set
 - [Dependencies][ref-doc-dependencies]: the database health check that confirms the MongoDB and both Redis connections
 
@@ -36,11 +36,13 @@ This guide shows how to add TLS to a production deployment, for a developer who 
     - BullBoard on a Compose host: `127.0.0.1:3010`, on its own host name on the proxy. It keeps its `DOCKER_BULLBOARD_*` login behind the proxy.
     - Send `X-Forwarded-For` and `X-Forwarded-Proto` from the proxy.
     - Several hosts: TLS ends at each host's proxy, and a load balancer reaches each host's proxy. A load balancer whose addresses are not private joins `APP_HTTP_TRUSTED_PROXIES`, as the CDN bullet of [Variables set by hand][ref-doc-production-variables] says.
-2. Set the trusted proxies in `.env` and restart the application container. A container behind a port published on loopback sees its peer as the gateway of the Docker network it runs on, a private address that `uniquelocal` covers. With `app-network` the peer is, for example, `::ffff:172.18.0.1`, from the gateway `172.18.0.1`:
+2. Set the trusted proxies in `.env` and restart the application container. A container behind a port published on loopback sees its peer as the gateway of the Docker network it runs on, a private address that `uniquelocal` covers. With `app-network` the peer is the gateway address, for example `172.18.0.1`:
 
     ```bash
     APP_HTTP_TRUSTED_PROXIES=uniquelocal
     ```
+
+    Restart the container, so the application reads the new value:
 
     ```bash
     docker restart <container>
@@ -51,7 +53,9 @@ This guide shows how to add TLS to a production deployment, for a developer who 
     - Add `tls=true` to the query string of `DATABASE_URL`, for example `...&replicaSet=<name>&tls=true`. A `mongodb+srv://` URL turns TLS on by default.
     - Use `https://` in `AUTH_JWT_ACCESS_TOKEN_JWKS_URI` and `AUTH_JWT_REFRESH_TOKEN_JWKS_URI`.
     - Issue the certificates from the provider or the deployment's authority.
-    - For a private authority, mount its certificate read-only into the container and set `NODE_EXTRA_CA_CERTS` to its path in the container environment. Node.js reads the variable at start, before `.env` loads, and the MongoDB driver, the Redis client, and the JWKS fetch then trust the authority.
+    - For a private authority, mount its certificate read-only into every container that connects, the `migrate` and seed containers included.
+    - For the private authority on MongoDB, add `tlsCAFile=<path of the certificate in the container>` to the query string of `DATABASE_URL`. Prisma connects through its own engine, which does not read `NODE_EXTRA_CA_CERTS`.
+    - For the private authority on Redis and the JWKS host, set `NODE_EXTRA_CA_CERTS` to the same path in the container environment. Node.js reads the variable at start, before `.env` loads.
     - Admit only the application hosts to each dependency.
 
     The connection lines of `.env` then read:
@@ -63,6 +67,8 @@ This guide shows how to add TLS to a production deployment, for a developer who 
     AUTH_JWT_ACCESS_TOKEN_JWKS_URI=https://<your host>/.well-known/access-jwks.json
     AUTH_JWT_REFRESH_TOKEN_JWKS_URI=https://<your host>/.well-known/refresh-jwks.json
     ```
+
+    Then restart the application container with `docker restart <container>`. A new mount or container environment variable takes a new container: remove it and run it again with both.
 
 4. To open the Docker Compose dependencies to a client on a local machine, publish them over TLS. `ci/docker-compose.yml` publishes no MongoDB or Redis port, so the deployment adds the publication:
     - Add a TCP TLS proxy (for example nginx `stream`) that joins `app-network` in a Compose override and publishes its ports on the host address the local machine reaches. MongoDB and Redis stay unpublished and keep their plain connections to `apis` on `app-network`.
@@ -88,27 +94,27 @@ Several `apis` hosts use the Docker way, because a Compose host stays one failur
     curl -i https://<domain>/api/public/hello
     ```
 
-- With `LOGGER_ACCESS_LOG_ENABLED=true`, the access log records the client's address and not the gateway's.
-- With your own dependencies, the database health check answers 200 once the application connects over TLS: [Health checks][ref-doc-dependencies-health].
+- With `LOGGER_ENABLED=true` and `LOGGER_ACCESS_LOG_ENABLED=true`, the access log records the client's address and not the gateway's. The liveness route writes no access-log line, so send a request to another route.
+- With your own dependencies, the database health check answers 200 once the application connects over TLS, and the third-party check reports `jwksAccessToken` and `jwksRefreshToken` as `up`. Both checks take a system API key: [Health checks][ref-doc-dependencies-health].
 - For step 4, the MongoDB and Redis addresses present their certificates. `<name>` is the certificate's host name, and a private authority takes `-CAfile <ca file>`:
 
     ```bash
     openssl s_client -connect <host>:<port> -servername <name> </dev/null
     ```
 
-- The MongoDB client connects and prompts for the password:
+- The MongoDB client connects and prompts for the password. With a private authority, add `--tlsCAFile <ca file>`:
 
     ```bash
     mongosh "mongodb://<user>@<host>:<port>/<database>?authSource=<database>&directConnection=true&tls=true"
     ```
 
-- The Redis client prompts for the password and answers `PONG`:
+- The Redis client prompts for the password and answers `PONG`. With a private authority, add `--cacert <ca file>`:
 
     ```bash
     redis-cli --tls -h <host> -p <port> --askpass ping
     ```
 
-- A connection from an address outside the allowlist is refused.
+- A connection from an address outside the allowlist fails.
 
 ## Related tasks
 

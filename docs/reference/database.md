@@ -65,7 +65,7 @@ Every model has an `id` and `createdAt`, `createdBy`. A model whose rows are upd
 | `UserMobileNumber` | `UserMobileNumbers` | A user's mobile numbers and their verification state; a deleted number is rewritten to `deleted-{id}` |
 | `UserSocial` | `UserSocials` | The social provider and subject linked to a user, with the sealed provider token and the client id it was issued to |
 | `Verification` | `Verifications` | Email, mobile number, and reauthentication verification tokens |
-| `Workspace` | `Workspaces` | Workspaces |
+| `Workspace` | `Workspaces` | Workspaces; `isPersonal` marks a user's personal workspace |
 | `WorkspaceInvite` | `WorkspaceInvites` | Workspace invites |
 | `WorkspaceJoinRequest` | `WorkspaceJoinRequests` | Requests to join a public workspace |
 | `WorkspaceMember` | `WorkspaceMembers` | Workspace membership and role |
@@ -77,7 +77,7 @@ Prisma on MongoDB emulates every referential action in the client with extra que
 | Relation | `onDelete` | Meaning |
 | --- | --- | --- |
 | `Policy.role` | `Cascade` | A role's policies are deleted with it |
-| `User.lastWorkspace` | `SetNull` | A preference pointer, cleared when the `workspace` seed's `remove()` hard-deletes a seeded workspace; no application code hard-deletes a `Workspace` |
+| `User.lastWorkspace` | `SetNull` | A preference pointer, cleared when the `workspace` seed's `remove()` hard-deletes every workspace; no application code hard-deletes a `Workspace` |
 | every other relation (44 of 46) | `Restrict` | A parent with children is not deleted |
 
 - Every relation declares `onUpdate: Restrict`, and `onUpdate` never fires because an `ObjectId` id never changes.
@@ -115,7 +115,7 @@ The client description parsed from the `User-Agent` header with `ua-parser-js`. 
 
 ### UserPhoto
 
-A user's profile photo, stored as an object on one storage disk. Used by `User.photo`, optional. The row holds no URL: the response builds it from `disk` and `key` on read.
+A user's profile photo, stored as an object on one storage disk. Used by `User.photo`, optional. The row holds no URL. On read, the response builds `url` from `disk` and `key` for the `public` disk, and answers `null` for the `private` disk.
 
 | Field | Type | Holds |
 | --- | --- | --- |
@@ -140,7 +140,7 @@ A localized content file of a term policy, stored as an object on one storage di
 
 ### MfaChallengeDevice
 
-The device a passkey or login challenge was issued for. Used by `MfaChallenge.device`, optional.
+The device a `login` challenge was issued for, stored when a credential or social login asks for MFA. Used by `MfaChallenge.device`, optional, and `null` on a challenge of any other purpose.
 
 | Field | Type | Holds |
 | --- | --- | --- |
@@ -286,7 +286,7 @@ The `user` seed writes the same three accounts in every environment.
 - The superadmin row carries the fixed id `MigrationUserSuperAdminId`. The other rows get an id drawn before the transaction.
 - Each account is active, verified, and signed up from `system` with `credential`.
 - Each new account also gets, in the same transaction: a password history row of type `admin`, a used and verified email `Verification`, a `TermPolicyUserAcceptance` for each required type (`termsOfService`, `privacy`), a `NotificationUserSetting` for every channel (`push`, `email`, `sms`, `inApp`, `silent`) and type (`securityAlert`, `transactional`, `userActivity`, `marketing`), each active, an empty `Mfa` row, and its activity rows.
-- A user whose email already exists is left as it is, apart from `updatedBy`.
+- A user whose email already exists is left as it is, apart from `updatedBy` and `updatedAt`.
 - Missing dependency: the seed logs a warning and writes nothing when a seeded role or country is missing, or a required term policy has no published version.
 
 The activity rows of a new account:
@@ -303,7 +303,8 @@ The activity rows of a new account:
 
 - Each seeded user gets one personal workspace named `{username}'s workspace` (`workspace.personalNamePattern`), such as `superadmin's workspace`, with the user as its `owner` member.
 - The slug is the prefix `w-` followed by random lower-case characters. The 30 characters (`workspace.slugMaxLength`) include the `w-`. The seed draws `workspace.slugMaxAttempts` candidates and retries on a slug collision. When every candidate collides, the seed throws `AppUnknownException` and the run exits 1.
-- The seed skips a user who already owns a live workspace.
+- The workspace carries `isPersonal: true`.
+- The seed skips a user who already owns a live personal workspace, and reads the seeded users with that ownership in one query.
 - Missing dependency: the seed needs the `user` seed first, and it logs a warning and writes nothing when a seeded user is missing.
 
 ### commonPassword
@@ -314,14 +315,14 @@ The data file holds the first 3000 entries of the National Cyber Security Centre
 
 The seed upserts the SES email template of each notification kind that has one and writes no database row.
 
-- The seed updates every template and creates the ones SES lacks, so a changed template syncs with `node dist/migration.js templateEmailNotification --type seed` alone.
+- The seed updates every template and creates the ones SES lacks, so a changed template syncs with `pnpm migration:build` and then `node dist/migration.js templateEmailNotification --type seed`, with no database reset.
 - The seed sends the requests of those 22 kinds in turn, `aws.ses.templateIntervalInMs` apart, under the SES limit of one template request per second.
 - The seed always runs against SES and fails while the SES keys are not those of a real AWS account. It runs on an SES setup key pair passed to the one-off seed container: [Setup keys for the seeds][ref-doc-production-setup-keys].
 - Its `remove()` deletes the SES template of each of those kinds, the requests in turn.
 
 ## Rows removed by `remove`
 
-`pnpm migration:remove` runs `workspace`, then `user`, then `apiKey`, `featureFlag`, `country`, `policy`, `role`, `termPolicy`, and `commonPassword`. `workspace` runs before `user`, and the `workspace` removal reads the seeded users to find the seeded workspaces. `templateEmailNotification` is outside it. Each seed's `remove()` deletes:
+`pnpm migration:remove` runs `workspace`, then `user`, then `apiKey`, `featureFlag`, `country`, `policy`, `role`, `termPolicy`, and `commonPassword`. `templateEmailNotification` is outside it. Each seed's `remove()` deletes:
 
 | Seed | `remove()` deletes |
 | --- | --- |
@@ -329,11 +330,11 @@ The seed upserts the SES email template of each notification kind that has one a
 | `country` | every `Country` row |
 | `featureFlag` | every `FeatureFlagTarget` and `FeatureFlag` row |
 | `role` | every `Role` row |
-| `policy` | every `Policy` row of the roles `superadmin`, `admin`, and `user` |
+| `policy` | every `Policy` row |
 | `termPolicy` | every `TermPolicyUserAcceptance`, `TermPolicyRecipient`, and `TermPolicy` row |
 | `commonPassword` | every `CommonPassword` row |
 | `user` | every user and every row that depends on one: `NotificationDelivery`, `TermPolicyRecipient`, `Notification`, `NotificationUserSetting`, `ProjectMember`, `WorkspaceJoinRequest`, `WorkspaceInvite`, `WorkspaceMember`, `MfaChallenge`, `MfaTotp`, `Mfa`, `Session`, `DeviceOwnership`, `Verification`, `UserMobileNumber`, `PasswordHistory`, `ForgotPassword`, `ActivityLog`, `TermPolicyUserAcceptance`, `FeatureFlagTarget`, `UserSocial`, `MfaPasskey`, and `User`, in one transaction. `Device` rows stay, and so do `Workspace` and `Project` rows, whose audit fields (`createdBy`, `updatedBy`, `deletedBy`) carry no relation to `User` |
-| `workspace` | only the seeded workspaces, found by the name `{username}'s workspace` with an owner membership of that user, and their project members, invites, join requests, projects, activity logs, and members, in one transaction |
+| `workspace` | every `ProjectMember`, `WorkspaceInvite`, `WorkspaceJoinRequest`, `ActivityLog`, `WorkspaceMember`, `Project`, and `Workspace` row, seeded or not, in one transaction |
 | `templateEmailNotification` | the SES email template of each notification kind that has one |
 
 <!-- REFERENCES -->

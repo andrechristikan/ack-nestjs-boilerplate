@@ -89,7 +89,7 @@ The kit holds no lifetime of its own. Each flow's config key holds the lifetime 
 | User import prefix | `{temporaryPath}/imports/users/{userId}/` | `user.importScopePrefixPattern` |
 | User export object | `{temporaryPath}/exports/users/{outboxId}.csv` | `user.export.pathPattern` |
 | User export download name | `users.csv` | `user.export.filename` |
-| Term-policy content path | `term-policies/{type}/v{version}` is the config value, and the service appends `/{language}/` | `termPolicy.uploadContentPathPattern` |
+| Term-policy content path | `term-policies/{type}/v{version}` is the config value, and `TermPolicyUtil.getContentScopePrefix` appends `/{language}/` | `termPolicy.uploadContentPathPattern` |
 | Temporary path | `temporary` | `storage.temporaryPath` |
 
 ## FileService
@@ -165,7 +165,7 @@ The schemas are in `src/common/storage/dtos/`.
 | `StorageAssetResponseSchema` | response | `key`, `contentType`, `size` in bytes, and `url`, which is `null` for a private asset |
 
 - `StorageObjectKeySchema` validates a `key`: 1 to `StorageObjectKeyMaxLength` characters from letters, digits, `.`, `_`, `/`, and `-`, with no leading or trailing `/`, no `//`, and no `.` or `..` segment.
-- A stored asset row holds `key`, `disk`, `contentType`, `size`, and `etag` (`IStorageAsset`) and no URL.
+- A stored asset is recorded as `key`, `disk`, `contentType`, `size`, and `etag` (`IStorageAsset`), with no URL.
 - `IStorageSignedUpload` is the shape `StorageSignedUploadResponseSchema` answers, `IStorageSignedDownload` the shape `StorageSignedDownloadResponseSchema` answers, and `IStorageAssetView` the shape `StorageAssetResponseSchema` answers.
 - The lifetime of a link is `expiresInMs` on the wire.
 
@@ -210,9 +210,12 @@ Every exception extends `AppBaseException`. The status code and the message of e
 | `UserImportKeyInvalidException` | 400 | the import confirm for a key outside the admin's prefix or with no object |
 | `UserImportSizeExceededException` | 400 | the import presign over the cap, and the confirm for a `tooLarge` object |
 | `UserImportContentInvalidException` | 415 | the import confirm for an `empty` or `invalidContent` object |
+| `UserImportEmailExistException` | 409 | a user import with an email that already exists or repeats in the file |
+| `UserImportUsernameExistException` | 409 | a user import with a username that already exists or repeats in the file |
+| `UserUsernameContainBadWordException` | 400 | a user import with a username that holds a bad word |
 | `TermPolicyContentKeyInvalidException` | 400 | the content confirm for a key outside the policy path or with no object |
 | `TermPolicyContentSizeExceededException` | 400 | the content presign over the cap, and the confirm for a `tooLarge` object |
-| `TermPolicyContentEmptyException` | 400 | the content confirm for an `empty` object |
+| `TermPolicyContentEmptyException` | 400 | the content confirm for an `empty` object, and a publish of a draft with no content |
 | `TermPolicyContentTypeInvalidException` | 415 | the content confirm for an `invalidContent` object |
 | `AppUnknownException` | 500 | a bucket client failure that no storage exception covers |
 

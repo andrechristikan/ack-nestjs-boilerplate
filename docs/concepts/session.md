@@ -45,7 +45,7 @@ flowchart TB
 
 - A session is one login of one user on one device. Its row in MongoDB is the source of truth.
 - The cache Redis holds a login entry per session that the guard reads on every request, so the check does not read MongoDB each time.
-- A session ends by revocation, by its expiry, or by idling past the idle limit. A revoked session stops passing once the purge job deletes its entry.
+- A session ends by revocation, by its expiry, or by idling past the idle limit. An access token of a revoked session stops passing once the purge job deletes its entry. A refresh reads the session row, so it fails from the moment the revoke commits.
 - A device ownership holds one unrevoked session, and a device holds one logged-in user: [Device][ref-doc-concept-device-one-user].
 
 ## Two stores
@@ -59,7 +59,7 @@ The `Session` row holds the facts of one login:
 - `lastActiveAt`, stamped when the session is created and by each refresh. An access request stamps nothing.
 - `isRevoked`, `revokedAt`, and `revokedById`, set by a revoke.
 
-A session is live while it is not revoked, `expiredAt` has not passed, and `lastActiveAt` is within `session.idleTimeoutInMs`. A session idles when no refresh runs within that limit, however many access requests it served. The login-entry loader, the active-session list, and the refresh rotation carry the three conditions; a revoke write tests `isRevoked: false` only.
+A session is live while it is not revoked, `expiredAt` has not passed, and `lastActiveAt` is within `session.idleTimeoutInMs`. A session idles when no refresh runs within that limit, however many access requests it served. The login-entry loader, the active-session list, and the refresh rotation carry the three conditions; a revoke write tests `isRevoked: false` only, the revoke of a replayed refresh token aside.
 
 A session list answers the nested `user` and `revokedBy` photo as an asset view (`key`, `contentType`, `size`, `url`), built on read by `SessionService.toViewList`, and `null` when the user has none.
 

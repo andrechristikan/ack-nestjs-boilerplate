@@ -54,7 +54,7 @@ This is the body of the public hello route, whose `HelloResponseSchema` shapes `
     },
     "data": {
         "date": {
-            "iso": "2022-08-10T07:22:17.231Z"
+            "iso": "2022-08-10T14:22:17.231+07:00"
         },
         "app": {
             "name": "ACK NestJs Boilerplate",
@@ -115,7 +115,7 @@ A paginated route answers `ResponsePaginationSchema` (`src/common/response/dtos/
 }
 ```
 
-This is the cursor body of the public country list, `perPage` of 1, with the item shaped by `CountryResponseSchema` (`src/modules/country/dtos/response/country.response.dto.ts`). A cursor body carries `nextCursor` and no `count`, `page`, `totalPage`, `nextPage`, or `previousPage`:
+This is the cursor body of the public country list, `perPage` of 1, with the item shaped by `CountryResponseSchema` (`src/modules/country/dtos/response/country.response.dto.ts`). A cursor body carries `nextCursor` when a next page exists, and no `page`, `totalPage`, `nextPage`, or `previousPage`. It carries `count` only when the read sets `includeCount`, which no list does:
 
 ```json
 {
@@ -297,29 +297,31 @@ The base `metadata` is `ResponseMetadataSchema` (`src/common/response/dtos/respo
 | `x-repo-version` | `metadata.repoVersion` |
 | `x-request-id` | `metadata.requestId`, omitted when it is `null` |
 | `x-correlation-id` | `metadata.correlationId`, omitted when it is `null` |
-| `X-Response-Time` | The handling time in milliseconds, from the response-time middleware |
-| `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` | The default limiter, on every request that passes it |
-| `X-RateLimit-Limit-route`, `X-RateLimit-Remaining-route`, `X-RateLimit-Reset-route` | The route limiter, on a route that names a tier |
-| `X-RateLimit-Limit-user`, `X-RateLimit-Remaining-user`, `X-RateLimit-Reset-user` | The user limiter, on a route that sets `user: true` |
-| `Retry-After` | Seconds until a blocked limiter admits the client, on a 429. A 429 carries no `X-RateLimit-*` header of the limiter that blocked it, and keeps the headers of a limiter that already admitted the request |
-| `Content-Disposition` | `attachment` with the filename, on a file download |
+| `x-response-time` | The handling time in milliseconds, from the response-time middleware |
+| `x-ratelimit-limit`, `x-ratelimit-remaining`, `x-ratelimit-reset` | The default limiter, on every request that passes it |
+| `x-ratelimit-limit-route`, `x-ratelimit-remaining-route`, `x-ratelimit-reset-route` | The route limiter, on a route that names a tier |
+| `x-ratelimit-limit-user`, `x-ratelimit-remaining-user`, `x-ratelimit-reset-user` | The user limiter, on a route that sets `user: true` |
+| `retry-after` | Seconds until a blocked limiter admits the client, on a 429. A 429 carries no `x-ratelimit-*` header of the limiter that blocked it, and keeps the headers of a limiter that already admitted the request |
+| `content-disposition` | `attachment` with the filename, on a file download |
 
 - The security headers of every response are listed in [Security][ref-doc-security-headers].
-- `request.cors.exposedHeaders` lists the metadata headers, `Retry-After`, and the nine rate-limit headers, so a browser client reads them across origins.
+- `request.cors.exposedHeaders` lists the metadata headers, `x-response-time`, `content-disposition`, `retry-after`, and the nine rate-limit headers, so a browser client reads them across origins.
 
 ## Request headers
 
 | Header | Meaning |
 | --- | --- |
 | `x-api-key` | The API key and secret of the calling application, as `key:secret` |
-| `Authorization` | The bearer token of the logged-in user |
+| `authorization` | The bearer token of the logged-in user |
 | `x-custom-lang` | The requested language, reduced to its first entry and primary subtag (`en-US,en;q=0.9` is `en`). A value outside the available languages falls back to the default |
-| `x-request-id` | An optional request id. A value of at most 128 characters from `A-Z a-z 0-9 . _ -` is kept, and any other value is replaced with a server-generated UUID v7 |
+| `x-request-id` | An optional request id. A value of at most 128 characters from `A-Z a-z 0-9 . _ -` is kept, and any other value is replaced with a UUID v7 the application generates |
 | `x-correlation-id` | An optional correlation id, resolved by the same rule as the request id |
 | `x-workspace-id` | The active workspace of a workspace-scoped route |
 | `x-anonymous-id` | The anonymous identity that a percentage rollout of a feature flag uses for a caller with no user |
+| `sentry-trace` | The trace context that a client tracing with Sentry sends |
+| `baggage` | The trace metadata that the same client sends beside `sentry-trace` |
 
-- The CORS allowed list in `request.cors.allowedHeaders` holds every header above.
+- The CORS allowed list in `request.cors.allowedHeaders` holds every header above, plus `accept`, `accept-language`, `content-language`, `content-type`, `x-requested-with`, and `user-agent`.
 
 <!-- REFERENCES -->
 

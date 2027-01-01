@@ -39,9 +39,9 @@ The base schemas are `PaginationOffsetQuerySchema` and `PaginationCursorQuerySch
 | `page` | offset | integer | The 1-based page number. Absent means 1 |
 | `cursor` | cursor | string | The `nextCursor` of the previous page. Absent or blank means the first page |
 | `perPage` | both | integer | Rows per page. Absent means the route's default, `20` unless the route sets another |
-| `search` | both | string | A case-insensitive partial match across the route's search fields. Trimmed, at most 100 characters. A longer value answers HTTP status 422 with the status code `50300`, from the list schema |
+| `search` | both | string | A case-insensitive partial match across the route's search fields. Trimmed, at most 100 characters. A longer value answers HTTP status 422 with the status code `50300`, from the list schema. A list with no search field omits the parameter from its schema |
 | `orderBy` | both | string | One preset name of the route, or an empty string. Absent or empty means the route's default preset, the `defaultOrderBy` the use case passes |
-| a filter | both | string | A route's own field. An enum filter takes a comma-separated list. The route's schema bounds it at 256 characters, and a longer value answers HTTP status 422 with the status code `50300` |
+| a filter | both | string | A route's own field, bounded by the route's schema: an enum filter takes a comma-separated list of at most 256 characters, a boolean filter takes `true` or `false`, and an id filter takes a MongoDB ObjectId. A value the schema refuses answers HTTP status 422 with the status code `50300` |
 
 ## Limits
 
@@ -51,7 +51,7 @@ The base schemas are `PaginationOffsetQuerySchema` and `PaginationCursorQuerySch
 | Maximum `perPage` | 100 | `PaginationDefaultMaxPerPage` |
 | Maximum `page` | 20 | `PaginationDefaultMaxPage` |
 | Maximum `search` length | 100 characters | `PaginationDefaultMaxSearchLength` |
-| Maximum filter length | 256 characters, set on each route's filter field | `PaginationMaxFilterLength` |
+| Maximum filter length | 256 characters, set on each route's comma-separated enum filter field | `PaginationMaxFilterLength` |
 | Maximum cursor length | 2560 characters | `PaginationMaxCursorLength` |
 | Cursor characters | `A-Za-z0-9_.-` | `PaginationCursorFormatRegex` |
 | Cursor fingerprint | 16 hex characters | `PaginationCursorFingerprintLength` |
@@ -85,7 +85,7 @@ A paginated response adds these fields to the base [metadata][ref-doc-http-contr
 | `orderBy` | both | string | The name of the preset applied |
 | `availableSearch` | both | string array | The search fields of the route. Empty when the route has none |
 | `availableOrderBy` | both | string array | The preset names of the route |
-| `computedAt` | analytic lists | date | When the stored snapshot behind an analytic list was computed. Absent on a list with no snapshot |
+| `computedAt` | analytic lists | date | When the stored snapshot behind an analytic list was computed. Absent before the snapshot's first computation and on a list with no snapshot |
 
 - `previousCursor` is declared on the schema and never populated.
 - A list that drops rows after the read can answer a short or empty page with `hasNext` `true` ([Offset and cursor][ref-doc-concept-pagination-strategies]).
@@ -110,8 +110,8 @@ A paginated response adds these fields to the base [metadata][ref-doc-http-contr
 - `offset` runs the count and the page query together. The count ignores `select`, so a narrow projection never changes the total.
 - `cursor` reads `limit + 1` rows through a keyset filter and seals the last row into `cursor` when a next page exists.
 - Both append `{ id: <direction of the last term> }` to `orderBy` through `PaginationQueryUtil.resolveTiebreak`, unless a term already names `id`. `PaginationService` appends it, and no repository, service, or use case adds a tiebreak term.
-- The route's `defaultOrderBy` decides the order of a request with no `orderBy`. `PaginationDefaultOrderBy` applies only to a read that skips `PaginationQueryUtil` and passes an empty `orderBy`, such as a processor.
-- `PaginationOffsetUtil.page` builds an offset return from rows and a total in hand, which an analytic list uses: the analytic repositories build it outside `PaginationService`.
+- The route's `defaultOrderBy` decides the order of a request with no `orderBy`. `PaginationDefaultOrderBy` applies only to a read that skips `PaginationQueryUtil` and passes an empty `orderBy`.
+- `PaginationOffsetUtil.page` builds an offset return from rows and a total in hand. An analytic list that runs an aggregation pipeline builds its offset return this way, outside `PaginationService`, and its sort ends on `_id`, ascending.
 
 ## PaginationQueryUtil
 
@@ -133,7 +133,7 @@ A paginated response adds these fields to the base [metadata][ref-doc-http-contr
 
 ## PaginationFilterUtil
 
-`PaginationFilterUtil` (`src/common/pagination/utils/pagination.filter.util.ts`) builds typed filters. Each method takes the Prisma scalar field and the query value, and returns `{ where, storeFilter }`, or `null` when the value is blank. A malformed or out-of-enum value is thrown by the method itself. The optional `options` argument takes `customField`, the model field to filter when it differs from the query field.
+`PaginationFilterUtil` (`src/common/pagination/utils/pagination.filter.util.ts`) builds typed filters. Each method takes the Prisma scalar field and the query value, and returns `{ where, storeFilter }`, or `null` when the value is blank. The method itself throws on a malformed or out-of-enum value. The optional `options` argument takes `customField`, the model field to filter when it differs from the query field.
 
 | Signature | Query value | Where fragment |
 | --- | --- | --- |

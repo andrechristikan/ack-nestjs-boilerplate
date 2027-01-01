@@ -24,7 +24,7 @@ This page lists the `statusCode` of every typed exception with its HTTP status a
 
 ## Block map
 
-Each owner holds one block of a hundred codes, and the codes inside a block never have a gap: the members run from the block base with no hole. The folder column names the tree that owns the block, and the `module` field is the value the error envelope carries. The owners are the feature modules and the kit trees that declare a `*.status-code.enum.ts`, and those enum files are the machine registry.
+Each owner holds one block of a hundred codes, and a block never has a gap: its members run from the block base. The folder column names the tree that owns the block, and the `module` field is the value the error envelope carries. The owners are the feature modules and the kit trees that declare a `*.status-code.enum.ts`, and those enum files are the machine registry.
 
 | Base    | Folder             | `module` field    | Range           | Members |
 | ------- | ------------------ | ----------------- | --------------- | ------- |
@@ -44,7 +44,7 @@ Each owner holds one block of a hundred codes, and the codes inside a block neve
 | `51300` | `device`           | `device`          | `51300`         | 1       |
 | `51400` | `aws`              | `aws`             | `51400`         | 1       |
 | `51500` | `term-policy`      | `termPolicy`      | `51500`–`51512` | 13      |
-| `51600` | `workspace`        | `workspace`       | `51600`–`51626` | 27      |
+| `51600` | `workspace`        | `workspace`       | `51600`–`51628` | 29      |
 | `51700` | `project`          | `project`         | `51700`–`51707` | 8       |
 | `51800` | `storage`          | `storage`         | `51800`–`51806` | 7       |
 | `51900` | `response`         | `response`        | `51900`–`51903` | 4       |
@@ -69,6 +69,7 @@ A hundred from `50000` up that no block's range touches is free: `52300`, `52500
 - The `request` block holds the rejections of the request kit. `envNotAllowed` answers 404 like an unknown route, `contextMissing` marks a route whose guard or middleware did not write the value a reader asked for, and `payloadTooLarge` and `unsupportedMediaType` come from the body parser.
 - The exception column names the class that carries the member.
 - A 503 member is the unavailable exception of one kit or of the auth providers: `aws`, `database`, `firebase`, `redis`, `storage`, and `auth.providerUnavailable`. The `database` block is MongoDB. The `redis` block is the cache Redis, the instance the cache service and the rate limiter use, and a queue Redis outage throws no exception because the outbox row stays `pending`. A 501 member is a request that needs an optional integration whose credentials are unset: `auth.socialGoogleNotConfigured` and `auth.socialGithubNotConfigured` ([Dependencies][ref-doc-dependencies]).
+- A framework `HttpException`, such as an unknown route or a rate-limit breach, has no member: its `statusCode` is the HTTP status and its `module` is `http` ([Error Handling][ref-doc-error-handling]).
 - An exception that extends `AppUnknownException`, such as a boot or decorator error, has no member of its own and carries `50000`. A job failure carries no status code.
 
 ## Module tables
@@ -314,6 +315,8 @@ The `module` field is `termPolicy`.
 | `ownerTransferRequired` | `51624` | `WorkspaceOwnerTransferRequiredException` | 400 (`BAD_REQUEST`) | `workspace.error.ownerTransferRequired` | You own a workspace that has other members. Transfer its ownership before you delete your own account. |
 | `transferTargetInactive` | `51625` | `WorkspaceTransferTargetInactiveException` | 400 (`BAD_REQUEST`) | `workspace.error.transferTargetInactive` | You can transfer ownership only to a member with an active account. |
 | `inviteReferenceExist` | `51626` | `WorkspaceInviteReferenceExistException` | 409 (`CONFLICT`) | `workspace.error.inviteReferenceExist` | Your invite couldn't be created. Please try again. |
+| `personalForbidden` | `51627` | `WorkspacePersonalForbiddenException` | 403 (`FORBIDDEN`) | `workspace.error.personalForbidden` | You can't leave, transfer, or delete a personal workspace. |
+| `personalMembersRemain` | `51628` | `WorkspacePersonalMembersRemainException` | 400 (`BAD_REQUEST`) | `workspace.error.personalMembersRemain` | Your personal workspace still has other members. Remove them before you delete your own account. |
 
 ### `project`
 

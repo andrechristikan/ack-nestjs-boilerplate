@@ -35,14 +35,14 @@ This page explains how a route decides whether the caller may use it, for a deve
 
 ## Overview
 
-The diagram shows the guards after the JWT guard: a workspace route takes the workspace branch, an admin route the role branch, and every other route goes straight on, so all of them end at the term-policy guard.
+The diagram shows the guards after the JWT guard: a workspace route takes the workspace branch, an admin route and the self-deletion route the role branch, and every other route goes straight on. The paths meet at the term-policy guard, which a few routes leave off.
 
 ```mermaid
 flowchart TB
     RQ["Request past the API key, JWT,<br/>throttle, and feature-flag guards"] --> UG["UserGuard<br/>loads user, role, policies"]
     UG -->|workspace route| WG["WorkspaceGuard<br/>workspace and member"]
     WG -->|project route| PJ["ProjectGuard<br/>project and project member"]
-    UG -->|admin route| RG["RoleGuard<br/>role type check"]
+    UG -->|admin or self-deletion route| RG["RoleGuard<br/>role type check"]
     RG -->|stores the policies of the role| PG["PolicyGuard<br/>CASL ability check"]
     RG -->|role type only| TG
     UG -->|other routes| TG["TermPolicyGuard<br/>acceptance check"]
@@ -52,7 +52,7 @@ flowchart TB
     TG --> HD["Handler"]
 ```
 
-- A route declares what it needs with `*Protected` decorators. Each decorator mounts one guard, and a guard rejects the request with a typed exception or lets it through.
+- A route declares what it needs with `*Protected` decorators. Each decorator mounts the guard of its gate (the API key decorators mount two), and a guard rejects the request with a typed exception or lets it through.
 - Authentication answers who the caller is. Authorization answers what that caller may reach: the role type, the permissions of the role, the acceptance of the legal documents, and the workspace and project the request names.
 - Roles and policies are database rows. No role or policy is cached, and `UserGuard` reads the user with its role and policies on every request, so a change applies to the next request.
 - An `/admin` route scopes by `@RoleProtected()` and `@PolicyProtected()`. A `/user` or `/shared` route that works inside a workspace scopes by the workspace guard, and by the project guard under `:projectId`; not every `/user` route does. An admin route carries no workspace or project guard: it reads across workspaces and takes the workspace or project id from the path.
@@ -63,13 +63,13 @@ NestJS runs the guards of a method bottom-up, so the decorator nearest the metho
 
 1. The API key guard, then the JWT guard. The two global throttle guards run before the API key guard.
 2. The per-user throttle, mounted directly above the JWT decorator so it runs after it. It counts by the actor id the JWT guard writes and runs before the feature-flag guard and every later guard.
-3. The feature-flag guard. It reads only the actor id, so its decorator sits above the JWT decorator and a disabled feature answers before the user read.
+3. The feature-flag guard. It takes the caller from the actor id and the `x-anonymous-id` header with no user read, so its decorator sits above the JWT decorator and a disabled feature answers before the user read.
 4. The user guard, then the workspace guard and the project guard on a workspace route.
 5. The role guard, then the policy guard, on an admin route. The one `/user` route that limits by role type, the self-deletion route, carries the role guard alone.
 6. The term-policy guard.
 
 - A guard reads what a guard that ran before it wrote to the request store and never loads it a second time. `UserGuard` writes the user, `RoleGuard` writes the policies, and the later guards read them.
-- A guard whose input is missing throws the guard-only exception of that subject: 401 for identity (the JWT payload, the user, the API key) and 403 for authorization (the policies, the workspace, the project). Nothing checks the stack when a route is decorated, so a misordered stack boots and fails on every request.
+- A guard whose input is missing throws the guard-only exception of that subject: 401 for identity (the JWT payload, the user, the API key) and 403 for authorization (the policies, the workspace). The per-user throttle answers 500 for a missing actor id. Nothing checks the stack when a route is decorated, so a stack that leaves a guard without the entry it reads boots and fails on every request.
 - A decorator argument error throws when the route is decorated, so the boot fails: `RoleProtectedEmptyException`, `PolicyProtectedEmptyException`, `PolicyProtectedActionEmptyException`, `FeatureFlagKeyEmptyException`, `FeatureFlagKeyNestedException`, and `RequestEnvProtectedEmptyException`.
 - A reordered stack changes the error a caller sees before it changes what the caller reaches, because each gate rejects first in its own place.
 
@@ -119,12 +119,12 @@ A role has a type, `superAdmin`, `admin`, or `user`, and the types rank in that 
     }
 ```
 
-An admin-facing write on a role, its policies, or a user checks rank:
+An admin-facing write on a role, its policies, or a user, the CSV import aside, checks rank:
 
 - The actor outranks the target: a role, a policy, or the user it acts on. An admin outranks `user` and never `admin`. A `superAdmin` outranks every type, a `superAdmin` target included. The failure is `RoleRankForbiddenException` (403, `50504`).
 - No actor edits the role they hold or its policies (`RoleSelfForbiddenException`, 403, `50505`).
 - A role that users hold cannot be deleted (`RoleUsedException`, 409, `50503`).
-- A blocked user is never touched by an admin write: a status change, a password update, an MFA reset, a session revoke (one or all), and a device removal answer `UserBlockedInvalidException` (400, `51006`).
+- No admin action on the account touches a blocked user: a status change, a password update, an MFA reset, a session revoke (one or all), and a device removal answer `UserBlockedInvalidException` (400, `51006`). An admin ownership transfer moves a workspace away from a blocked user.
 
 No admin route changes the role of an existing user. A role is assigned when the user is created.
 
@@ -180,6 +180,7 @@ Policies belong to admin-type roles:
 `@WorkspaceProtected(...roles)` selects the active workspace from the `x-workspace-id` header and loads the caller's membership. `@ProjectProtected(...roles)` selects a project of that workspace from the `:projectId` route parameter and loads the caller's project membership.
 
 - With roles listed, the member's role is in the list. A workspace member with the role `owner` always passes a workspace role list.
+- The workspace guard passes the `owner` of a [personal workspace][ref-doc-workspace-personal], and the leave, ownership transfer, and delete use cases then refuse that owner with `WorkspacePersonalForbiddenException` (403, `51627`).
 - On `@ProjectProtected(...roles)` with roles listed, a workspace member with the role `owner` or `admin` (`EnumWorkspaceMemberRole`, not the role type `admin`) passes without a project membership row. With no roles, a project membership row is required.
 - The project check in `ProjectMemberService.validateProjectGuard` (`src/modules/project/services/project.member.service.ts`) applies the bypass and then the membership rules:
 
@@ -215,6 +216,7 @@ The fields each audience reads and writes on a resource are in [Field Access Ref
 [ref-doc-concept-request-pipeline]: request-pipeline.md#guards
 [ref-doc-concept-security]: security.md#rate-limiting
 [ref-doc-workspace]: workspace.md
+[ref-doc-workspace-personal]: workspace.md#personal-workspace
 [ref-doc-project]: project.md
 [ref-doc-feature-flag]: feature-flag.md
 [ref-doc-guide-route-protection]: ../guides/route-protection.md

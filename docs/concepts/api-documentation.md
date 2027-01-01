@@ -44,7 +44,7 @@ flowchart TB
 ```
 
 - The document is built from metadata that the runtime decorators of a route already carry and from the zod schemas that validate and serialize the route.
-- A route that works documents itself: a decorator that mounts a guard, an interceptor, or a pipe also publishes the errors that component can raise.
+- A decorator that mounts a guard or an interceptor also publishes the errors that component can raise.
 - The document is the route list of the API. No page of these docs repeats it.
 - The document is built only when `app.env` is not `production`. In production the `/docs` UI and the JSON route do not exist, and the boot writes no `generated/swagger.json`.
 
@@ -53,11 +53,11 @@ flowchart TB
 OpenAPI rides on the decorators a route already needs, so a route has no separate documentation file.
 
 - `@Doc` is the one decorator a controller method adds for documentation. Its options are `summary`, `description`, `operation` (the operation id), `deprecated`, and `errors`. It also sets the three optional inbound headers (`x-custom-lang`, `x-request-id`, and `x-correlation-id`) and the global kit errors.
-- `DocErrors` takes `IDocResponseEntry` entries and emits the error responses they describe. Kit decorators call it with their own constants, and a controller calls it for none.
+- `DocErrors` takes `IDocResponseEntry` entries and emits the responses they describe. The response and `*Protected` decorators call it with their own error constants, and a controller calls it for none.
 - `@Response`, `@ResponsePagination`, and `@ResponseFile` publish the success response and the errors of their own interceptor.
-- Each `*Protected` decorator publishes the errors of the guard it mounts, and a decorator that reads a credential also publishes its security scheme. `@RequestThrottleProtected` publishes no entry of its own: its 429 is part of the global errors of `@Doc`.
+- Each `*Protected` decorator publishes the errors of the guard it mounts. The API key and JWT decorators also publish their security scheme. The social login decorators publish none. `@RequestThrottleProtected` publishes no entry of its own: its 429 is part of the global errors of `@Doc`.
 
-An entry holds the `httpStatus`, the application `statusCode`, the message path, and an optional `schema` for `data` and an optional `baseSchema` for the envelope (`src/common/doc/interfaces/doc.interface.ts`). Every set of entries is a data constant in the `constants/` folder of its owner, named `<Decorator>DocErrors`, the `@Doc` set being `DocGlobalErrors`.
+An entry holds the `httpStatus`, the application `statusCode`, the message path, and an optional `schema` for `data` and an optional `baseSchema` for the envelope (`src/common/doc/interfaces/doc.interface.ts`). Every set of error entries is a data constant in the `constants/` folder of its owner, named `<Decorator>DocErrors`, the `@Doc` set being `DocGlobalErrors`.
 
 This is the entry shape (`src/common/doc/interfaces/doc.interface.ts`):
 
@@ -76,14 +76,15 @@ export interface IDocResponseEntry<T = unknown> {
 Each part of a route has one source.
 
 - The body, the path params, and the query come from the zod schema bound on `@Body`, `@Param`, and `@Query`.
-- A path param that only a guard reads comes from the `*Protected` decorator that mounts the guard.
+- A path param or header that a guard requires and no handler binds comes from the `*Protected` decorator that mounts the guard: `@ProjectProtected` publishes the `projectId` path param, and `@WorkspaceProtected` publishes the required `x-workspace-id` header.
+- `@FeatureFlagProtected` publishes no `x-anonymous-id` header, which is optional.
 - The operation summary and description come from `@Doc`.
 - The success envelope and `data` come from `@Response`, `@ResponsePagination`, or `@ResponseFile`.
 - The list query (page, cursor, `perPage`, `search`, `orderBy`, and filters) comes from the list schema on `@Query`, built from the pagination base schemas.
 - The authentication and guard errors come from the `*Protected` decorators.
 - The errors every request can raise come from `@Doc`. An error only one route's use case throws is not in the document.
 
-- A hand-written schema object beside a zod schema is a mirror that drifts, so the schema is the only source of a field.
+- The zod schema is the only source of a field. No hand-written schema object sits beside it.
 - The security schemes are `accessToken`, `refreshToken`, and `xApiKey`. Each name is a module enum member or constant shared by the decorator and `src/swagger.ts`, and the API key scheme reads the `x-api-key` header.
 - `@ResponsePagination` publishes no query parameters. The list schema on `@Query` does.
 
@@ -96,8 +97,8 @@ One error has one source, decided by where its exception lives and what raises i
 - An error raised by a guard or an auth strategy of a module belongs to the matching `*Protected` or auth decorator.
 - `IDocOptions.errors` takes entries for a custom error a flow adds. No controller passes it, and a controller calls no `DocErrors`.
 
-- `DocGlobalErrors` holds the failures any route can answer: the unknown error, the request timeout, the validation error, the rate limit, the helper decryption, encryption-secret, and pattern-token errors, the missing schema and context errors, and the 503 answers of the kits (Redis, database, AWS, storage) (`src/common/doc/constants/doc.constant.ts`).
-- A decorator that mounts a different guard per argument takes one constant per branch.
+- `DocGlobalErrors` holds the failures any route can answer: the unknown error, the request timeout, the body parser's 413 (`RequestPayloadTooLargeException`) and 415 (`RequestUnsupportedMediaTypeException`), the validation error, the rate limit, the helper decryption, encryption-secret, and pattern-token errors, the missing schema and context errors, and the 503 answers of the kits (Redis, database, AWS, storage) (`src/common/doc/constants/doc.constant.ts`).
+- A decorator whose error set depends on its arguments takes one constant per branch, as `@WorkspaceProtected` and `@ProjectProtected` do with and without roles.
 - A `@Global()` module changes nothing here: its errors reach the document through a guard that gates them or through `DocErrors`.
 - When several entries share an HTTP status, the response carries one shared envelope schema and a named example per message path, so the document shows each code of that status. Entries repeated across decorators are merged by `httpStatus`, `statusCode`, and message path.
 - A `*Protected` decorator publishes the errors of the guard it mounts, the guard-missing exception included: the exception that guard throws when a guard below it stored nothing, such as `WorkspaceGuardMissingException`. A decorator does not inspect the other guards on the route.

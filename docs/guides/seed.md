@@ -47,7 +47,7 @@ Each task below is its own numbered list. Run the first task once on a fresh dat
     pnpm db:migrate
     ```
 
-2. Build the seed commands. They run from `dist/migration.js`, which only this script creates:
+2. Build the seed commands. They run from `dist/migration.js`, which this script builds:
 
     ```bash
     pnpm migration:build
@@ -59,7 +59,7 @@ Each task below is its own numbered list. Run the first task once on a fresh dat
     pnpm migration:seed
     ```
 
-    - Every seed is safe to run again. `apiKey`, `country`, `featureFlag`, `role`, `policy`, `termPolicy`, and `user` upsert on a unique key, and the update branch writes `updatedBy` only. `commonPassword` writes only the values that are missing, and `workspace` creates a personal workspace only for a seeded user who owns none.
+    - Every seed is safe to run again. `apiKey`, `country`, `featureFlag`, `role`, `policy`, and `user` upsert on a unique key, and the update branch writes `updatedBy`, which also moves `updatedAt`. `termPolicy` creates only the missing type and version pairs, `commonPassword` writes only the values that are missing, and `workspace` creates a personal workspace only for a seeded user who owns no live one.
     - A seed whose prerequisite is missing logs a warning, writes nothing, and exits 0. A seed that throws ends the run with exit code 1 and skips the seeds after it.
     - Each seed command ends by flushing the cache Redis, so a run of nine commands flushes nine times.
 
@@ -113,7 +113,7 @@ In the `apis` container, the schema push regenerates the client under `src/gener
     docker compose --env-file .env.docker --profile deps --profile apis exec apis pnpm migration:seed
     ```
 
-Either way, a seed that finds its row keeps it and writes `updatedBy` only, so a change to a seed data file reaches the database through this reset.
+Either way, a seed keeps each row it finds and changes at most its `updatedBy` and `updatedAt`, so a change to a seed data file reaches the database through this reset.
 
 ### Add a seed
 
@@ -228,9 +228,8 @@ Either way, a seed that finds its row keeps it and writes `updatedBy` only, so a
 
 What `remove()` deletes, per seed:
 
-- `apiKey`, `featureFlag`, `country`, `role`, `termPolicy`, and `commonPassword` delete every row of their models, seeded or not. `featureFlag` and `termPolicy` also delete their dependent rows.
-- `policy` deletes the rows of the roles it names.
-- `workspace` deletes only the seeded workspaces and their dependents.
+- `apiKey`, `featureFlag`, `country`, `role`, `policy`, `termPolicy`, and `commonPassword` delete every row of their models, seeded or not. `featureFlag` and `termPolicy` also delete their dependent rows.
+- `workspace` deletes every project member, workspace invite, join request, activity log, workspace member, project, and workspace, seeded or not, so it never belongs on a database that holds real data.
 - `user` deletes every user and every row that depends on a user, so it never belongs on a database that holds real data.
 - `templateEmailNotification` deletes the SES email templates of each notification kind. It is outside `pnpm migration:remove`.
 
@@ -240,7 +239,7 @@ What `remove()` deletes, per seed:
 2. Start the application and log in. With `APP_ENV=local` the `user` seed writes `superadmin@mail.com`, `admin@mail.com`, and `user@mail.com`, each with the password `aaAA@123`. In every other environment each new account gets a random password that the seed prints once, under `Generated user passwords, shown once:`.
 3. Each seeded user owns one personal workspace named `{username}'s workspace`, such as `superadmin's workspace`.
 4. A second `pnpm migration:seed` writes no new row.
-5. With the application running, the system API key from [Seeded rows][ref-doc-reference-database-api-key] reaches the database health check, which answers 200 with `database` as `up` in `data.details`, the body of [Check it works][ref-doc-installation-check]:
+5. With `APP_ENV=local` and the application running, the system API key from [Seeded rows][ref-doc-reference-database-api-key] reaches the database health check, which answers 200 with `database` as `up` in `data.details`, the body of [Check it works][ref-doc-installation-check]:
 
     ```bash
     curl -i -H 'x-api-key: local_UTDH0fuDMAbd1ZVnwnyrQJd8Q:qbp7LmCxYUTHFwKvHnxGW1aTyjSNU6ytN21etK89MaP2Dj2KZP' http://localhost:3000/api/system/health/database

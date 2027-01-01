@@ -43,7 +43,7 @@ A good fit when you are building:
 - MongoDB runs as a replica set because Prisma transactions need one: [Dependencies][ref-doc-dependencies].
 - Two Redis instances, the cache and the queue, are required: [Dependencies][ref-doc-dependencies].
 - Two S3-compatible buckets, one public and one private, and AWS SES are required. The seeds, uploads, and emails need the keys, buckets, and SES identity of your own cloud dev account: [Cloud setup][ref-doc-cloud-setup].
-- A random value in each storage and SES credential key lets the application boot, with `STORAGE_PUBLIC_BASE_URL` a URL without a trailing slash and each `EMAIL_*_ADDRESS` an email address. The seeds, uploads, and emails then fail.
+- A random value in each storage and SES credential key lets the application boot, with `STORAGE_PUBLIC_BASE_URL` a URL without a trailing slash and each `EMAIL_*_ADDRESS` an email address. A seed that writes to a bucket, an upload, and an email then fail.
 - Firebase, GitHub and Google login, and Sentry are optional, and an empty value leaves one off: [Integration triggers][ref-doc-integration-triggers].
 - A route carries only the protection decorators it needs, in a fixed order: [Decorator order][ref-doc-authorization].
 - Swagger is served at `/docs` outside production. The settings of a deployed environment: [Production][ref-doc-production].
@@ -73,18 +73,18 @@ You will get more out of this project if you already know:
 
 Versions this project expects:
 
-| Name           | Version                                      |
-| -------------- | -------------------------------------------- |
-| NestJS         | 12.6.x+                                      |
-| Node.js        | 26.13.x+                                     |
-| pnpm           | 12.10.x+                                     |
-| TypeScript     | 6.0.x+                                       |
-| Prisma         | 6.19.x+                                      |
-| MongoDB        | 8.0.x+ replica set (compose: `mongo:latest`) |
-| Redis          | 6.2.x+ (compose: `redis:latest`)             |
-| Git            | 2.39.x+                                      |
-| Docker         | 28.5.x+                                      |
-| Docker Compose | 2.40.x+                                      |
+| Name | Version |
+| --- | --- |
+| NestJS | 12.6.x+ |
+| Node.js | 26.13.x+ |
+| pnpm | 12.10.x+ |
+| TypeScript | 6.0.x+ |
+| Prisma | 6.19.x+ |
+| MongoDB | 8.0.x+ replica set (`docker-compose.yml` runs `mongo:latest`) |
+| Redis | 6.2.x+ (`docker-compose.yml` runs `redis:latest`) |
+| Git | 2.39.x+ |
+| Docker | 28.5.x+ |
+| Docker Compose | 2.40.x+ |
 
 See [package.json][ref-package-json] for the full list.
 
@@ -92,7 +92,7 @@ See [package.json][ref-package-json] for the full list.
 
 - Modular, component-based folder structure
 - Modular monolith: one deployable split by domain, running as several instances
-- Stateful authentication and authorization: every JWT is checked against its session row through a session cache ([Session][ref-doc-session])
+- Stateful authentication and authorization: an access token is checked against its session row through a session cache, and a refresh token against the row itself ([Session][ref-doc-session])
 - Repository Design Pattern
 - Twelve-Factor App practices
 - Native ESM
@@ -126,6 +126,8 @@ See [package.json][ref-package-json] for the full list.
 Every feature with its pages: [Features][ref-doc-features]. Every page by folder: [Documentation][ref-doc-readme].
 
 ## Quick Start
+
+Clone the repository, install the packages, generate the Prisma client and the package fields, and write the keys and `.env`:
 
 ```bash
 git clone https://github.com/andrechristikan/ack-nestjs-boilerplate && cd ack-nestjs-boilerplate

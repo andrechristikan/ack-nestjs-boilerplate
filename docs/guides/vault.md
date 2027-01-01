@@ -22,13 +22,13 @@ This guide shows how to run the bundled HashiCorp Vault, and move an env file th
 
 - [Vault][ref-doc-concept-vault]: how the containers, the key-value layout, the helpers, and a Vault that several hosts reach work
 - [Production][ref-doc-production]: where a release expects the env file that Vault renders, and the recommendation to run Vault as a network service
-- [TLS Guide][ref-doc-guide-tls]: the proxy and certificates a Vault TLS listener has in common with the application proxy
+- [TLS Guide][ref-doc-guide-tls]: the TLS proxy and certificates in front of the application
 - [Configuration Reference][ref-doc-reference-configuration]: the `DOCKER_*` variables Compose requires
 - [Commands Reference][ref-doc-reference-commands]: every `pnpm` script and Compose command
 
 ## Prerequisites
 
-- Docker with the Compose plugin, and Node.js 26.13.x+ and pnpm 12.10.x+ on the host: `vault:push` and `vault:pull` are pnpm scripts, and the helpers turn the env file into JSON with Node.js.
+- Docker with the Compose plugin, and Node.js 26.13.x+ and pnpm 12.10.x+ on the host: `vault:push` and `vault:pull` are pnpm scripts, and the helpers convert between the env file and JSON with Node.js.
 - The repository root as the working directory.
 - A `.env.docker` file holding the eleven variables `ci/docker-compose.yml` requires. Compose interpolates the whole file, so a command that names only the Vault services still stops on an empty required variable: [Compose variables][ref-doc-reference-configuration-compose].
 - An env file to store, such as the `.env` that `pnpm generate:secret --direct-insert` wrote.
@@ -59,17 +59,17 @@ Start Vault before you push, pull, or reset.
     pnpm vault:push development .env
     ```
 
-2. Pull the path back into an env file. The command overwrites the target file:
+2. Pull the path back into an env file. The command overwrites the target file with one `KEY=value` line per field, so comments in that file are lost:
 
     ```bash
     pnpm vault:pull development .env
     ```
 
-3. To change a value, edit the env file and run the push again. Every push replaces the whole path, so a key missing from the file is dropped from Vault.
+3. To change a value, edit the env file and run the push again. Every push replaces the whole path, so the current version of the secret holds no key that is missing from the file.
 
 ### Reset Vault
 
-1. Pull each environment's env file into a file of its own, because removing the volume deletes every path:
+1. Pull each environment's env file into a file of its own, because removing the volume deletes every path. This command saves `production`. Run it for each environment whose path holds a file:
 
     ```bash
     pnpm vault:pull production .env.production
@@ -95,14 +95,14 @@ Keep the volume and `generated/vault/init.json` together: deleting `init.json` w
 
 ## Check the result
 
-- The `vault` log ends with `entrypoint: vault unsealed and ready.` and the `vault-bootstrap` log ends with `bootstrap: done.`.
+- The `vault` log holds the line `entrypoint: vault unsealed and ready.` and the `vault-bootstrap` log ends with `bootstrap: done.`.
 - The push prints `vault:push: wrote ack-nestjs-boilerplate/development from .env`.
 - The pull prints `vault:pull: wrote .env (env=development)`, and the file is mode 600.
 - A pull of a path nothing was pushed to fails and prints the command that starts Vault and the `vault:push` command that fills the path.
 
 ## Related tasks
 
-- [Deploy the application][ref-doc-production-deploy]: where a release expects the env file on its host.
+- [Prerequisites on each instance][ref-doc-production-instance]: where a release expects the env file on its host.
 - [Vault as a network service][ref-doc-concept-vault-network]: what a Vault that several hosts reach needs.
 - [TLS Guide][ref-doc-guide-tls]: the proxy, certificates, and connection URLs of the application and its dependencies.
 
@@ -111,7 +111,7 @@ Keep the volume and `generated/vault/init.json` together: deleting `init.json` w
 [ref-doc-concept-vault]: ../concepts/vault.md
 [ref-doc-concept-vault-network]: ../concepts/vault.md#vault-as-a-network-service
 [ref-doc-production]: ../production.md
-[ref-doc-production-deploy]: ../production.md#deploy-the-application
+[ref-doc-production-instance]: ../production.md#prerequisites-on-each-instance
 [ref-doc-guide-tls]: tls.md
 [ref-doc-reference-configuration]: ../reference/configuration.md
 [ref-doc-reference-configuration-compose]: ../reference/configuration.md#compose-variables

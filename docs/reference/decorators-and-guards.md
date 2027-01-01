@@ -54,7 +54,7 @@ NestJS runs the guards of a method bottom-up: the decorator nearest the method r
 | 15 | `@HttpCode(HttpStatus.OK)` | the status of a `@Post` that creates no row |
 | 16 | `@Get`, `@Post`, `@Put`, `@Patch`, `@Delete` | the HTTP method, always last |
 
-Guards therefore run in this order: the API key, the JWT, the per-user throttle, the feature flag, the user, the workspace, the project, the role, the policy, and the term policy. Two global `APP_GUARD` throttle guards run before every route guard: `RequestThrottleDefaultGuard`, the per-IP default, and `RequestThrottleRouteGuard`, which reads the `{ route }` tier.
+Guards therefore run in this order: the API key, the JWT, the per-user throttle, the feature flag, the social login guard on a social login route, the user, the workspace, the project, the role, the policy, and the term policy. Two global `APP_GUARD` throttle guards run before every route guard: `RequestThrottleDefaultGuard`, the per-IP default, and `RequestThrottleRouteGuard`, which reads the `{ route }` tier.
 
 Placement rules:
 
@@ -84,7 +84,7 @@ Every `*Protected` decorator returns `applyDecorators(...)` and checks only its 
 
 - Guard: `AuthJwtAccessGuard`, over the Passport strategy `AuthJwtAccessStrategy`.
 - Arguments: none.
-- Reads: the `Authorization: Bearer` access token and its session ([Per-request check][ref-doc-concept-session-check]).
+- Reads: the `authorization: Bearer` access token and its session ([Per-request check][ref-doc-concept-session-check]).
 - Writes: `AuthJwtAccessContextStoreKey`, an `IAuthJwtAccessContext` (`userId`, `sessionId`, `deviceOwnershipId`, `loginWith`), and `RequestActorStoreKey`, the user id. It also sets the Sentry user to that id.
 - Rejects: `AuthJwtAccessTokenInvalidException` (401, `50800`), `SessionRevokedException` (401, `50401`), and `AuthProviderUnavailableException` (503, `50805`) for an unreachable JWKS endpoint.
 - Empty entry: none.
@@ -93,7 +93,7 @@ Every `*Protected` decorator returns `applyDecorators(...)` and checks only its 
 
 - Guard: `AuthJwtRefreshGuard`. It reads no session. Only the refresh route mounts it.
 - Arguments: none.
-- Reads: the `Authorization: Bearer` refresh token.
+- Reads: the `authorization: Bearer` refresh token.
 - Writes: `AuthJwtRefreshContextStoreKey`, an `IAuthJwtRefreshContext` (the access fields and the raw `token`), and `RequestActorStoreKey`. It also sets the Sentry user to the user id.
 - Rejects: `AuthJwtRefreshTokenInvalidException` (401, `50801`) and `AuthProviderUnavailableException` (503, `50805`).
 - Empty entry: none.
@@ -138,7 +138,7 @@ Every `*Protected` decorator returns `applyDecorators(...)` and checks only its 
 
 - Guard: `WorkspaceGuard`. It loads the workspace and the caller's member in one call.
 - Arguments: `EnumWorkspaceMemberRole` values. With none, a member row is required. With roles, the member's role is in the list, and an `owner` always passes.
-- Reads: `WorkspaceIdStoreKey`, the raw `x-workspace-id` header, and the user context.
+- Reads: `WorkspaceIdStoreKey`, the raw `x-workspace-id` header, and the user context. The decorator lists the header as required on the OpenAPI operation.
 - Writes: `WorkspaceContextStoreKey`, an `IWorkspaceContext` (`workspaceId`, `workspace`, `workspaceMember`).
 - Rejects: `WorkspaceHeaderMissingException` (400, `51621`), `WorkspaceNotFoundException` (404, `51600`) for a malformed id or a workspace that is not active, `WorkspaceMemberForbiddenException` (403, `51601`), and `WorkspaceRoleForbiddenException` (403, `51602`). `WorkspaceIdMiddleware` always writes the key, the header or `null`, so a missing header is a client error, not a misordered stack.
 - Empty entry: `UserGuardMissingException` (401, `51022`).
@@ -147,7 +147,7 @@ Every `*Protected` decorator returns `applyDecorators(...)` and checks only its 
 
 - Guard: `ProjectGuard`. It loads the project and the caller's project member in one call.
 - Arguments: `EnumProjectMemberRole` values. With none, a member row is required. With roles, a workspace `owner` or `admin` passes with the row or with `null`, and anyone else needs a row whose role is listed.
-- Reads: the `:projectId` route parameter, as it arrived, and the workspace context.
+- Reads: the `:projectId` route parameter, as it arrived, and the workspace context. The decorator lists `projectId` as a required path parameter on the OpenAPI operation.
 - Writes: `ProjectContextStoreKey`, an `IProjectContext` (`project`, and `projectMember`, which is the one nullable field).
 - Rejects: `ProjectNotFoundException` (404, `51700`), `ProjectMemberForbiddenException` (403, `51701`), and `ProjectRoleForbiddenException` (403, `51702`). A route with no `:projectId` answers `RequestContextMissingException` (500, `50304`).
 - Empty entry: `WorkspaceGuardMissingException` (403, `51622`).
@@ -205,7 +205,7 @@ A param decorator returns the context its module's guard or middleware wrote und
 
 ## Missing entries
 
-Each guard checks, at request time, the entry a guard running earlier wrote. An empty entry throws the guard-only exception of the missing subject, owned by that subject's module and shared by every guard that reads it. Identity subjects answer 401 and authorization subjects answer 403, for the guard-only exceptions of this table. The per-user throttle's empty actor is the exception and answers 500. Nothing checks the stack when the route is decorated, so a misordered stack boots and fails on every request.
+Each guard checks, at request time, the entry a guard running earlier wrote. An empty entry throws the guard-only exception of the missing subject, owned by that subject's module and shared by every guard that reads it. Identity subjects answer 401 and authorization subjects answer 403, for the guard-only exceptions of this table. The per-user throttle's empty actor is the exception and answers 500. Nothing checks the stack when the route is decorated, so a stack that leaves a guard without the entry it reads boots and fails on every request.
 
 | Guard | Reads | Throws when the entry is empty |
 | --- | --- | --- |

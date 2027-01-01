@@ -104,7 +104,7 @@ This guide shows how to write the request and response schemas of a route and bi
         });
     ```
 
-5. Create the response schema in `src/modules/<module>/dtos/<module>.dto.ts` where both directions share it, or in `src/modules/<module>/dtos/response/<module>.<noun>.response.dto.ts` for one only the response uses. Compose it from a base, and declare only the fields the audience of the route may read. A field left out never leaves the API. This is the role schema, the one step 7 binds (`src/modules/role/dtos/role.dto.ts`):
+5. Create the response schema in `src/modules/<module>/dtos/<module>.dto.ts` for a shape that other schemas build from or both directions share, or in `src/modules/<module>/dtos/response/<module>.<noun>.response.dto.ts` for one only the response uses. Compose it from a base, and declare only the fields the audience of the route may read. A field left out never leaves the API. This is the role schema, the one step 7 binds (`src/modules/role/dtos/role.dto.ts`):
 
     ```typescript
     export const RoleSchema = DatabaseResponseSchema.omit({
@@ -209,7 +209,7 @@ This guide shows how to write the request and response schemas of a route and bi
     return { data: created };
     ```
 
-11. Add a unit spec for each request schema in `test/unit/modules/<module>/dtos/request/<module>.<action>.request.dto.spec.ts`. It parses a valid payload and asserts that exactly the declared fields survive, then parses each invalid case and asserts the issue `path` and `code`. The spec of a response schema sits in `test/unit/modules/<module>/dtos/` and asserts that an undeclared key is stripped. These are the first valid case and the first invalid case of `test/unit/modules/role/dtos/request/role.update.request.dto.spec.ts`:
+11. Add a unit spec for each request schema in `test/unit/modules/<module>/dtos/request/<module>.<action>.request.dto.spec.ts`. It parses a valid payload and asserts that exactly the declared fields survive, then parses each invalid case and asserts the issue `path` and `code`. The spec of a response schema mirrors its source path under `test/unit/modules/<module>/dtos/` and asserts that an undeclared key is stripped. Both kinds also assert the `.meta()` of each field. These are the first valid case and the first invalid case of `test/unit/modules/role/dtos/request/role.update.request.dto.spec.ts`:
 
     ```typescript
     describe('RoleUpdateRequestSchema', () => {

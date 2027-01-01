@@ -176,7 +176,7 @@ Every action has the same entry: the `user` value, the `workspace` value, and th
 
 ## Actor and target pairs
 
-An action one user takes on another writes the actor row and, when the affected user is someone else, the target row. The actor row carries the affected user as `targetUserId`. The target row belongs to the affected user and carries `actorUserId`. `ByAdmin` names a platform admin on an admin-scope pair, and the workspace or project owner or admin on a workspace or project pair. On `workspaceInviteAccepted` the `targetUserId` is the inviter, and on `workspaceOwnershipRemovedByAdmin` it is the new owner.
+An action one user takes on another writes the actor row and, when the affected user is someone else, the target row. The actor row carries the affected user as `targetUserId`; the `adminUserImported` row carries `userCount`, and an invite row carries `targetUserId` only for an active account. The target row belongs to the affected user and carries `actorUserId`. `ByAdmin` names a platform admin on an admin-scope pair, and the workspace or project owner or admin on a workspace or project pair. On `workspaceInviteAccepted` the `targetUserId` is the inviter, and on `workspaceOwnershipRemovedByAdmin` it is the new owner.
 
 | Actor action | Target action | Affected user |
 | --- | --- | --- |
@@ -205,8 +205,9 @@ An action one user takes on another writes the actor row and, when the affected 
 - An action that appears in no row of the table writes one row: a self action such as `userDeviceRemoved` or `userLoginFailed`, or an admin action with no affected user such as `adminApiKeyCreated`.
 - A device login writes `userSessionRevokedByDeviceLogin` as a target row with no actor row, one per user whose live sessions it revoked. Its `createdBy` and `actorUserId` are the user who logged in on the device.
 - An invite actor row is written whether or not the email has an account, and the target row only when the email belongs to an active account other than the actor's.
+- An admin status update that revokes live sessions writes the `adminAllSessionsRevoked` pair beside the `adminUserStatusUpdated` pair.
 - An admin onboarding writes `userCreatedByAdmin` and `workspaceCreatedByAdmin` for each new user with `createdBy` set to the admin, and `adminUserCreated` or `adminUserImported` for the admin.
-- A sign-up with a free email writes `userSignedUp` and `userVerificationEmailSent`, and a social sign-up writes `userCreated`. Both write `workspaceCreated` for a personal workspace, or the `workspaceInviteAccepted` pair for an invite token, with the new user as `createdBy`. A sign-up with an email an account holds writes no entry.
+- A sign-up with a free email writes `userSignedUp` and `userVerificationEmailSent`, and a social sign-up, the first social login of an email, writes `userCreated`. Both write `workspaceCreated` for the new user's personal workspace, and an invite token adds the `workspaceInviteAccepted` pair for the inviting workspace, so an invited account has both groups. A social sign-up logs the new user in, so it also writes `userLoggedInWithGoogle` or `userLoggedInWithGithub`. The new user is the `createdBy` of every one of these rows. A sign-up with an email an account holds writes no entry.
 - `ActivityLogWorkspaceVolumeContract` lists fourteen target actions that the workspace volume metrics leave out: `workspaceMemberRoleUpdatedByAdmin`, `workspaceMemberRemovedByAdmin`, `workspaceOwnershipTransferredByOwner`, `workspaceOwnershipRemovedByAdmin`, `workspaceOwnershipTransferredByAdmin`, `workspaceJoinAcceptedByAdmin`, `workspaceJoinRejectedByAdmin`, `workspaceInviteAcceptedByInvitee`, `workspaceInviteCreatedByAdmin`, `workspaceInviteResentByAdmin`, `workspaceInviteRevokedByAdmin`, `projectMemberAssignedByAdmin`, `projectMemberRoleUpdatedByAdmin`, and `projectMemberRemovedByAdmin`.
 
 ## Metadata shapes
@@ -250,9 +251,9 @@ A schema is a strict zod object under `src/modules/activity-log/dtos/`. Metadata
 | `ipAddress` | From the request log, nullable |
 | `userAgent` | From the request log |
 | `geoLocation` | From the request log, nullable |
-| `metadata` | The validated metadata, `null` when empty |
+| `metadata` | The validated metadata, `null` when empty; a seeded row with no metadata holds an empty object |
 | `workspaceId` | Per the contract's `workspace` value, `null` for `none` |
-| `apiKeyId` | The `ApiKey` of the request that caused the entry, a job's included; the admin lists return it, and the shared lists return `null` on every row |
+| `apiKeyId` | The `ApiKey` of the request that caused the entry, a job's included, and `null` on a seeded row; the admin lists return it, and the shared lists return `null` on every row |
 | `createdAt` | The time the entry was recorded |
 
 <!-- REFERENCES -->

@@ -21,6 +21,7 @@ This page explains how the `feature-flag` module gates routes and code paths, fo
 - [Authorization][ref-doc-concept-authorization]: the guard pipeline in which the flag guard reads the actor id the JWT guard wrote
 - [Cache][ref-doc-concept-cache]: the read-through, lease, and invalidation the flag cache relies on
 - [Queue][ref-doc-concept-queue]: the outbox row an update adds so the `cache` queue deletes the flag's entry after the commit
+- [Logging][ref-doc-concept-logging-redaction]: the redaction that covers the anonymous identifier
 - [MFA][ref-doc-concept-mfa]: the factors the `mfa` flag and its sub-keys switch off
 - [Workspace][ref-doc-concept-workspace]: the module that reads the `workspace` flag's sub-keys where its behavior runs
 - [Feature Flag Guide][ref-doc-guide-feature-flag]: the steps that mount `@FeatureFlagProtected` on a route and read a sub-key from a service, as Evaluation describes
@@ -93,7 +94,7 @@ if (!anonymousId) {
 this.assertRollout(featureFlag.rolloutPercent, key, anonymousId);
 ```
 
-The guard reads and validates the header on every request, and the service uses it only for an anonymous caller. A value is valid when it is 1 to `featureFlag.anonymous.idMaxLength` characters of ASCII letters, digits, `-`, and `_` (`FeatureFlagAnonymousIdRegex`). An absent or invalid value is treated as no identifier and never reaches the hash, a log, or a cache key. An anonymous caller below 100 with no valid identifier is refused.
+The guard reads and validates the header on every request, and the service uses it only for an anonymous caller. A value is valid when it is 1 to `featureFlag.anonymous.idMaxLength` characters of ASCII letters, digits, `-`, and `_` (`FeatureFlagAnonymousIdRegex`). An absent or invalid value is treated as no identifier and never reaches the hash, a log, or a cache key. An anonymous caller below 100 with no valid identifier is refused. The access log and Sentry payloads redact the `x-anonymous-id` header ([Redaction][ref-doc-concept-logging-redaction]).
 
 ### Sub-keys
 
@@ -107,7 +108,7 @@ A service reads a number before its use case opens the transaction.
 
 ### The `mfa` flag
 
-It is the one flag that also switches a security control. With it off, or with a method's sub-key off, a stored factor is neither offered nor accepted, and a user with no factor left that applies logs in with no MFA challenge, as an account that never enrolled a factor, so turning MFA off stops challenging users who already enrolled ([MFA][ref-doc-concept-mfa]).
+It is the one flag that also switches a security control. With it off, or with a method's sub-key off, a stored factor is neither offered nor accepted as a second factor, and a user with no factor left that applies logs in with no MFA challenge, as an account that never enrolled a factor, so turning MFA off stops challenging users who already enrolled ([MFA][ref-doc-concept-mfa]). Passkey login is not a second factor: `loginWithPasskey` alone gates it.
 
 ## Targeting
 
@@ -180,6 +181,7 @@ The key salts the hash, so the buckets of two flags are independent: a user insi
 [ref-doc-concept-cache-invalidation]: cache.md#invalidation-through-the-outbox
 [ref-doc-concept-queue]: queue.md
 [ref-doc-concept-mfa]: mfa.md
+[ref-doc-concept-logging-redaction]: logging.md#redaction
 [ref-doc-concept-workspace]: workspace.md
 [ref-doc-guide-feature-flag]: ../guides/feature-flag.md
 [ref-doc-reference-decorators-and-guards-order]: ../reference/decorators-and-guards.md#decorator-order
