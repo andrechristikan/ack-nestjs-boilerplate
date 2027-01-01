@@ -118,26 +118,8 @@ export class MigrationPolicySeed
     async remove(): Promise<void> {
         this.logger.log('Removing back Policies...');
 
-        const roleNames = this.rolePolicies.map(rolePolicy => rolePolicy.role);
-        const roles = await this.databaseService.client.role.findMany({
-            where: {
-                name: {
-                    in: roleNames,
-                },
-            },
-            select: {
-                id: true,
-            },
-        });
-
         try {
-            await this.databaseService.client.policy.deleteMany({
-                where: {
-                    roleId: {
-                        in: roles.map(role => role.id),
-                    },
-                },
-            });
+            await this.databaseService.client.policy.deleteMany({});
         } catch (error: unknown) {
             if (error instanceof AppBaseException) {
                 throw error;

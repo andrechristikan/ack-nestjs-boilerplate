@@ -34,6 +34,8 @@ export class WorkspaceTransferOwnershipUseCase implements IAppUseCase<
         workspaceContext: IWorkspaceContext,
         { targetUserId }: WorkspaceTransferOwnershipRequestDto
     ): Promise<IResponseReturn<void>> {
+        this.workspaceService.assertNotPersonal(workspaceContext.workspace);
+
         const workspaceId = workspaceContext.workspace.id;
         const actorMember = workspaceContext.workspaceMember;
         const [targetMember] = await Promise.all([

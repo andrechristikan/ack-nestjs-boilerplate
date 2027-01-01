@@ -62,7 +62,7 @@ export class UserRegistrationService {
             cookies,
             marketing,
         }: IUserRegistration,
-        { roleId, workspaceContext }: IUserRegistrationResolved
+        { roleId, workspace, invite }: IUserRegistrationResolved
     ): Promise<IUserRegistrationPrepared> {
         const userId = this.databaseUtil.createId();
         const createdAt = this.helperDateService.now();
@@ -102,7 +102,8 @@ export class UserRegistrationService {
                     isUsed: false,
                 },
                 login: null,
-                workspaceContext,
+                workspace,
+                invite,
                 createdAt,
                 createdBy: userId,
             },
@@ -121,7 +122,7 @@ export class UserRegistrationService {
             cookies,
             marketing,
         }: IUserLoginSocial,
-        { roleId, workspaceContext }: IUserRegistrationResolved,
+        { roleId, workspace, invite }: IUserRegistrationResolved,
         login: IUserCreateLogin
     ): IUserCreateWithWorkspaceInput {
         const userId = this.databaseUtil.createId();
@@ -149,7 +150,8 @@ export class UserRegistrationService {
             passwordHistoryType: UserCreateContract.social.passwordHistoryType,
             verification: null,
             login,
-            workspaceContext,
+            workspace,
+            invite,
             createdAt,
             createdBy: userId,
         };

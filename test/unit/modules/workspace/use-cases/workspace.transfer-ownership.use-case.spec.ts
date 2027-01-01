@@ -9,6 +9,7 @@ import type { WorkspaceMember } from '@generated/prisma-client/client';
 import { EnumWorkspaceStatusCodeError } from '@modules/workspace/enums/workspace.status-code.enum';
 import { WorkspaceCapReachedException } from '@modules/workspace/exceptions/workspace.cap-reached.exception';
 import { WorkspaceMemberPeerForbiddenException } from '@modules/workspace/exceptions/workspace.member-peer-forbidden.exception';
+import { WorkspacePersonalForbiddenException } from '@modules/workspace/exceptions/workspace.personal-forbidden.exception';
 import { WorkspaceSelfTransferException } from '@modules/workspace/exceptions/workspace.self-transfer.exception';
 import type { WorkspaceTransferOwnershipRequestDto } from '@modules/workspace/dtos/request/workspace.transfer-ownership.request.dto';
 import { WorkspaceMemberService } from '@modules/workspace/services/workspace.member.service';
@@ -118,6 +119,44 @@ describe('WorkspaceTransferOwnershipUseCase', () => {
                 member,
                 targetMember
             );
+        });
+
+        it('checks the workspace of the context for the personal mark', async () => {
+            await useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                workspaceContext,
+                body
+            );
+
+            expect(workspaceService.assertNotPersonal).toHaveBeenCalledWith(
+                workspaceContext.workspace
+            );
+        });
+
+        it('throws the personal workspace refusal before any read and opens no transaction', async () => {
+            const refusal = new WorkspacePersonalForbiddenException();
+            workspaceService.assertNotPersonal.mockImplementation(() => {
+                throw refusal;
+            });
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    workspaceContext,
+                    body
+                )
+            ).rejects.toBe(refusal);
+            expect(
+                workspaceMemberService.getTransferTarget
+            ).not.toHaveBeenCalled();
+            expect(
+                workspaceService.assertOwnedCapAvailable
+            ).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
         it('starts the target cap check while the target read is still pending', async () => {

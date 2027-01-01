@@ -9,12 +9,11 @@ import type { IActivityLogInput } from '@modules/activity-log/interfaces/activit
 import type { IPasswordHistoryCreate } from '@modules/password-history/interfaces/password-history.interface';
 import type { ITermPolicyAcceptanceCreate } from '@modules/term-policy/interfaces/term-policy.interface';
 import { UserTermPolicyContract } from '@modules/user/contracts/user.term-policy.contract';
-import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enum';
 import type { IUserCreateActivity } from '@modules/user/interfaces/user.create.interface';
 import type {
     IUserCreateContract,
     IUserCreateWithWorkspaceInput,
-    IUserCreateWorkspaceContext,
+    IUserCreateWorkspaceInvite,
     IUserCreateWorkspacePersonal,
 } from '@modules/user/interfaces/user.interface';
 import { Injectable } from '@nestjs/common';
@@ -57,7 +56,8 @@ export class UserCreateUtil {
             userId,
             createdAt,
             createdBy,
-            workspaceContext,
+            workspace,
+            invite,
         }: IUserCreateWithWorkspaceInput
     ): IUserCreateActivity[] {
         const activities: IUserCreateActivity[] = [
@@ -82,33 +82,30 @@ export class UserCreateUtil {
             });
         }
 
-        if (
-            workspaceContext.type ===
-            EnumUserCreateWorkspaceContextType.personal
-        ) {
-            activities.push({
-                action: personalWorkspaceAction,
-                userId,
-                workspaceId: workspaceContext.workspaceId,
-                createdBy,
-                metadata: logsActingAdmin ? { actorUserId: createdBy } : {},
-            });
+        activities.push({
+            action: personalWorkspaceAction,
+            userId,
+            workspaceId: workspace.workspaceId,
+            createdBy,
+            metadata: logsActingAdmin ? { actorUserId: createdBy } : {},
+        });
 
+        if (invite === null) {
             return activities;
         }
 
         activities.push({
             action: EnumActivityLogAction.workspaceInviteAccepted,
             userId,
-            workspaceId: workspaceContext.workspaceId,
+            workspaceId: invite.workspaceId,
             createdBy,
-            metadata: { targetUserId: workspaceContext.invitedByUserId },
+            metadata: { targetUserId: invite.invitedByUserId },
         });
-        if (workspaceContext.invitedByUserId !== userId) {
+        if (invite.invitedByUserId !== userId) {
             activities.push({
                 action: EnumActivityLogAction.workspaceInviteAcceptedByInvitee,
-                userId: workspaceContext.invitedByUserId,
-                workspaceId: workspaceContext.workspaceId,
+                userId: invite.invitedByUserId,
+                workspaceId: invite.workspaceId,
                 createdBy: userId,
                 metadata: { actorUserId: userId },
             });
@@ -117,7 +114,7 @@ export class UserCreateUtil {
         return activities;
     }
 
-    buildPersonalWorkspaceContexts(
+    buildPersonalWorkspaces(
         usernames: string[]
     ): IUserCreateWorkspacePersonal[] {
         return usernames.map(username => {
@@ -128,13 +125,12 @@ export class UserCreateUtil {
                     this.slugMaxLength,
                     this.slugMaxAttempts
                 );
-            const name = this.personalNamePattern.replace(
-                '{username}',
-                () => username
+            const name = this.helperStringService.fillPattern(
+                this.personalNamePattern,
+                { username }
             );
 
             return {
-                type: EnumUserCreateWorkspaceContextType.personal,
                 workspaceId,
                 slugCandidates,
                 name,
@@ -142,20 +138,14 @@ export class UserCreateUtil {
         });
     }
 
-    buildSignUpWorkspaceContext(
-        invite: WorkspaceInvite | null,
-        username: string
-    ): IUserCreateWorkspaceContext {
+    buildInvite(
+        invite: WorkspaceInvite | null
+    ): IUserCreateWorkspaceInvite | null {
         if (invite === null) {
-            const personalContexts = this.buildPersonalWorkspaceContexts([
-                username,
-            ]);
-
-            return personalContexts[0]!;
+            return null;
         }
 
         return {
-            type: EnumUserCreateWorkspaceContextType.invite,
             workspaceId: invite.workspaceId,
             workspaceInviteId: invite.id,
             invitedByUserId: invite.invitedByUserId,

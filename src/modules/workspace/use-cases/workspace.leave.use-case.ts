@@ -34,7 +34,10 @@ export class WorkspaceLeaveUseCase implements IAppUseCase<
         workspaceContext: IWorkspaceContext
     ): Promise<IResponseReturn<void>> {
         const member = workspaceContext.workspaceMember;
-        this.workspaceMemberService.assertLeavable(member);
+        this.workspaceMemberService.assertLeavable(
+            workspaceContext.workspace,
+            member
+        );
 
         await this.databaseService.withTransaction(async tx => {
             const left = await this.workspaceMemberService.leaveWorkspaceInTx(

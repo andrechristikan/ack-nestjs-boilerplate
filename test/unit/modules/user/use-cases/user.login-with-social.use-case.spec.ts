@@ -69,7 +69,6 @@ import { UserRegistrationService } from '@modules/user/services/user.registratio
 import { UserService } from '@modules/user/services/user.service';
 import { UserSocialService } from '@modules/user/services/user.social.service';
 import type { UserCreateSocialRequestDto } from '@modules/user/dtos/request/user.create-social.request.dto';
-import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enum';
 import { UserEmailExistException } from '@modules/user/exceptions/user.email-exist.exception';
 import { UserNotFoundException } from '@modules/user/exceptions/user.not-found.exception';
 import { UserUsernameExistException } from '@modules/user/exceptions/user.username-exist.exception';
@@ -250,14 +249,12 @@ describe('UserLoginWithSocialUseCase', () => {
         updatedAt: new Date('2026-01-01T00:00:00.000Z'),
         updatedBy: null,
     };
-    const personalContext: IUserCreateWorkspacePersonal = {
-        type: EnumUserCreateWorkspaceContextType.personal,
+    const personalWorkspace: IUserCreateWorkspacePersonal = {
         workspaceId: 'workspace-bramble',
         slugCandidates: ['w-bramble', 'w-bramble-b'],
         name: "bramble2fox's Workspace",
     };
-    const inviteContext: IUserCreateWorkspaceInvite = {
-        type: EnumUserCreateWorkspaceContextType.invite,
+    const builtInvite: IUserCreateWorkspaceInvite = {
         workspaceId: 'workspace-invite',
         workspaceInviteId: 'invite-bramble',
         invitedByUserId: 'user-inviter',
@@ -297,13 +294,14 @@ describe('UserLoginWithSocialUseCase', () => {
             isUsed: false,
         },
         login: null,
-        workspaceContext: personalContext,
+        workspace: personalWorkspace,
+        invite: null,
         createdAt: new Date('2026-03-01T00:00:00.000Z'),
         createdBy: 'user-bramble',
     };
     const inviteInput: IUserCreateWithWorkspaceInput = {
         ...input,
-        workspaceContext: inviteContext,
+        invite: builtInvite,
     };
     const acceptanceEntry: ITermPolicyAcceptanceCreate = {
         userId: 'user-bramble',
@@ -655,7 +653,11 @@ describe('UserLoginWithSocialUseCase', () => {
                 'bramble@example.com',
                 EnumUserSocialProvider.socialGoogle,
                 social,
-                { roleId: 'role-bramble', workspaceContext: personalContext },
+                {
+                    roleId: 'role-bramble',
+                    workspace: personalWorkspace,
+                    invite: null,
+                },
                 {
                     loginAt: now,
                     ipAddress: requestContext.requestLog.ipAddress,
@@ -981,6 +983,39 @@ describe('UserLoginWithSocialUseCase', () => {
             ).toHaveBeenCalledWith(null, EnumUserSocialProvider.socialGithub);
         });
 
+        it('creates the personal workspace and accepts the invite on the same tx for an invited first login', async () => {
+            workspaceInviteService.getSignUpInvite.mockResolvedValue(invite);
+            userRegistrationService.buildSocialCreate.mockImplementation(
+                (_email, _loginWith, _loginSocial, resolved) => ({
+                    ...input,
+                    ...resolved,
+                })
+            );
+
+            await useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                EnumUserSocialProvider.socialGoogle,
+                { ...dto, inviteToken: 'invite-bramble' }
+            );
+
+            expect(
+                workspaceService.createOwnedForUsersInTx
+            ).toHaveBeenCalledWith(tx, [
+                {
+                    userId: 'user-bramble',
+                    workspaceId: 'workspace-bramble',
+                    name: "bramble2fox's Workspace",
+                    slug: 'w-bramble',
+                },
+            ]);
+            expect(
+                workspaceInviteService.acceptOnSignUpInTx
+            ).toHaveBeenCalledWith(tx, 'user-bramble', builtInvite);
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+        });
+
         it('creates a new invited user, joins the workspace, and issues tokens', async () => {
             workspaceInviteService.getSignUpInvite.mockResolvedValue(invite);
             userRegistrationService.buildSocialCreate.mockReturnValue(
@@ -1002,7 +1037,7 @@ describe('UserLoginWithSocialUseCase', () => {
 
             expect(
                 workspaceInviteService.acceptOnSignUpInTx
-            ).toHaveBeenCalledWith(tx, 'user-bramble', inviteContext);
+            ).toHaveBeenCalledWith(tx, 'user-bramble', builtInvite);
             expect(projectMemberService.createInTx).toHaveBeenCalledWith(
                 tx,
                 'project-bramble',
@@ -1091,7 +1126,11 @@ describe('UserLoginWithSocialUseCase', () => {
                     name: null,
                     inviteToken: 'invite-bramble',
                 }),
-                { roleId: 'role-bramble', workspaceContext: inviteContext },
+                {
+                    roleId: 'role-bramble',
+                    workspace: personalWorkspace,
+                    invite: builtInvite,
+                },
                 expect.objectContaining({
                     loginWith: EnumUserLoginWith.socialGoogle,
                 })
@@ -1537,10 +1576,17 @@ describe('UserLoginWithSocialUseCase', () => {
             );
             expect(
                 workspaceService.createOwnedForUsersInTx
-            ).toHaveBeenCalledWith(tx, []);
+            ).toHaveBeenCalledWith(tx, [
+                {
+                    userId: 'user-bramble',
+                    workspaceId: 'workspace-bramble',
+                    name: "bramble2fox's Workspace",
+                    slug: 'w-bramble',
+                },
+            ]);
             expect(
                 workspaceInviteService.acceptOnSignUpInTx
-            ).toHaveBeenCalledWith(tx, 'user-bramble', inviteContext);
+            ).toHaveBeenCalledWith(tx, 'user-bramble', builtInvite);
             expect(projectMemberService.createInTx).toHaveBeenCalledWith(
                 tx,
                 'project-bramble',
@@ -1585,6 +1631,7 @@ describe('UserLoginWithSocialUseCase', () => {
             );
             expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
                 welcomeSocialEffect,
+                entryEffect,
                 entryEffect,
                 entryEffect,
                 entryEffect,
@@ -1688,8 +1735,8 @@ describe('UserLoginWithSocialUseCase', () => {
         it('creates the project membership only when the invite carries a project and role', async () => {
             userRegistrationService.buildSocialCreate.mockReturnValue({
                 ...inviteInput,
-                workspaceContext: {
-                    ...inviteContext,
+                invite: {
+                    ...builtInvite,
                     projectId: null,
                     projectMemberRole: null,
                 },
@@ -1789,35 +1836,45 @@ describe('UserLoginWithSocialUseCase', () => {
             expect(userService.createInTx).not.toHaveBeenCalled();
         });
 
-        it('retries with the next slug candidate after a slug collision and commits', async () => {
-            userRegistrationService.buildSocialCreate.mockReturnValue(input);
-            const collision = new WorkspaceSlugAlreadyExistsException();
-            databaseService.withTransaction
-                .mockRejectedValueOnce(collision)
-                .mockImplementationOnce(async fn => fn(tx) as never);
+        it.each([
+            ['an uninvited', input],
+            ['an invited', inviteInput],
+        ])(
+            'retries %s first login with the next slug candidate after a slug collision and commits',
+            async (_label, createInput) => {
+                userRegistrationService.buildSocialCreate.mockReturnValue(
+                    createInput
+                );
+                const collision = new WorkspaceSlugAlreadyExistsException();
+                databaseService.withTransaction
+                    .mockRejectedValueOnce(collision)
+                    .mockImplementationOnce(async fn => fn(tx) as never);
 
-            await useCase['signUpWithSocial'](
-                requestContext,
-                apiKeyContext,
-                authContext,
-                'bramble@example.com',
-                EnumUserSocialProvider.socialGoogle,
-                social,
-                now
-            );
+                await useCase['signUpWithSocial'](
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    'bramble@example.com',
+                    EnumUserSocialProvider.socialGoogle,
+                    social,
+                    now
+                );
 
-            expect(databaseService.withTransaction).toHaveBeenCalledTimes(2);
-            expect(
-                workspaceService.createOwnedForUsersInTx
-            ).toHaveBeenLastCalledWith(tx, [
-                {
-                    userId: 'user-bramble',
-                    workspaceId: 'workspace-bramble',
-                    name: "bramble2fox's Workspace",
-                    slug: 'w-bramble-b',
-                },
-            ]);
-        });
+                expect(databaseService.withTransaction).toHaveBeenCalledTimes(
+                    2
+                );
+                expect(
+                    workspaceService.createOwnedForUsersInTx
+                ).toHaveBeenLastCalledWith(tx, [
+                    {
+                        userId: 'user-bramble',
+                        workspaceId: 'workspace-bramble',
+                        name: "bramble2fox's Workspace",
+                        slug: 'w-bramble-b',
+                    },
+                ]);
+            }
+        );
 
         it('throws AppUnknownException carrying the last collision when every slug candidate collides', async () => {
             userRegistrationService.buildSocialCreate.mockReturnValue(input);

@@ -18,6 +18,7 @@ import type {
     WorkspaceJoinRequestWithUserRecipientInclude,
     WorkspaceMemberWithUserRecipientInclude,
     WorkspaceMemberWithUserStateInclude,
+    WorkspaceRefSelect,
 } from '@modules/workspace/constants/workspace.constant';
 import type {
     IUserMember,
@@ -25,6 +26,10 @@ import type {
 } from '@modules/user/interfaces/user.interface';
 import { EnumWorkspaceInviteExpiry } from '@modules/workspace/enums/workspace.enum';
 import type { EnumWorkspaceProcess } from '@modules/workspace/enums/workspace.enum';
+
+export type IWorkspaceRef = Prisma.WorkspaceGetPayload<{
+    select: typeof WorkspaceRefSelect;
+}>;
 
 export interface IWorkspaceContext {
     workspaceId: string;
@@ -59,9 +64,13 @@ export type IWorkspaceTransferMember = Prisma.WorkspaceMemberGetPayload<{
     include: typeof WorkspaceMemberWithUserStateInclude;
 }>;
 
-export interface IWorkspaceTransfer {
+export interface IWorkspaceOwnerSwap {
     ownerMember: WorkspaceMember;
     targetMember: WorkspaceMember;
+}
+
+export interface IWorkspaceTransfer extends IWorkspaceOwnerSwap {
+    isPersonal: boolean;
 }
 
 export type IWorkspaceWithTransferMembers = Workspace & {
@@ -121,6 +130,7 @@ export interface IWorkspaceOwnedUser {
 
 export interface IWorkspaceOwned {
     workspaceId: string;
+    isPersonal: boolean;
     hasOtherMembers: boolean;
 }
 

@@ -11,9 +11,6 @@ import {
 } from '@modules/user/constants/user.constant';
 
 /** @public */
-export const WorkspaceIdHeaderName = 'x-workspace-id';
-
-/** @public */
 export const WorkspaceRoleMetaKey = 'WorkspaceRoleMetaKey';
 
 /** @public */
@@ -31,6 +28,7 @@ export const WorkspaceInvitePreviewInclude = {
 /** @public */
 export const WorkspaceRefSelect = {
     id: true,
+    isPersonal: true,
 } satisfies Prisma.WorkspaceSelect;
 
 /** @public */

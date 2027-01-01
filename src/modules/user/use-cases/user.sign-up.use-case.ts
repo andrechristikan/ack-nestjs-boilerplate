@@ -23,7 +23,6 @@ import { UserTermPolicyContract } from '@modules/user/contracts/user.term-policy
 import { UserRegistrationService } from '@modules/user/services/user.registration.service';
 import { UserService } from '@modules/user/services/user.service';
 import type { UserSignUpRequestDto } from '@modules/user/dtos/request/user.sign-up.request.dto';
-import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enum';
 import type {
     IUserCreateWithWorkspaceInput,
     IUserRegistration,
@@ -94,7 +93,7 @@ export class UserSignUpUseCase implements IAppUseCase<
         const passwordHistories =
             this.userCreateUtil.buildPasswordHistoryEntries(inputs);
         const userIds = inputs.map(({ userId }) => userId);
-        const workspaceContext = input.workspaceContext;
+        const invite = input.invite;
 
         let collision: WorkspaceSlugAlreadyExistsException | null = null;
 
@@ -126,14 +125,11 @@ export class UserSignUpUseCase implements IAppUseCase<
                             ownedUsers
                         );
 
-                        if (
-                            workspaceContext.type ===
-                            EnumUserCreateWorkspaceContextType.invite
-                        ) {
+                        if (invite !== null) {
                             await this.workspaceInviteService.acceptOnSignUpInTx(
                                 tx,
                                 input.userId,
-                                workspaceContext
+                                invite
                             );
                         }
 
@@ -142,17 +138,12 @@ export class UserSignUpUseCase implements IAppUseCase<
                             termPolicyRefs,
                             termPolicyAcceptances
                         );
-                        if (
-                            workspaceContext.type ===
-                                EnumUserCreateWorkspaceContextType.invite &&
-                            workspaceContext.projectId &&
-                            workspaceContext.projectMemberRole
-                        ) {
+                        if (invite?.projectId && invite.projectMemberRole) {
                             await this.projectMemberService.createInTx(
                                 tx,
-                                workspaceContext.projectId,
+                                invite.projectId,
                                 input.userId,
-                                workspaceContext.projectMemberRole,
+                                invite.projectMemberRole,
                                 input.userId
                             );
                         }
@@ -260,7 +251,7 @@ export class UserSignUpUseCase implements IAppUseCase<
                 signUp.cookies,
                 signUp.marketing
             );
-        const [invite, role, account, usernameCheck, termPolicyRefs] =
+        const [signUpInvite, role, account, usernameCheck, termPolicyRefs] =
             await Promise.all([
                 this.workspaceInviteService.getSignUpInvite(
                     signUp.inviteToken,
@@ -279,17 +270,18 @@ export class UserSignUpUseCase implements IAppUseCase<
                     contextWords
                 ),
             ]);
-        const workspaceContext =
-            this.userCreateUtil.buildSignUpWorkspaceContext(
-                invite,
-                signUp.username
-            );
+        const invite = this.userCreateUtil.buildInvite(signUpInvite);
+        const workspaces = this.userCreateUtil.buildPersonalWorkspaces([
+            signUp.username,
+        ]);
+        const workspace = workspaces[0]!;
         this.userService.assertUsernameAvailable(usernameCheck);
 
         const { input, emailVerification } =
             await this.userRegistrationService.prepareSignUp(signUp, {
                 roleId: role.id,
-                workspaceContext,
+                workspace,
+                invite,
             });
         if (account === null) {
             await this.createSignUpUser(

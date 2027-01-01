@@ -12,7 +12,10 @@ import {
     EnumUserStatus,
     EnumWorkspaceMemberRole,
 } from '@generated/prisma-client/client';
-import type { WorkspaceMember } from '@generated/prisma-client/client';
+import type {
+    Workspace,
+    WorkspaceMember,
+} from '@generated/prisma-client/client';
 import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { StorageObjectService } from '@common/storage/services/storage.object.service';
@@ -22,6 +25,7 @@ import { WorkspaceMemberForbiddenException } from '@modules/workspace/exceptions
 import { WorkspaceMemberNotFoundException } from '@modules/workspace/exceptions/workspace.member-not-found.exception';
 import { WorkspaceMemberPeerForbiddenException } from '@modules/workspace/exceptions/workspace.member-peer-forbidden.exception';
 import { WorkspaceNotFoundException } from '@modules/workspace/exceptions/workspace.not-found.exception';
+import { WorkspacePersonalForbiddenException } from '@modules/workspace/exceptions/workspace.personal-forbidden.exception';
 import { WorkspaceRoleForbiddenException } from '@modules/workspace/exceptions/workspace.role-forbidden.exception';
 import { WorkspaceSelfTransferException } from '@modules/workspace/exceptions/workspace.self-transfer.exception';
 import { WorkspaceTransferTargetInactiveException } from '@modules/workspace/exceptions/workspace.transfer-target-inactive.exception';
@@ -30,6 +34,7 @@ import type {
     IWorkspaceMember,
     IWorkspaceMemberView,
     IWorkspaceMemberWithEmail,
+    IWorkspaceOwnerSwap,
     IWorkspaceTransfer,
     IWorkspaceTransferMember,
 } from '@modules/workspace/interfaces/workspace.interface';
@@ -99,7 +104,7 @@ export class WorkspaceMemberService {
         workspaceId: string,
         ownerMember: WorkspaceMember,
         targetMember: WorkspaceMember
-    ): Promise<IWorkspaceTransfer> {
+    ): Promise<IWorkspaceOwnerSwap> {
         // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
         const promoted =
             await this.workspaceMemberRepository.promoteToOwnerInTx(
@@ -179,21 +184,35 @@ export class WorkspaceMemberService {
         );
     }
 
+    async existsByWorkspaceAndEmail(
+        workspaceId: string,
+        email: string
+    ): Promise<boolean> {
+        return this.workspaceMemberRepository.existsByWorkspaceAndEmail(
+            workspaceId,
+            email
+        );
+    }
+
+    /** Answers the live last workspace the user is a member of, else their live personal one, else `null`. */
     async resolveLastWorkspaceId(
         userId: string,
         lastWorkspaceId: string | null
     ): Promise<string | null> {
-        if (lastWorkspaceId === null) {
-            return null;
-        }
-
-        const isActiveMember =
-            await this.workspaceMemberRepository.existsActiveByWorkspaceAndUser(
-                lastWorkspaceId,
-                userId
+        const workspaceIds =
+            await this.workspaceMemberRepository.findLastOrPersonalByUser(
+                userId,
+                lastWorkspaceId
             );
 
-        return isActiveMember ? lastWorkspaceId : null;
+        if (
+            lastWorkspaceId !== null &&
+            workspaceIds.includes(lastWorkspaceId)
+        ) {
+            return lastWorkspaceId;
+        }
+
+        return workspaceIds[0] ?? null;
     }
 
     async createInTx(
@@ -258,6 +277,13 @@ export class WorkspaceMemberService {
             throw new WorkspaceMemberNotFoundException();
         }
 
+        if (
+            row.isPersonal &&
+            ownerMember.user.status !== EnumUserStatus.blocked
+        ) {
+            throw new WorkspacePersonalForbiddenException();
+        }
+
         if (targetUserId === ownerMember.userId) {
             throw new WorkspaceSelfTransferException();
         }
@@ -274,7 +300,7 @@ export class WorkspaceMemberService {
             throw new WorkspaceTransferTargetInactiveException();
         }
 
-        return { ownerMember, targetMember };
+        return { ownerMember, targetMember, isPersonal: row.isPersonal };
     }
 
     async transferOwnershipInTx(
@@ -328,6 +354,7 @@ export class WorkspaceMemberService {
         workspaceId: string,
         transfer: IWorkspaceTransfer
     ): Promise<void> {
+        // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
         const { ownerMember: demoted, targetMember: promoted } =
             await this.swapOwnerInTx(
                 tx,
@@ -335,6 +362,9 @@ export class WorkspaceMemberService {
                 transfer.ownerMember,
                 transfer.targetMember
             );
+        if (transfer.isPersonal) {
+            await this.workspaceRepository.releasePersonalInTx(tx, workspaceId);
+        }
 
         const adminEntry = this.activityLogQueue.recordEffect(
             requestContext,
@@ -393,10 +423,16 @@ export class WorkspaceMemberService {
         return this.workspaceMemberRepository.removeByUserInTx(tx, userId);
     }
 
-    assertLeavable(member: WorkspaceMember): void {
-        if (member.role === EnumWorkspaceMemberRole.owner) {
-            throw new WorkspaceLastOwnerException();
+    assertLeavable(workspace: Workspace, member: WorkspaceMember): void {
+        if (member.role !== EnumWorkspaceMemberRole.owner) {
+            return;
         }
+
+        if (workspace.isPersonal) {
+            throw new WorkspacePersonalForbiddenException();
+        }
+
+        throw new WorkspaceLastOwnerException();
     }
 
     async leaveWorkspaceInTx(

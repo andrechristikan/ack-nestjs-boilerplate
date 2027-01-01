@@ -20,6 +20,11 @@ export const WorkspaceResponseSchema = DatabaseResponseSchema.extend({
             'Whether the workspace is publicly discoverable for join requests',
         example: false,
     }),
+    isPersonal: z.boolean().meta({
+        description:
+            'Whether the workspace is the personal workspace of its owner',
+        example: false,
+    }),
 });
 
 /** @public */

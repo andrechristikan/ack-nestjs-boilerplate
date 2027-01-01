@@ -27,6 +27,8 @@ import { FeatureFlagDisabledException } from '@modules/feature-flag/exceptions/f
 import { WorkspaceCapReachedException } from '@modules/workspace/exceptions/workspace.cap-reached.exception';
 import { WorkspaceNotFoundException } from '@modules/workspace/exceptions/workspace.not-found.exception';
 import { WorkspaceOwnerTransferRequiredException } from '@modules/workspace/exceptions/workspace.owner-transfer-required.exception';
+import { WorkspacePersonalForbiddenException } from '@modules/workspace/exceptions/workspace.personal-forbidden.exception';
+import { WorkspacePersonalMembersRemainException } from '@modules/workspace/exceptions/workspace.personal-members-remain.exception';
 import { WorkspaceSlugInvalidException } from '@modules/workspace/exceptions/workspace.slug-invalid.exception';
 import type {
     IWorkspaceCreate,
@@ -190,18 +192,6 @@ describe('WorkspaceService', () => {
     });
 
     describe('createOwnedForUsersInTx', () => {
-        it('issues no statement for an empty user list', async () => {
-            const tx: MockProxy<IDatabaseTransactionClient> =
-                mock<IDatabaseTransactionClient>();
-
-            await service.createOwnedForUsersInTx(tx, []);
-
-            expect(workspaceRepository.createManyInTx).not.toHaveBeenCalled();
-            expect(
-                workspaceMemberRepository.createOwnersInTx
-            ).not.toHaveBeenCalled();
-        });
-
         it('creates every personal workspace with one call, then every owner membership with one call', async () => {
             const tx: MockProxy<IDatabaseTransactionClient> =
                 mock<IDatabaseTransactionClient>();
@@ -324,6 +314,25 @@ describe('WorkspaceService', () => {
 
         it('returns when the slug is allowed', () => {
             expect(service.assertSlugAllowed('new-slug')).toBeUndefined();
+        });
+    });
+
+    describe('assertNotPersonal', () => {
+        it('throws WorkspacePersonalForbiddenException on a personal workspace', () => {
+            try {
+                service.assertNotPersonal({ ...workspace, isPersonal: true });
+                expect.unreachable();
+            } catch (error: unknown) {
+                expect(error).toMatchObject({
+                    constructor: WorkspacePersonalForbiddenException,
+                    module: 'workspace',
+                    statusCode: EnumWorkspaceStatusCodeError.personalForbidden,
+                });
+            }
+        });
+
+        it('returns on a workspace that is not personal', () => {
+            expect(service.assertNotPersonal(workspace)).toBeUndefined();
         });
     });
 
@@ -530,9 +539,57 @@ describe('WorkspaceService', () => {
             mock<IDatabaseTransactionClient>();
         const deletedAt = new Date('2026-01-01T00:00:00.000Z');
 
+        it('masks the name of the personal workspace alone, on the given transaction, and returns both ids', async () => {
+            workspaceRepository.softDeleteInTx.mockImplementation(
+                async (_tx, workspaceId) => ({
+                    id: workspaceId,
+                    isPersonal: workspaceId === 'workspace-1',
+                })
+            );
+
+            const result = await service.softDeleteManyInTx(
+                tx,
+                ['workspace-1', 'workspace-2'],
+                deletedAt,
+                'user-1'
+            );
+
+            expect(result).toEqual(['workspace-1', 'workspace-2']);
+            expect(
+                workspaceRepository.maskPersonalNameInTx
+            ).toHaveBeenCalledTimes(1);
+            expect(
+                workspaceRepository.maskPersonalNameInTx
+            ).toHaveBeenCalledWith(tx, 'workspace-1');
+        });
+
+        it('keeps the name of an ordinary workspace', async () => {
+            workspaceRepository.softDeleteInTx.mockImplementation(
+                async (_tx, workspaceId) => ({
+                    id: workspaceId,
+                    isPersonal: false,
+                })
+            );
+
+            const result = await service.softDeleteManyInTx(
+                tx,
+                ['workspace-1'],
+                deletedAt,
+                'user-1'
+            );
+
+            expect(result).toEqual(['workspace-1']);
+            expect(
+                workspaceRepository.maskPersonalNameInTx
+            ).not.toHaveBeenCalled();
+        });
+
         it('soft-deletes each workspace row on the given transaction and returns every id it wrote', async () => {
             workspaceRepository.softDeleteInTx.mockImplementation(
-                async (_tx, workspaceId) => workspaceId
+                async (_tx, workspaceId) => ({
+                    id: workspaceId,
+                    isPersonal: false,
+                })
             );
 
             const result = await service.softDeleteManyInTx(
@@ -560,7 +617,10 @@ describe('WorkspaceService', () => {
 
         it('revokes the pending invites and cancels the pending join requests of every deleted workspace once each, with the user who deleted them as updatedBy', async () => {
             workspaceRepository.softDeleteInTx.mockImplementation(
-                async (_tx, workspaceId) => workspaceId
+                async (_tx, workspaceId) => ({
+                    id: workspaceId,
+                    isPersonal: false,
+                })
             );
 
             await service.softDeleteManyInTx(
@@ -600,7 +660,7 @@ describe('WorkspaceService', () => {
                         throw error;
                     }
 
-                    return workspaceId;
+                    return { id: workspaceId, isPersonal: false };
                 }
             );
 
@@ -626,7 +686,7 @@ describe('WorkspaceService', () => {
                 async (_tx, workspaceId) => {
                     events.push('workspace');
 
-                    return workspaceId;
+                    return { id: workspaceId, isPersonal: false };
                 }
             );
             workspaceInviteService.revokePendingByWorkspacesInTx.mockImplementation(
@@ -696,10 +756,64 @@ describe('WorkspaceService', () => {
     });
 
     describe('getOwnedForSelfDelete', () => {
+        it('throws WorkspacePersonalMembersRemainException when only the personal workspace has another member', async () => {
+            workspaceMemberRepository.findLiveOwnedByUser.mockResolvedValue([
+                {
+                    workspaceId: 'workspace-1',
+                    isPersonal: true,
+                    hasOtherMembers: true,
+                },
+                {
+                    workspaceId: 'workspace-2',
+                    isPersonal: false,
+                    hasOtherMembers: false,
+                },
+            ]);
+
+            await expect(
+                service.getOwnedForSelfDelete('user-1')
+            ).rejects.toMatchObject({
+                constructor: WorkspacePersonalMembersRemainException,
+                module: 'workspace',
+                statusCode: EnumWorkspaceStatusCodeError.personalMembersRemain,
+            });
+        });
+
+        it('throws WorkspaceOwnerTransferRequiredException first when the personal and an ordinary workspace both have another member', async () => {
+            workspaceMemberRepository.findLiveOwnedByUser.mockResolvedValue([
+                {
+                    workspaceId: 'workspace-1',
+                    isPersonal: true,
+                    hasOtherMembers: true,
+                },
+                {
+                    workspaceId: 'workspace-2',
+                    isPersonal: false,
+                    hasOtherMembers: true,
+                },
+            ]);
+
+            await expect(
+                service.getOwnedForSelfDelete('user-1')
+            ).rejects.toMatchObject({
+                constructor: WorkspaceOwnerTransferRequiredException,
+                module: 'workspace',
+                statusCode: EnumWorkspaceStatusCodeError.ownerTransferRequired,
+            });
+        });
+
         it('throws WorkspaceOwnerTransferRequiredException when one of several owned workspaces has another member', async () => {
             workspaceMemberRepository.findLiveOwnedByUser.mockResolvedValue([
-                { workspaceId: 'workspace-1', hasOtherMembers: false },
-                { workspaceId: 'workspace-2', hasOtherMembers: true },
+                {
+                    workspaceId: 'workspace-1',
+                    isPersonal: true,
+                    hasOtherMembers: false,
+                },
+                {
+                    workspaceId: 'workspace-2',
+                    isPersonal: false,
+                    hasOtherMembers: true,
+                },
             ]);
 
             await expect(
@@ -714,10 +828,18 @@ describe('WorkspaceService', () => {
             ).toHaveBeenCalledWith('user-1');
         });
 
-        it('returns the owned workspace ids when no owned workspace has another member', async () => {
+        it('returns the owned workspace ids, the personal one included, when no owned workspace has another member', async () => {
             workspaceMemberRepository.findLiveOwnedByUser.mockResolvedValue([
-                { workspaceId: 'workspace-1', hasOtherMembers: false },
-                { workspaceId: 'workspace-2', hasOtherMembers: false },
+                {
+                    workspaceId: 'workspace-1',
+                    isPersonal: true,
+                    hasOtherMembers: false,
+                },
+                {
+                    workspaceId: 'workspace-2',
+                    isPersonal: false,
+                    hasOtherMembers: false,
+                },
             ]);
 
             await expect(

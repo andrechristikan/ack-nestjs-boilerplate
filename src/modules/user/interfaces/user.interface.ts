@@ -52,7 +52,6 @@ import type {
     IRole,
     IRoleWithPolicies,
 } from '@modules/role/interfaces/role.interface';
-import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enum';
 import type { IActivityLogActorPayload } from '@modules/activity-log/interfaces/activity-log.interface';
 import type { IUserCreateVerification } from '@modules/user/interfaces/user.create.interface';
 
@@ -174,14 +173,12 @@ export interface IUserVerificationEmailTarget {
 }
 
 export interface IUserCreateWorkspacePersonal {
-    type: EnumUserCreateWorkspaceContextType.personal;
     workspaceId: string;
     slugCandidates: string[];
     name: string;
 }
 
 export interface IUserCreateWorkspaceInvite {
-    type: EnumUserCreateWorkspaceContextType.invite;
     workspaceId: string;
     workspaceInviteId: string;
     invitedByUserId: string;
@@ -190,14 +187,12 @@ export interface IUserCreateWorkspaceInvite {
     projectMemberRole: EnumProjectMemberRole | null;
 }
 
-export type IUserCreateWorkspaceContext =
-    IUserCreateWorkspacePersonal | IUserCreateWorkspaceInvite;
-
 export type IUserCreateRole = Pick<IRole, 'id'>;
 
 export interface IUserRegistrationResolved {
     roleId: string;
-    workspaceContext: IUserCreateWorkspaceContext;
+    workspace: IUserCreateWorkspacePersonal;
+    invite: IUserCreateWorkspaceInvite | null;
 }
 
 export interface IUserCreateContract {
@@ -235,7 +230,8 @@ export interface IUserCreateWithWorkspaceInput {
     passwordHistoryType: EnumPasswordHistoryType | null;
     verification: IUserCreateVerification | null;
     login: IUserCreateLogin | null;
-    workspaceContext: IUserCreateWorkspaceContext;
+    workspace: IUserCreateWorkspacePersonal;
+    invite: IUserCreateWorkspaceInvite | null;
     createdAt: Date;
     createdBy: string;
 }

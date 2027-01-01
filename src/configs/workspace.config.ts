@@ -7,6 +7,7 @@ export interface IConfigWorkspace {
     slugMaxLength: number;
     slugMaxAttempts: number;
     deletedSlugPattern: string;
+    deletedPersonalNamePattern: string;
     delete: {
         timeoutInMs: number;
     };
@@ -41,6 +42,7 @@ export default registerAs('workspace', (): IConfigWorkspace => ({
     slugMaxLength: 30,
     slugMaxAttempts: 5,
     deletedSlugPattern: 'deleted-{id}',
+    deletedPersonalNamePattern: 'deleted-{id}',
     delete: {
         timeoutInMs: ms('10s'),
     },

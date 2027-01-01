@@ -15,10 +15,10 @@ import {
     EnumUserSignUpWith,
     EnumUserSocialProvider,
     EnumVerificationType,
+    EnumWorkspaceMemberRole,
 } from '@generated/prisma-client/client';
 import type { IAuthPassword } from '@modules/auth/interfaces/auth.interface';
 import { UserCreateContract } from '@modules/user/contracts/user.create.contract';
-import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enum';
 import { FeatureFlagService } from '@modules/feature-flag/services/feature-flag.service';
 import {
     EnumFeatureFlagKey,
@@ -79,12 +79,12 @@ describe('UserRegistrationService', () => {
             passwordHistoryType: EnumPasswordHistoryType.signUp,
             verification: null,
             login: null,
-            workspaceContext: {
-                type: EnumUserCreateWorkspaceContextType.personal,
+            workspace: {
                 workspaceId: 'workspace-1',
                 slugCandidates: ['user-ochre'],
                 name: 'user-ochre',
             },
+            invite: null,
             createdAt: new Date('2026-03-02T00:00:00.000Z'),
             createdBy: 'user-ochre',
         },
@@ -94,15 +94,22 @@ describe('UserRegistrationService', () => {
         'user-ochre@example.com'
     );
 
-    const workspaceContext: IUserCreateWorkspacePersonal = {
-        type: EnumUserCreateWorkspaceContextType.personal,
+    const workspace: IUserCreateWorkspacePersonal = {
         workspaceId: 'workspace-halcyon',
         slugCandidates: ['w-halcyon'],
         name: "halcyonVane's Workspace",
     };
     const resolved: IUserRegistrationResolved = {
         roleId: 'role-halcyon',
-        workspaceContext,
+        workspace,
+        invite: {
+            workspaceId: 'workspace-invite',
+            workspaceInviteId: 'invite-halcyon',
+            invitedByUserId: 'user-inviter',
+            workspaceMemberRole: EnumWorkspaceMemberRole.member,
+            projectId: null,
+            projectMemberRole: null,
+        },
     };
 
     beforeEach(async () => {
@@ -263,6 +270,8 @@ describe('UserRegistrationService', () => {
                 email: signUpInput.email,
                 username: signUpInput.username,
                 roleId: 'role-halcyon',
+                workspace,
+                invite: resolved.invite,
                 signUpFrom: EnumUserSignUpFrom.website,
                 signUpWith: EnumUserSignUpWith.credential,
                 isVerified: false,
@@ -411,7 +420,8 @@ describe('UserRegistrationService', () => {
                     UserCreateContract.social.passwordHistoryType,
                 verification: null,
                 login,
-                workspaceContext,
+                workspace,
+                invite: resolved.invite,
                 createdAt: now,
                 createdBy: 'user-id-ochre',
                 acceptedTermPolicyTypes: expect.arrayContaining([

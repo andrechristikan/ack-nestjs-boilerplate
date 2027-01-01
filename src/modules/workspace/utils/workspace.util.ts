@@ -1,4 +1,3 @@
-import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enum';
 import type { IUserCreateWithWorkspaceInput } from '@modules/user/interfaces/user.interface';
 import type { IWorkspaceOwnedUser } from '@modules/workspace/interfaces/workspace.interface';
 import { Injectable } from '@nestjs/common';
@@ -9,37 +8,17 @@ export class WorkspaceUtil {
         inputs: IUserCreateWithWorkspaceInput[],
         slugAttempt: number
     ): IWorkspaceOwnedUser[] {
-        return inputs.flatMap(input => {
-            if (
-                input.workspaceContext.type !==
-                EnumUserCreateWorkspaceContextType.personal
-            ) {
-                return [];
-            }
-
-            return [
-                {
-                    userId: input.userId,
-                    workspaceId: input.workspaceContext.workspaceId,
-                    name: input.workspaceContext.name,
-                    slug: input.workspaceContext.slugCandidates[slugAttempt]!,
-                },
-            ];
-        });
+        return inputs.map(({ userId, workspace }) => ({
+            userId,
+            workspaceId: workspace.workspaceId,
+            name: workspace.name,
+            slug: workspace.slugCandidates[slugAttempt]!,
+        }));
     }
 
     countSlugAttempts(inputs: IUserCreateWithWorkspaceInput[]): number {
-        const slugAttemptCount = inputs.reduce((min, input) => {
-            if (
-                input.workspaceContext.type !==
-                EnumUserCreateWorkspaceContextType.personal
-            ) {
-                return min;
-            }
-
-            return Math.min(min, input.workspaceContext.slugCandidates.length);
-        }, Number.POSITIVE_INFINITY);
-
-        return Number.isFinite(slugAttemptCount) ? slugAttemptCount : 1;
+        return Math.min(
+            ...inputs.map(({ workspace }) => workspace.slugCandidates.length)
+        );
     }
 }

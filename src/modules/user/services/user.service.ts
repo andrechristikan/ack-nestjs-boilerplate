@@ -1,6 +1,7 @@
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperDateService } from '@common/helper/services/helper.date.service';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
 import type {
     IPaginationCursorReturn,
     IPaginationEqual,
@@ -76,6 +77,7 @@ export class UserService {
         private readonly authPasswordService: AuthPasswordService,
         private readonly databaseUtil: DatabaseUtil,
         private readonly helperDateService: HelperDateService,
+        private readonly helperStringService: HelperStringService,
         private readonly configService: ConfigService
     ) {
         this.deleteSelfEmailPattern = this.configService.get<string>(
@@ -87,13 +89,13 @@ export class UserService {
     }
 
     private createDeletedIdentity(id: string): IUserDeletedIdentity {
-        const deletedEmail = this.deleteSelfEmailPattern.replace(
-            '{id}',
-            () => id
+        const deletedEmail = this.helperStringService.fillPattern(
+            this.deleteSelfEmailPattern,
+            { id }
         );
-        const deletedUsername = this.deleteSelfUsernamePattern.replace(
-            '{id}',
-            () => id
+        const deletedUsername = this.helperStringService.fillPattern(
+            this.deleteSelfUsernamePattern,
+            { id }
         );
 
         return { email: deletedEmail, username: deletedUsername };
@@ -334,9 +336,10 @@ export class UserService {
             await this.authPasswordService.create(passwordString, {
                 temporary: true,
             });
-        const workspaceContexts =
-            this.userCreateUtil.buildPersonalWorkspaceContexts([username]);
-        const workspaceContext = workspaceContexts[0]!;
+        const workspaces = this.userCreateUtil.buildPersonalWorkspaces([
+            username,
+        ]);
+        const workspace = workspaces[0]!;
         const verification = this.userVerificationUtil.createVerified(email);
         const createdAt = this.helperDateService.now();
 
@@ -358,7 +361,8 @@ export class UserService {
                     UserCreateContract.admin.passwordHistoryType,
                 verification,
                 login: null,
-                workspaceContext,
+                workspace,
+                invite: null,
                 createdAt,
                 createdBy,
             },

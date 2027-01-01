@@ -48,6 +48,7 @@ describe('WorkspaceTransferOwnershipByAdminUseCase', () => {
             ...buildWorkspaceMember('user-2'),
             id: 'member-2',
         },
+        isPersonal: false,
     };
     const body: WorkspaceTransferOwnershipRequestDto = {
         targetUserId: 'user-2',

@@ -17,7 +17,6 @@ import { DatabaseUtil } from '@common/database/utils/database.util';
 import { HelperStringService } from '@common/helper/services/helper.string.service';
 import type { IRoleWithPolicies } from '@modules/role/interfaces/role.interface';
 import { UserCreateContract } from '@modules/user/contracts/user.create.contract';
-import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enum';
 import type {
     IUser,
     IUserCreateWithWorkspaceInput,
@@ -60,8 +59,7 @@ describe('UserCreateUtil', () => {
     };
     const user: IUser = buildUser('user-harbor', 'harbor@example.com');
 
-    const personalContext: IUserCreateWorkspacePersonal = {
-        type: EnumUserCreateWorkspaceContextType.personal,
+    const personalWorkspace: IUserCreateWorkspacePersonal = {
         workspaceId: 'workspace-harbor',
         slugCandidates: ['w-harbor'],
         name: "harborFinch's Workspace",
@@ -86,7 +84,8 @@ describe('UserCreateUtil', () => {
         passwordHistoryType: null,
         verification: null,
         login: null,
-        workspaceContext: personalContext,
+        workspace: personalWorkspace,
+        invite: null,
         createdAt: new Date('2026-02-01T00:00:00.000Z'),
         createdBy: user.id,
     };
@@ -107,8 +106,8 @@ describe('UserCreateUtil', () => {
         helperStringService = module.get(HelperStringService);
     });
 
-    describe('buildPersonalWorkspaceContexts', () => {
-        it('builds one personal workspace context per username', () => {
+    describe('buildPersonalWorkspaces', () => {
+        it('builds one personal workspace per username', () => {
             vi.spyOn(databaseUtil, 'createId')
                 .mockReturnValueOnce('workspace-one')
                 .mockReturnValueOnce('workspace-two');
@@ -121,20 +120,18 @@ describe('UserCreateUtil', () => {
                 .mockReturnValueOnce('two-b')
                 .mockReturnValueOnce('two-c');
 
-            const result = util.buildPersonalWorkspaceContexts([
+            const result = util.buildPersonalWorkspaces([
                 'harborFinch',
                 'marigoldFinch',
             ]);
 
             expect(result).toEqual([
                 {
-                    type: EnumUserCreateWorkspaceContextType.personal,
                     workspaceId: 'workspace-one',
                     slugCandidates: ['w-one-a', 'w-one-b', 'w-one-c'],
                     name: "harborFinch's workspace",
                 },
                 {
-                    type: EnumUserCreateWorkspaceContextType.personal,
                     workspaceId: 'workspace-two',
                     slugCandidates: ['w-two-a', 'w-two-b', 'w-two-c'],
                     name: "marigoldFinch's workspace",
@@ -145,30 +142,12 @@ describe('UserCreateUtil', () => {
         });
     });
 
-    describe('buildSignUpWorkspaceContext', () => {
-        it('builds the personal workspace context of the username when the sign-up carries no invite', () => {
-            vi.spyOn(databaseUtil, 'createId').mockReturnValueOnce(
-                'workspace-one'
-            );
-            vi.spyOn(helperStringService, 'random')
-                .mockReturnValueOnce('one-a')
-                .mockReturnValueOnce('one-b')
-                .mockReturnValueOnce('one-c');
-
-            const result = util.buildSignUpWorkspaceContext(
-                null,
-                'harborFinch'
-            );
-
-            expect(result).toEqual({
-                type: EnumUserCreateWorkspaceContextType.personal,
-                workspaceId: 'workspace-one',
-                slugCandidates: ['w-one-a', 'w-one-b', 'w-one-c'],
-                name: "harborFinch's workspace",
-            });
+    describe('buildInvite', () => {
+        it('returns null when the sign-up carries no invite', () => {
+            expect(util.buildInvite(null)).toBeNull();
         });
 
-        it('maps a pending invite onto the invite sign-up context', () => {
+        it('maps a pending invite onto the sign-up invite', () => {
             const invite: WorkspaceInvite = {
                 id: 'invite-harbor',
                 createdAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -190,13 +169,9 @@ describe('UserCreateUtil', () => {
                 nonce: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
             };
 
-            const result = util.buildSignUpWorkspaceContext(
-                invite,
-                'harborFinch'
-            );
+            const result = util.buildInvite(invite);
 
             expect(result).toEqual({
-                type: EnumUserCreateWorkspaceContextType.invite,
                 workspaceId: 'workspace-harbor',
                 workspaceInviteId: 'invite-harbor',
                 invitedByUserId: 'inviter-harbor',
@@ -228,10 +203,7 @@ describe('UserCreateUtil', () => {
                 nonce: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
             };
 
-            const result = util.buildSignUpWorkspaceContext(
-                invite,
-                'harborFinch'
-            );
+            const result = util.buildInvite(invite);
 
             expect(result).toMatchObject({
                 projectId: null,
@@ -263,8 +235,54 @@ describe('UserCreateUtil', () => {
                     action: EnumActivityLogAction.workspaceCreated,
                     userId: user.id,
                     createdBy: user.id,
-                    workspaceId: personalContext.workspaceId,
+                    workspaceId: personalWorkspace.workspaceId,
                     metadata: {},
+                },
+            ]);
+        });
+
+        it('records the personal workspace entry and the invite entries of an invited input', () => {
+            const result = util.buildStages(UserCreateContract.social, [
+                {
+                    ...personalInput,
+                    invite: {
+                        workspaceId: 'workspace-invite',
+                        workspaceInviteId: 'invite-harbor',
+                        invitedByUserId: 'inviter-harbor',
+                        workspaceMemberRole: EnumWorkspaceMemberRole.member,
+                        projectId: null,
+                        projectMemberRole: null,
+                    },
+                },
+            ]);
+
+            expect(result).toEqual([
+                {
+                    action: EnumActivityLogAction.userCreated,
+                    userId: user.id,
+                    createdBy: user.id,
+                    metadata: {},
+                },
+                {
+                    action: EnumActivityLogAction.workspaceCreated,
+                    userId: user.id,
+                    createdBy: user.id,
+                    workspaceId: 'workspace-harbor',
+                    metadata: {},
+                },
+                {
+                    action: EnumActivityLogAction.workspaceInviteAccepted,
+                    userId: user.id,
+                    createdBy: user.id,
+                    workspaceId: 'workspace-invite',
+                    metadata: { targetUserId: 'inviter-harbor' },
+                },
+                {
+                    action: EnumActivityLogAction.workspaceInviteAcceptedByInvitee,
+                    userId: 'inviter-harbor',
+                    createdBy: user.id,
+                    workspaceId: 'workspace-invite',
+                    metadata: { actorUserId: user.id },
                 },
             ]);
         });
@@ -410,7 +428,7 @@ describe('UserCreateUtil', () => {
                 {
                     action: EnumActivityLogAction.workspaceCreated,
                     userId: user.id,
-                    workspaceId: personalContext.workspaceId,
+                    workspaceId: personalWorkspace.workspaceId,
                     createdBy: user.id,
                     metadata: {},
                 },
@@ -439,7 +457,7 @@ describe('UserCreateUtil', () => {
                 {
                     action: EnumActivityLogAction.workspaceCreatedByAdmin,
                     userId: user.id,
-                    workspaceId: personalContext.workspaceId,
+                    workspaceId: personalWorkspace.workspaceId,
                     createdBy: 'admin-harbor',
                     metadata: { actorUserId: 'admin-harbor' },
                 },
@@ -447,16 +465,15 @@ describe('UserCreateUtil', () => {
         });
 
         it('builds an invite create activity set, skipping the verification email request and adding the inviter row', () => {
-            const inviteContext: IUserCreateWorkspaceInvite = {
-                type: EnumUserCreateWorkspaceContextType.invite,
-                workspaceId: 'workspace-harbor',
+            const invite: IUserCreateWorkspaceInvite = {
+                workspaceId: 'workspace-invite',
                 workspaceInviteId: 'invite-harbor',
                 invitedByUserId: 'inviter-harbor',
                 workspaceMemberRole: EnumWorkspaceMemberRole.member,
                 projectId: null,
                 projectMemberRole: null,
             };
-            const input = { ...personalInput, workspaceContext: inviteContext };
+            const input = { ...personalInput, invite };
 
             const result = util['buildActivities'](
                 UserCreateContract.social,
@@ -472,16 +489,23 @@ describe('UserCreateUtil', () => {
                     metadata: {},
                 },
                 {
+                    action: EnumActivityLogAction.workspaceCreated,
+                    userId: user.id,
+                    workspaceId: personalWorkspace.workspaceId,
+                    createdBy: user.id,
+                    metadata: {},
+                },
+                {
                     action: EnumActivityLogAction.workspaceInviteAccepted,
                     userId: user.id,
-                    workspaceId: inviteContext.workspaceId,
+                    workspaceId: invite.workspaceId,
                     createdBy: user.id,
                     metadata: { targetUserId: 'inviter-harbor' },
                 },
                 {
                     action: EnumActivityLogAction.workspaceInviteAcceptedByInvitee,
                     userId: 'inviter-harbor',
-                    workspaceId: inviteContext.workspaceId,
+                    workspaceId: invite.workspaceId,
                     createdBy: user.id,
                     metadata: { actorUserId: user.id },
                 },
@@ -489,16 +513,15 @@ describe('UserCreateUtil', () => {
         });
 
         it('builds an invite create activity set with no inviter row when the inviter is the new user', () => {
-            const inviteContext: IUserCreateWorkspaceInvite = {
-                type: EnumUserCreateWorkspaceContextType.invite,
-                workspaceId: 'workspace-harbor',
+            const invite: IUserCreateWorkspaceInvite = {
+                workspaceId: 'workspace-invite',
                 workspaceInviteId: 'invite-harbor',
                 invitedByUserId: user.id,
                 workspaceMemberRole: EnumWorkspaceMemberRole.admin,
                 projectId: 'project-harbor',
                 projectMemberRole: EnumProjectMemberRole.admin,
             };
-            const input = { ...personalInput, workspaceContext: inviteContext };
+            const input = { ...personalInput, invite };
 
             const result = util['buildActivities'](
                 UserCreateContract.social,
@@ -514,9 +537,16 @@ describe('UserCreateUtil', () => {
                     metadata: {},
                 },
                 {
+                    action: EnumActivityLogAction.workspaceCreated,
+                    userId: user.id,
+                    workspaceId: personalWorkspace.workspaceId,
+                    createdBy: user.id,
+                    metadata: {},
+                },
+                {
                     action: EnumActivityLogAction.workspaceInviteAccepted,
                     userId: user.id,
-                    workspaceId: inviteContext.workspaceId,
+                    workspaceId: invite.workspaceId,
                     createdBy: user.id,
                     metadata: { targetUserId: user.id },
                 },

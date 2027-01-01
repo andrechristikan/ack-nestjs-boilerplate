@@ -42,7 +42,6 @@ import { RoleService } from '@modules/role/services/role.service';
 import { RoleNotFoundException } from '@modules/role/exceptions/role.not-found.exception';
 import { EnumRoleStatusCodeError } from '@modules/role/enums/role.status-code.enum';
 import type { IRole } from '@modules/role/interfaces/role.interface';
-import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enum';
 import type {
     IUserCreateWithWorkspaceInput,
     IUserImport,
@@ -165,8 +164,7 @@ describe('UserProcessImportByAdminUseCase', () => {
         passwordCreated: new Date('2026-01-01T00:00:00.000Z'),
         passwordPeriodExpired: new Date('2026-04-01T00:00:00.000Z'),
     };
-    const personalContext: IUserCreateWorkspacePersonal = {
-        type: EnumUserCreateWorkspaceContextType.personal,
+    const personalWorkspace: IUserCreateWorkspacePersonal = {
         workspaceId: 'workspace-bramble',
         slugCandidates: ['w-bramble', 'w-bramble-b'],
         name: "bramble2fox's Workspace",
@@ -197,7 +195,8 @@ describe('UserProcessImportByAdminUseCase', () => {
             isUsed: true,
         },
         login: null,
-        workspaceContext: personalContext,
+        workspace: personalWorkspace,
+        invite: null,
         createdAt: new Date('2026-03-01T00:00:00.000Z'),
         createdBy: 'admin-bramble',
     };

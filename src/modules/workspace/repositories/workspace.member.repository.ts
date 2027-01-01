@@ -22,6 +22,7 @@ import {
     WorkspaceMemberWithUserInclude,
     WorkspaceMemberWithUserRecipientInclude,
     WorkspaceMemberWithUserStateInclude,
+    WorkspaceRefSelect,
 } from '@modules/workspace/constants/workspace.constant';
 import type {
     IWorkspaceMember,
@@ -64,6 +65,7 @@ export class WorkspaceMemberRepository
         workspaceId: true;
         workspace: {
             select: {
+                isPersonal: true;
                 members: {
                     where: Prisma.WorkspaceMemberWhereInput;
                     select: typeof WorkspaceMemberIdSelect;
@@ -76,6 +78,7 @@ export class WorkspaceMemberRepository
             workspaceId: WorkspaceMemberRefSelect.workspaceId,
             workspace: {
                 select: {
+                    isPersonal: WorkspaceRefSelect.isPersonal,
                     members: {
                         where: { userId: { not: userId } },
                         select: WorkspaceMemberIdSelect,
@@ -98,6 +101,20 @@ export class WorkspaceMemberRepository
         });
     }
 
+    async existsByWorkspaceAndEmail(
+        workspaceId: string,
+        email: string
+    ): Promise<boolean> {
+        const count = await this.databaseService.client.workspaceMember.count({
+            where: {
+                workspaceId,
+                user: { is: { email } },
+            },
+        });
+
+        return count > 0;
+    }
+
     async findOneByWorkspaceAndUserWithUser(
         workspaceId: string,
         userId: string
@@ -111,21 +128,29 @@ export class WorkspaceMemberRepository
         });
     }
 
-    async existsActiveByWorkspaceAndUser(
-        workspaceId: string,
-        userId: string
-    ): Promise<boolean> {
-        const member =
-            await this.databaseService.client.workspaceMember.findFirst({
+    async findLastOrPersonalByUser(
+        userId: string,
+        lastWorkspaceId: string | null
+    ): Promise<string[]> {
+        const members =
+            await this.databaseService.client.workspaceMember.findMany({
                 where: {
-                    workspaceId,
                     userId,
                     workspace: { is: { deletedAt: null } },
+                    OR: [
+                        ...(lastWorkspaceId !== null
+                            ? [{ workspaceId: lastWorkspaceId }]
+                            : []),
+                        {
+                            role: EnumWorkspaceMemberRole.owner,
+                            workspace: { is: { isPersonal: true } },
+                        },
+                    ],
                 },
                 select: WorkspaceMemberRefSelect,
             });
 
-        return member !== null;
+        return members.map(({ workspaceId }) => workspaceId);
     }
 
     async findByIdAndWorkspace(
@@ -155,6 +180,7 @@ export class WorkspaceMemberRepository
 
         return members.map(({ workspaceId, workspace }) => ({
             workspaceId,
+            isPersonal: workspace.isPersonal,
             hasOtherMembers: workspace.members.length > 0,
         }));
     }

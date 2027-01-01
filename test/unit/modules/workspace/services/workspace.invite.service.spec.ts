@@ -44,7 +44,6 @@ import {
 } from '@modules/notification/enums/notification.enum';
 import { OutboxService } from '@common/outbox/services/outbox.service';
 import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
-import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enum';
 import type { IUserCreateWorkspaceInvite } from '@modules/user/interfaces/user.interface';
 import { WorkspaceInviteService } from '@modules/workspace/services/workspace.invite.service';
 import { WorkspaceMemberService } from '@modules/workspace/services/workspace.member.service';
@@ -550,6 +549,41 @@ describe('WorkspaceInviteService', () => {
                 module: 'workspace',
                 statusCode: EnumWorkspaceStatusCodeError.memberAlreadyExists,
             });
+        });
+    });
+
+    describe('assertEmailNotMember', () => {
+        it('resolves when no member holds the address', async () => {
+            workspaceMemberService.existsByWorkspaceAndEmail.mockResolvedValue(
+                false
+            );
+
+            await expect(
+                service.assertEmailNotMember(
+                    'workspace-1',
+                    'invitee@example.com'
+                )
+            ).resolves.toBeUndefined();
+        });
+
+        it('throws WorkspaceMemberAlreadyExistsException when a member holds the address', async () => {
+            workspaceMemberService.existsByWorkspaceAndEmail.mockResolvedValue(
+                true
+            );
+
+            await expect(
+                service.assertEmailNotMember(
+                    'workspace-1',
+                    'invitee@example.com'
+                )
+            ).rejects.toMatchObject({
+                constructor: WorkspaceMemberAlreadyExistsException,
+                module: 'workspace',
+                statusCode: EnumWorkspaceStatusCodeError.memberAlreadyExists,
+            });
+            expect(
+                workspaceMemberService.existsByWorkspaceAndEmail
+            ).toHaveBeenCalledWith('workspace-1', 'invitee@example.com');
         });
     });
 
@@ -1686,7 +1720,6 @@ describe('WorkspaceInviteService', () => {
 
     describe('acceptOnSignUpInTx', () => {
         const inviteContext: IUserCreateWorkspaceInvite = {
-            type: EnumUserCreateWorkspaceContextType.invite,
             workspaceId: 'workspace-1',
             workspaceInviteId: 'invite-1',
             invitedByUserId: 'user-1',

@@ -10,6 +10,7 @@ import type { Workspace } from '@generated/prisma-client/client';
 import type {
     IWorkspaceCreate,
     IWorkspaceOwnedUser,
+    IWorkspaceRef,
     IWorkspaceUpdate,
     IWorkspaceWithJoinMembers,
     IWorkspaceWithMembers,
@@ -66,10 +67,18 @@ export interface IWorkspaceRepository {
         workspaceId: string,
         slug: string
     ): Promise<Workspace>;
+    releasePersonalInTx(
+        tx: IDatabaseTransactionClient,
+        workspaceId: string
+    ): Promise<void>;
     softDeleteInTx(
         tx: IDatabaseTransactionClient,
         workspaceId: string,
         deletedAt: Date,
         deletedBy: string
-    ): Promise<string>;
+    ): Promise<IWorkspaceRef>;
+    maskPersonalNameInTx(
+        tx: IDatabaseTransactionClient,
+        workspaceId: string
+    ): Promise<void>;
 }

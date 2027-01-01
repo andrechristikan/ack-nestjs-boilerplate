@@ -6,7 +6,6 @@ import {
     EnumUserSignUpWith,
     EnumWorkspaceMemberRole,
 } from '@generated/prisma-client/client';
-import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enum';
 import type { IUserCreateWithWorkspaceInput } from '@modules/user/interfaces/user.interface';
 import { WorkspaceUtil } from '@modules/workspace/utils/workspace.util';
 
@@ -29,21 +28,25 @@ describe('WorkspaceUtil', () => {
         passwordHistoryType: null,
         verification: null,
         login: null,
-        workspaceContext: {
-            type: EnumUserCreateWorkspaceContextType.personal,
+        workspace: {
             workspaceId: 'workspace-1',
             slugCandidates: ['slug-a', 'slug-b'],
             name: 'User One',
         },
+        invite: null,
         createdAt: new Date('2026-03-01T00:00:00.000Z'),
         createdBy: 'user-1',
     };
 
-    const inviteInput: IUserCreateWithWorkspaceInput = {
+    const invitedInput: IUserCreateWithWorkspaceInput = {
         ...personalInput,
         userId: 'user-2',
-        workspaceContext: {
-            type: EnumUserCreateWorkspaceContextType.invite,
+        workspace: {
+            workspaceId: 'workspace-2',
+            slugCandidates: ['slug-c', 'slug-d'],
+            name: 'User Two',
+        },
+        invite: {
             workspaceId: 'workspace-1',
             workspaceInviteId: 'invite-1',
             invitedByUserId: 'user-1',
@@ -63,9 +66,9 @@ describe('WorkspaceUtil', () => {
     });
 
     describe('buildOwnedUsers', () => {
-        it('maps only personal-context inputs into owned users at the given slug attempt', () => {
+        it('maps every input, an invited one included, into its personal row at the given slug attempt', () => {
             const result = util.buildOwnedUsers(
-                [personalInput, inviteInput],
+                [personalInput, invitedInput],
                 1
             );
 
@@ -76,16 +79,21 @@ describe('WorkspaceUtil', () => {
                     name: 'User One',
                     slug: 'slug-b',
                 },
+                {
+                    userId: 'user-2',
+                    workspaceId: 'workspace-2',
+                    name: 'User Two',
+                    slug: 'slug-d',
+                },
             ]);
         });
     });
 
     describe('countSlugAttempts', () => {
-        it('returns the smallest candidate count across personal-context inputs', () => {
+        it('returns the smallest candidate count across the inputs', () => {
             const shorter: IUserCreateWithWorkspaceInput = {
-                ...personalInput,
-                workspaceContext: {
-                    type: EnumUserCreateWorkspaceContextType.personal,
+                ...invitedInput,
+                workspace: {
                     workspaceId: 'workspace-3',
                     slugCandidates: ['slug-x'],
                     name: 'User Three',
@@ -93,10 +101,7 @@ describe('WorkspaceUtil', () => {
             };
 
             expect(util.countSlugAttempts([personalInput, shorter])).toBe(1);
-        });
-
-        it('returns a single attempt when no input carries slug candidates', () => {
-            expect(util.countSlugAttempts([inviteInput])).toBe(1);
+            expect(util.countSlugAttempts([invitedInput])).toBe(2);
         });
     });
 });

@@ -35,7 +35,6 @@ import { RoleRankForbiddenException } from '@modules/role/exceptions/role.rank-f
 import type { IRole } from '@modules/role/interfaces/role.interface';
 import { UserService } from '@modules/user/services/user.service';
 import type { UserCreateRequestDto } from '@modules/user/dtos/request/user.create.request.dto';
-import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enum';
 import { WorkspaceSlugAlreadyExistsException } from '@modules/workspace/exceptions/workspace.slug-already-exists.exception';
 import { UserEmailExistException } from '@modules/user/exceptions/user.email-exist.exception';
 import type {
@@ -132,8 +131,7 @@ describe('UserCreateByAdminUseCase', () => {
         updatedAt: new Date('2026-01-01T00:00:00.000Z'),
         updatedBy: null,
     };
-    const personalContext: IUserCreateWorkspacePersonal = {
-        type: EnumUserCreateWorkspaceContextType.personal,
+    const personalWorkspace: IUserCreateWorkspacePersonal = {
         workspaceId: 'workspace-bramble',
         slugCandidates: ['w-bramble', 'w-bramble-b'],
         name: "bramble2fox's Workspace",
@@ -170,7 +168,8 @@ describe('UserCreateByAdminUseCase', () => {
             isUsed: false,
         },
         login: null,
-        workspaceContext: personalContext,
+        workspace: personalWorkspace,
+        invite: null,
         createdAt: new Date('2026-03-01T00:00:00.000Z'),
         createdBy: 'user-bramble',
     };

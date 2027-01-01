@@ -25,10 +25,7 @@ import type { IRole } from '@modules/role/interfaces/role.interface';
 import { UserImportService } from '@modules/user/services/user.import.service';
 import { UserCreateUtil } from '@modules/user/utils/user.create.util';
 import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
-import {
-    EnumUserCreateWorkspaceContextType,
-    EnumUserProcess,
-} from '@modules/user/enums/user.enum';
+import { EnumUserProcess } from '@modules/user/enums/user.enum';
 import type {
     IUser,
     IUserCreateWithWorkspaceInput,
@@ -477,7 +474,15 @@ describe('UserImportService', () => {
                 signUpWith: EnumUserSignUpWith.credential,
                 password,
                 createdBy: 'admin-thistle',
+                workspace: {
+                    workspaceId: 'workspace-one',
+                    slugCandidates: ['w-one-a', 'w-one-b', 'w-one-c'],
+                },
+                invite: null,
             });
+            expect(result.inputs[1]!.workspace.workspaceId).toBe(
+                'workspace-two'
+            );
             expect(result.passwordHasheds).toEqual([password, password]);
             expect(result.passwordStrings).toEqual([
                 'password-one',
@@ -869,12 +874,12 @@ describe('UserImportService', () => {
                 passwordHistoryType: null,
                 verification: null,
                 login: null,
-                workspaceContext: {
-                    type: EnumUserCreateWorkspaceContextType.personal,
+                workspace: {
                     workspaceId: 'workspace-thistle',
                     slugCandidates: ['w-thistle'],
                     name: "thistleRowe's Workspace",
                 },
+                invite: null,
                 createdAt: now,
                 createdBy: 'admin-thistle',
             };

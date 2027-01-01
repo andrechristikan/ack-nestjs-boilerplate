@@ -60,7 +60,6 @@ import { MfaService } from '@modules/mfa/services/mfa.service';
 import { UserRegistrationService } from '@modules/user/services/user.registration.service';
 import { UserService } from '@modules/user/services/user.service';
 import type { UserSignUpRequestDto } from '@modules/user/dtos/request/user.sign-up.request.dto';
-import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enum';
 import { UserEmailExistException } from '@modules/user/exceptions/user.email-exist.exception';
 import { UserUsernameExistException } from '@modules/user/exceptions/user.username-exist.exception';
 import type {
@@ -193,14 +192,12 @@ describe('UserSignUpUseCase', () => {
         updatedAt: new Date('2026-01-01T00:00:00.000Z'),
         updatedBy: null,
     };
-    const personalContext: IUserCreateWorkspacePersonal = {
-        type: EnumUserCreateWorkspaceContextType.personal,
+    const personalWorkspace: IUserCreateWorkspacePersonal = {
         workspaceId: 'workspace-bramble',
         slugCandidates: ['w-bramble', 'w-bramble-b'],
         name: "bramble2fox's Workspace",
     };
-    const inviteContext: IUserCreateWorkspaceInvite = {
-        type: EnumUserCreateWorkspaceContextType.invite,
+    const builtInvite: IUserCreateWorkspaceInvite = {
         workspaceId: 'workspace-invite',
         workspaceInviteId: 'invite-bramble',
         invitedByUserId: 'user-inviter',
@@ -240,13 +237,14 @@ describe('UserSignUpUseCase', () => {
             isUsed: false,
         },
         login: null,
-        workspaceContext: personalContext,
+        workspace: personalWorkspace,
+        invite: null,
         createdAt: new Date('2026-03-01T00:00:00.000Z'),
         createdBy: 'user-bramble',
     };
     const inviteInput: IUserCreateWithWorkspaceInput = {
         ...input,
-        workspaceContext: inviteContext,
+        invite: builtInvite,
     };
     const emailVerification: IUserVerificationEmailCreate = {
         type: 'email',
@@ -461,7 +459,11 @@ describe('UserSignUpUseCase', () => {
             );
             expect(userRegistrationService.prepareSignUp).toHaveBeenCalledWith(
                 signUpInput,
-                { roleId: 'role-bramble', workspaceContext: personalContext }
+                {
+                    roleId: 'role-bramble',
+                    workspace: personalWorkspace,
+                    invite: null,
+                }
             );
             expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
             expect(databaseService.withTransaction).toHaveBeenCalledWith(
@@ -498,6 +500,36 @@ describe('UserSignUpUseCase', () => {
             ).toHaveBeenCalledWith(tx, termPolicyRefs, [acceptanceEntry]);
         });
 
+        it('creates the personal workspace and accepts the invite on the same tx for an invited sign-up', async () => {
+            workspaceInviteService.getSignUpInvite.mockResolvedValue(invite);
+            userRegistrationService.prepareSignUp.mockImplementation(
+                async (_signUp, resolved) => ({
+                    input: { ...input, ...resolved },
+                    emailVerification,
+                })
+            );
+
+            await useCase.execute(requestContext, apiKeyContext, {
+                ...dto,
+                inviteToken: 'raw-token',
+            });
+
+            expect(
+                workspaceService.createOwnedForUsersInTx
+            ).toHaveBeenCalledWith(tx, [
+                {
+                    userId: 'user-bramble',
+                    workspaceId: 'workspace-bramble',
+                    name: "bramble2fox's Workspace",
+                    slug: 'w-bramble',
+                },
+            ]);
+            expect(
+                workspaceInviteService.acceptOnSignUpInTx
+            ).toHaveBeenCalledWith(tx, 'user-bramble', builtInvite);
+            expect(databaseService.withTransaction).toHaveBeenCalledTimes(1);
+        });
+
         it('returns the free envelope for a held email, after it prepares the sign-up, with one transaction holding one existingAccountSignUp effect and no create call', async () => {
             workspaceInviteService.getSignUpInvite.mockResolvedValue(invite);
             userService.getOneByEmail.mockResolvedValue(holder);
@@ -517,7 +549,11 @@ describe('UserSignUpUseCase', () => {
             );
             expect(userRegistrationService.prepareSignUp).toHaveBeenCalledWith(
                 { ...signUpInput, inviteToken: 'raw-token' },
-                { roleId: 'role-bramble', workspaceContext: inviteContext }
+                {
+                    roleId: 'role-bramble',
+                    workspace: personalWorkspace,
+                    invite: builtInvite,
+                }
             );
             expect(
                 userRegistrationService.prepareSignUp
@@ -610,7 +646,11 @@ describe('UserSignUpUseCase', () => {
                     name: 'Bramble Fox',
                     inviteToken: 'raw-token',
                 },
-                { roleId: 'role-bramble', workspaceContext: inviteContext }
+                {
+                    roleId: 'role-bramble',
+                    workspace: personalWorkspace,
+                    invite: builtInvite,
+                }
             );
         });
 
@@ -792,10 +832,17 @@ describe('UserSignUpUseCase', () => {
             ]);
             expect(
                 workspaceService.createOwnedForUsersInTx
-            ).toHaveBeenCalledWith(tx, []);
+            ).toHaveBeenCalledWith(tx, [
+                {
+                    userId: 'user-bramble',
+                    workspaceId: 'workspace-bramble',
+                    name: "bramble2fox's Workspace",
+                    slug: 'w-bramble',
+                },
+            ]);
             expect(
                 workspaceInviteService.acceptOnSignUpInTx
-            ).toHaveBeenCalledWith(tx, 'user-bramble', inviteContext);
+            ).toHaveBeenCalledWith(tx, 'user-bramble', builtInvite);
             expect(projectMemberService.createInTx).toHaveBeenCalledWith(
                 tx,
                 'project-bramble',
@@ -955,8 +1002,8 @@ describe('UserSignUpUseCase', () => {
                 apiKeyContext,
                 {
                     ...inviteInput,
-                    workspaceContext: {
-                        ...inviteContext,
+                    invite: {
+                        ...builtInvite,
                         projectId: null,
                         projectMemberRole: null,
                     },
@@ -985,34 +1032,42 @@ describe('UserSignUpUseCase', () => {
             ).not.toHaveBeenCalled();
         });
 
-        it('retries with the next slug candidate after a slug collision and commits', async () => {
-            const collision = new WorkspaceSlugAlreadyExistsException();
-            databaseService.withTransaction
-                .mockRejectedValueOnce(collision)
-                .mockImplementationOnce(async fn => fn(tx) as never);
+        it.each([
+            ['an uninvited', input],
+            ['an invited', inviteInput],
+        ])(
+            'retries %s sign-up with the next slug candidate after a slug collision and commits',
+            async (_label, signUpInput) => {
+                const collision = new WorkspaceSlugAlreadyExistsException();
+                databaseService.withTransaction
+                    .mockRejectedValueOnce(collision)
+                    .mockImplementationOnce(async fn => fn(tx) as never);
 
-            await expect(
-                useCase['createSignUpUser'](
-                    requestContext,
-                    apiKeyContext,
-                    input,
-                    emailVerification,
-                    termPolicyRefs
-                )
-            ).resolves.toBeUndefined();
+                await expect(
+                    useCase['createSignUpUser'](
+                        requestContext,
+                        apiKeyContext,
+                        signUpInput,
+                        emailVerification,
+                        termPolicyRefs
+                    )
+                ).resolves.toBeUndefined();
 
-            expect(databaseService.withTransaction).toHaveBeenCalledTimes(2);
-            expect(
-                workspaceService.createOwnedForUsersInTx
-            ).toHaveBeenLastCalledWith(tx, [
-                {
-                    userId: 'user-bramble',
-                    workspaceId: 'workspace-bramble',
-                    name: "bramble2fox's Workspace",
-                    slug: 'w-bramble-b',
-                },
-            ]);
-        });
+                expect(databaseService.withTransaction).toHaveBeenCalledTimes(
+                    2
+                );
+                expect(
+                    workspaceService.createOwnedForUsersInTx
+                ).toHaveBeenLastCalledWith(tx, [
+                    {
+                        userId: 'user-bramble',
+                        workspaceId: 'workspace-bramble',
+                        name: "bramble2fox's Workspace",
+                        slug: 'w-bramble-b',
+                    },
+                ]);
+            }
+        );
 
         it('throws AppUnknownException carrying the last collision when every slug candidate collides', async () => {
             const collision = new WorkspaceSlugAlreadyExistsException();

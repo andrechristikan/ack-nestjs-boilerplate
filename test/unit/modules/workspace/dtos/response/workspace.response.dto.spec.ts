@@ -13,6 +13,7 @@ describe('WorkspaceResponseSchema', () => {
         slug: 'acme-team',
         description: 'Our team workspace',
         isPublic: false,
+        isPersonal: false,
     };
 
     it('parses a row into exactly the declared fields', () => {
@@ -83,6 +84,11 @@ describe('WorkspaceResponseSchema', () => {
         expect(WorkspaceResponseSchema.shape.isPublic.meta()).toEqual({
             description:
                 'Whether the workspace is publicly discoverable for join requests',
+            example: false,
+        });
+        expect(WorkspaceResponseSchema.shape.isPersonal.meta()).toEqual({
+            description:
+                'Whether the workspace is the personal workspace of its owner',
             example: false,
         });
     });

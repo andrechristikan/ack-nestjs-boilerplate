@@ -40,7 +40,7 @@ export const UserSignUpRequestSchema = UserCreateRequestSchema.omit({
         .optional()
         .meta({
             description:
-                'Optional plain workspace invite token. When provided, the account joins the invited workspace instead of getting a personal one. At most 200 characters',
+                'Optional plain workspace invite token. When provided, the account also joins the invited workspace and starts there, beside its own personal workspace. At most 200 characters',
             example: faker.string.alphanumeric(100),
         }),
 });

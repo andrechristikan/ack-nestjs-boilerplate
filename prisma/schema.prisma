@@ -370,6 +370,7 @@ model Device {
 
   @@unique(fields: [fingerprint])
   @@index(fields: [createdAt(sort: Desc)])
+  @@index(fields: [platform])
   @@map("Devices")
 }
 
@@ -682,6 +683,7 @@ model Workspace {
   slug        String
   description String?
   isPublic    Boolean @default(false)
+  isPersonal  Boolean @default(false)
 
   createdAt DateTime  @default(now())
   createdBy String?   @db.ObjectId

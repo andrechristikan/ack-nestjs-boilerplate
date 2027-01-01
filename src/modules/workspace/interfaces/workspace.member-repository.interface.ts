@@ -21,14 +21,18 @@ export interface IWorkspaceMemberRepository {
         workspaceId: string,
         userId: string
     ): Promise<WorkspaceMember | null>;
+    existsByWorkspaceAndEmail(
+        workspaceId: string,
+        email: string
+    ): Promise<boolean>;
     findOneByWorkspaceAndUserWithUser(
         workspaceId: string,
         userId: string
     ): Promise<IWorkspaceTransferMember | null>;
-    existsActiveByWorkspaceAndUser(
-        workspaceId: string,
-        userId: string
-    ): Promise<boolean>;
+    findLastOrPersonalByUser(
+        userId: string,
+        lastWorkspaceId: string | null
+    ): Promise<string[]>;
     findByIdAndWorkspace(
         workspaceMemberId: string,
         workspaceId: string

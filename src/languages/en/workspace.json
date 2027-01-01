@@ -69,6 +69,8 @@
         "memberAlreadyExists": "This user is already a member of this workspace.",
         "ownerTransferRequired": "You own a workspace that has other members. Transfer its ownership before you delete your own account.",
         "transferTargetInactive": "You can transfer ownership only to a member with an active account.",
-        "inviteReferenceExist": "Your invite couldn't be created. Please try again."
+        "inviteReferenceExist": "Your invite couldn't be created. Please try again.",
+        "personalForbidden": "You can't leave, transfer, or delete a personal workspace.",
+        "personalMembersRemain": "Your personal workspace still has other members. Remove them before you delete your own account."
     }
 }

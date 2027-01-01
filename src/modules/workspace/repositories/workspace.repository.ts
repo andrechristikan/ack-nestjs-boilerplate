@@ -3,6 +3,7 @@ import { WorkspaceDatabaseErrorContract } from '@modules/workspace/contracts/wor
 import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
 import { DatabaseUtil } from '@common/database/utils/database.util';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
 import type {
     IPaginationCursorReturn,
     IPaginationEqual,
@@ -21,6 +22,7 @@ import {
 import type {
     IWorkspaceCreate,
     IWorkspaceOwnedUser,
+    IWorkspaceRef,
     IWorkspaceUpdate,
     IWorkspaceWithJoinMembers,
     IWorkspaceWithMembers,
@@ -36,6 +38,7 @@ export class WorkspaceRepository
     implements IWorkspaceRepository
 {
     private readonly deletedSlugPattern: string;
+    private readonly deletedPersonalNamePattern: string;
 
     protected override readonly errorContract = WorkspaceDatabaseErrorContract;
 
@@ -43,12 +46,16 @@ export class WorkspaceRepository
         private readonly databaseService: DatabaseService,
         private readonly paginationService: PaginationService,
         protected override readonly databaseUtil: DatabaseUtil,
+        private readonly helperStringService: HelperStringService,
         private readonly configService: ConfigService
     ) {
         super();
 
         this.deletedSlugPattern = this.configService.get<string>(
             'workspace.deletedSlugPattern'
+        )!;
+        this.deletedPersonalNamePattern = this.configService.get<string>(
+            'workspace.deletedPersonalNamePattern'
         )!;
     }
 
@@ -239,6 +246,7 @@ export class WorkspaceRepository
                     slug,
                     description,
                     isPublic: isPublic ?? false,
+                    isPersonal: false,
                     createdBy: ownerId,
                     deletedAt: null,
                 },
@@ -260,6 +268,7 @@ export class WorkspaceRepository
                     slug,
                     description: null,
                     isPublic: false,
+                    isPersonal: true,
                     createdBy: userId,
                     deletedAt: null,
                 })),
@@ -275,7 +284,7 @@ export class WorkspaceRepository
         { name, description }: IWorkspaceUpdate
     ): Promise<Workspace> {
         return tx.workspace.update({
-            where: { id: workspaceId },
+            where: { id: workspaceId, deletedAt: null },
             data: { name, description },
         });
     }
@@ -286,7 +295,7 @@ export class WorkspaceRepository
         isPublic: boolean
     ): Promise<Workspace> {
         return tx.workspace.update({
-            where: { id: workspaceId },
+            where: { id: workspaceId, deletedAt: null },
             data: {
                 isPublic,
             },
@@ -300,10 +309,28 @@ export class WorkspaceRepository
     ): Promise<Workspace> {
         try {
             return await tx.workspace.update({
-                where: { id: workspaceId },
+                where: { id: workspaceId, deletedAt: null },
                 data: {
                     slug,
                 },
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
+    }
+
+    async releasePersonalInTx(
+        tx: IDatabaseTransactionClient,
+        workspaceId: string
+    ): Promise<void> {
+        try {
+            await tx.workspace.update({
+                where: {
+                    id: workspaceId,
+                    isPersonal: true,
+                    deletedAt: null,
+                },
+                data: { isPersonal: false },
             });
         } catch (error: unknown) {
             throw this.toException(error);
@@ -315,24 +342,46 @@ export class WorkspaceRepository
         workspaceId: string,
         deletedAt: Date,
         deletedBy: string
-    ): Promise<string> {
-        const deletedSlugPattern = this.deletedSlugPattern;
+    ): Promise<IWorkspaceRef> {
+        const slug = this.helperStringService.fillPattern(
+            this.deletedSlugPattern,
+            { id: workspaceId }
+        );
         try {
-            const workspace = await tx.workspace.update({
+            return await tx.workspace.update({
                 where: {
                     id: workspaceId,
                     deletedAt: null,
                 },
                 data: {
-                    slug: deletedSlugPattern.replace('{id}', () => workspaceId),
+                    slug,
                     deletedAt,
                     deletedBy,
                     updatedBy: deletedBy,
                 },
                 select: WorkspaceRefSelect,
             });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
+    }
 
-            return workspace.id;
+    async maskPersonalNameInTx(
+        tx: IDatabaseTransactionClient,
+        workspaceId: string
+    ): Promise<void> {
+        const name = this.helperStringService.fillPattern(
+            this.deletedPersonalNamePattern,
+            { id: workspaceId }
+        );
+        try {
+            await tx.workspace.update({
+                where: {
+                    id: workspaceId,
+                    isPersonal: true,
+                },
+                data: { name },
+            });
         } catch (error: unknown) {
             throw this.toException(error);
         }

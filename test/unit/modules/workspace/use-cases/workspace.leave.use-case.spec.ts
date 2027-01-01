@@ -118,6 +118,7 @@ describe('WorkspaceLeaveUseCase', () => {
                 )
             ).rejects.toBe(refusal);
             expect(workspaceMemberService.assertLeavable).toHaveBeenCalledWith(
+                workspaceContext.workspace,
                 member
             );
             expect(databaseService.withTransaction).not.toHaveBeenCalled();

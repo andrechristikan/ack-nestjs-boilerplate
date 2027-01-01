@@ -310,6 +310,20 @@ export class WorkspaceInviteService {
         }
     }
 
+    async assertEmailNotMember(
+        workspaceId: string,
+        email: string
+    ): Promise<void> {
+        const isMember =
+            await this.workspaceMemberService.existsByWorkspaceAndEmail(
+                workspaceId,
+                email
+            );
+        if (isMember) {
+            throw new WorkspaceMemberAlreadyExistsException();
+        }
+    }
+
     async expireStalePending(): Promise<number> {
         return this.workspaceInviteRepository.expireStalePending();
     }

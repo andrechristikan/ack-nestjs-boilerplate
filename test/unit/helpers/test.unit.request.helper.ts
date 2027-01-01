@@ -146,6 +146,7 @@ export function buildWorkspace(): Workspace {
         slug: 'acme-team',
         description: null,
         isPublic: false,
+        isPersonal: false,
     };
 }
 

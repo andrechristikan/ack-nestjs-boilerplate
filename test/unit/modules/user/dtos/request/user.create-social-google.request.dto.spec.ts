@@ -100,7 +100,7 @@ describe('UserCreateSocialGoogleRequestSchema', () => {
             UserCreateSocialGoogleRequestSchema.shape.inviteToken.meta()
         ).toEqual({
             description:
-                'Optional plain workspace invite token. When provided, the account joins the invited workspace instead of getting a personal one. At most 200 characters',
+                'Optional plain workspace invite token. When provided, the account also joins the invited workspace and starts there, beside its own personal workspace. At most 200 characters',
             example: expect.any(String),
         });
         expect(UserCreateSocialGoogleRequestSchema.shape.from.meta()).toEqual({

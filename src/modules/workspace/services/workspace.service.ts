@@ -20,6 +20,8 @@ import {
 import { WorkspaceCapReachedException } from '@modules/workspace/exceptions/workspace.cap-reached.exception';
 import { WorkspaceNotFoundException } from '@modules/workspace/exceptions/workspace.not-found.exception';
 import { WorkspaceOwnerTransferRequiredException } from '@modules/workspace/exceptions/workspace.owner-transfer-required.exception';
+import { WorkspacePersonalForbiddenException } from '@modules/workspace/exceptions/workspace.personal-forbidden.exception';
+import { WorkspacePersonalMembersRemainException } from '@modules/workspace/exceptions/workspace.personal-members-remain.exception';
 import { WorkspaceSlugInvalidException } from '@modules/workspace/exceptions/workspace.slug-invalid.exception';
 import type {
     IWorkspaceCreate,
@@ -133,10 +135,6 @@ export class WorkspaceService {
         tx: IDatabaseTransactionClient,
         users: IWorkspaceOwnedUser[]
     ): Promise<void> {
-        if (users.length === 0) {
-            return;
-        }
-
         // Sequential by design: a statement whose failure is the answer, awaited before an unrelated write
         await this.workspaceRepository.createManyInTx(tx, users);
         await this.workspaceMemberRepository.createOwnersInTx(tx, users);
@@ -269,14 +267,20 @@ export class WorkspaceService {
         }
     }
 
-    /** Soft-deletes the workspaces and closes their pending invites and join requests; returns every id it wrote, and a rejected write rejects the call. */
+    assertNotPersonal(workspace: Workspace): void {
+        if (workspace.isPersonal) {
+            throw new WorkspacePersonalForbiddenException();
+        }
+    }
+
+    /** Soft-deletes the workspaces, masks the name of each personal one, and closes their pending invites and join requests; returns every id it wrote, and a rejected write rejects the call. */
     async softDeleteManyInTx(
         tx: IDatabaseTransactionClient,
         workspaceIds: string[],
         deletedAt: Date,
         deletedBy: string
     ): Promise<string[]> {
-        const deletedIds = await Promise.all(
+        const deletedWorkspaces = await Promise.all(
             workspaceIds.map(workspaceId =>
                 this.workspaceRepository.softDeleteInTx(
                     tx,
@@ -286,8 +290,19 @@ export class WorkspaceService {
                 )
             )
         );
+        const deletedIds = deletedWorkspaces.map(workspace => workspace.id);
         if (deletedIds.length > 0) {
-            await this.closePendingByWorkspacesInTx(tx, deletedIds, deletedBy);
+            await Promise.all([
+                this.closePendingByWorkspacesInTx(tx, deletedIds, deletedBy),
+                ...deletedWorkspaces
+                    .filter(workspace => workspace.isPersonal)
+                    .map(workspace =>
+                        this.workspaceRepository.maskPersonalNameInTx(
+                            tx,
+                            workspace.id
+                        )
+                    ),
+            ]);
         }
 
         return deletedIds;
@@ -307,15 +322,19 @@ export class WorkspaceService {
         }
     }
 
-    /** Returns the ids of the live workspaces the user owns; one with another member throws the owner-transfer-required exception. */
+    /** Returns the ids of the live workspaces the user owns; another member in an ordinary one throws the owner-transfer-required exception, and otherwise another member in the personal one throws the personal-members-remain exception. */
     async getOwnedForSelfDelete(userId: string): Promise<string[]> {
         const owned =
             await this.workspaceMemberRepository.findLiveOwnedByUser(userId);
-        const hasOtherMembers = owned.some(
-            workspace => workspace.hasOtherMembers
+        const shared = owned.filter(workspace => workspace.hasOtherMembers);
+        const hasSharedOrdinary = shared.some(
+            workspace => !workspace.isPersonal
         );
-        if (hasOtherMembers) {
+        if (hasSharedOrdinary) {
             throw new WorkspaceOwnerTransferRequiredException();
+        }
+        if (shared.length > 0) {
+            throw new WorkspacePersonalMembersRemainException();
         }
 
         return owned.map(workspace => workspace.workspaceId);

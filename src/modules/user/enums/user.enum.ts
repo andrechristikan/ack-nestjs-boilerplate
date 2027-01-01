@@ -1,10 +1,4 @@
 /** @public */
-export enum EnumUserCreateWorkspaceContextType {
-    personal = 'personal',
-    invite = 'invite',
-}
-
-/** @public */
 export enum EnumUserProcess {
     deletePhoto = 'deletePhoto',
     deleteImport = 'deleteImport',

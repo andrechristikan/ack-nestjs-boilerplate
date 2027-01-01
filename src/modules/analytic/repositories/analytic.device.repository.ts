@@ -8,18 +8,30 @@ import type {
 } from '@modules/analytic/interfaces/analytic.interface';
 import { Injectable } from '@nestjs/common';
 import { AnalyticDevicePerUserPipelineSchema } from '@modules/analytic/dtos/analytic.device-per-user-pipeline.dto';
+import { AnalyticDevicePlatformPipelineSchema } from '@modules/analytic/dtos/analytic.device-platform-pipeline.dto';
+import { EnumDevicePlatform } from '@generated/prisma-client/client';
 
 @Injectable()
 export class AnalyticDeviceRepository implements IAnalyticDeviceRepository {
     constructor(private readonly databaseService: DatabaseService) {}
 
     async groupPlatform(): Promise<IAnalyticCountBucket[]> {
-        const rows = await this.databaseService.client.device.groupBy({
-            by: ['platform'],
-            _count: { _all: true },
+        const result = await this.databaseService.client.device.aggregateRaw({
+            pipeline: [
+                {
+                    $match: {
+                        platform: { $in: Object.values(EnumDevicePlatform) },
+                    },
+                },
+                { $group: { _id: '$platform', count: { $sum: 1 } } },
+            ],
         });
+        const parsed = AnalyticDevicePlatformPipelineSchema.safeParse(result);
+        if (!parsed.success) {
+            throw new AppUnknownException(parsed.error);
+        }
 
-        return rows.map(row => ({ key: row.platform, count: row._count._all }));
+        return parsed.data.map(row => ({ key: row._id, count: row.count }));
     }
 
     async countPushToken(): Promise<IAnalyticDevicePushTokenCount> {

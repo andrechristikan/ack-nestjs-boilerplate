@@ -29,6 +29,7 @@ import { EnumWorkspaceStatusCodeError } from '@modules/workspace/enums/workspace
 import { WorkspaceLastOwnerException } from '@modules/workspace/exceptions/workspace.last-owner.exception';
 import { WorkspaceMemberForbiddenException } from '@modules/workspace/exceptions/workspace.member-forbidden.exception';
 import { WorkspaceMemberNotFoundException } from '@modules/workspace/exceptions/workspace.member-not-found.exception';
+import { WorkspacePersonalForbiddenException } from '@modules/workspace/exceptions/workspace.personal-forbidden.exception';
 import { WorkspaceMemberPeerForbiddenException } from '@modules/workspace/exceptions/workspace.member-peer-forbidden.exception';
 import { WorkspaceHeaderMissingException } from '@modules/workspace/exceptions/workspace.header-missing.exception';
 import { WorkspaceNotFoundException } from '@modules/workspace/exceptions/workspace.not-found.exception';
@@ -378,19 +379,44 @@ describe('WorkspaceMemberService', () => {
         });
     });
 
-    describe('resolveLastWorkspaceId', () => {
-        it('answers null with no read for a null input', async () => {
-            const result = await service.resolveLastWorkspaceId('user-1', null);
+    describe('existsByWorkspaceAndEmail', () => {
+        it('returns true when a member holds the address', async () => {
+            workspaceMemberRepository.existsByWorkspaceAndEmail.mockResolvedValue(
+                true
+            );
 
-            expect(result).toBeNull();
+            const result = await service.existsByWorkspaceAndEmail(
+                'workspace-1',
+                'jane@example.com'
+            );
+
+            expect(result).toBe(true);
             expect(
-                workspaceMemberRepository.existsActiveByWorkspaceAndUser
-            ).not.toHaveBeenCalled();
+                workspaceMemberRepository.existsByWorkspaceAndEmail
+            ).toHaveBeenCalledWith('workspace-1', 'jane@example.com');
         });
 
-        it('answers null when no active membership exists', async () => {
-            workspaceMemberRepository.existsActiveByWorkspaceAndUser.mockResolvedValue(
+        it('returns false when no member holds the address', async () => {
+            workspaceMemberRepository.existsByWorkspaceAndEmail.mockResolvedValue(
                 false
+            );
+
+            const result = await service.existsByWorkspaceAndEmail(
+                'workspace-1',
+                'john@example.com'
+            );
+
+            expect(result).toBe(false);
+            expect(
+                workspaceMemberRepository.existsByWorkspaceAndEmail
+            ).toHaveBeenCalledWith('workspace-1', 'john@example.com');
+        });
+    });
+
+    describe('resolveLastWorkspaceId', () => {
+        it('answers the personal workspace when the last one is gone', async () => {
+            workspaceMemberRepository.findLastOrPersonalByUser.mockResolvedValue(
+                ['workspace-personal']
             );
 
             const result = await service.resolveLastWorkspaceId(
@@ -398,18 +424,15 @@ describe('WorkspaceMemberService', () => {
                 'workspace-1'
             );
 
-            expect(result).toBeNull();
+            expect(result).toBe('workspace-personal');
             expect(
-                workspaceMemberRepository.existsActiveByWorkspaceAndUser
-            ).toHaveBeenCalledTimes(1);
-            expect(
-                workspaceMemberRepository.existsActiveByWorkspaceAndUser
-            ).toHaveBeenCalledWith('workspace-1', 'user-1');
+                workspaceMemberRepository.findLastOrPersonalByUser
+            ).toHaveBeenCalledWith('user-1', 'workspace-1');
         });
 
-        it('answers the id when an active membership exists', async () => {
-            workspaceMemberRepository.existsActiveByWorkspaceAndUser.mockResolvedValue(
-                true
+        it('answers the live last workspace when the personal one comes first', async () => {
+            workspaceMemberRepository.findLastOrPersonalByUser.mockResolvedValue(
+                ['workspace-personal', 'workspace-1']
             );
 
             const result = await service.resolveLastWorkspaceId(
@@ -418,6 +441,32 @@ describe('WorkspaceMemberService', () => {
             );
 
             expect(result).toBe('workspace-1');
+        });
+
+        it('answers the personal workspace with no last one', async () => {
+            workspaceMemberRepository.findLastOrPersonalByUser.mockResolvedValue(
+                ['workspace-personal']
+            );
+
+            const result = await service.resolveLastWorkspaceId('user-1', null);
+
+            expect(result).toBe('workspace-personal');
+            expect(
+                workspaceMemberRepository.findLastOrPersonalByUser
+            ).toHaveBeenCalledWith('user-1', null);
+        });
+
+        it('returns null when neither workspace exists', async () => {
+            workspaceMemberRepository.findLastOrPersonalByUser.mockResolvedValue(
+                []
+            );
+
+            const result = await service.resolveLastWorkspaceId(
+                'user-1',
+                'workspace-1'
+            );
+
+            expect(result).toBeNull();
         });
     });
 
@@ -588,6 +637,44 @@ describe('WorkspaceMemberService', () => {
             ).toHaveBeenCalledWith('workspace-1', 'user-2');
         });
 
+        it.each([EnumUserStatus.active, EnumUserStatus.inactive])(
+            'throws WorkspacePersonalForbiddenException for a personal workspace whose owner is %s',
+            async status => {
+                workspaceRepository.findActiveByIdWithTransferMembers.mockResolvedValue(
+                    {
+                        ...workspace,
+                        isPersonal: true,
+                        members: [
+                            { ...owner, user: { ...activeUser, status } },
+                            target,
+                        ],
+                    }
+                );
+
+                await expect(
+                    service.getTransferByAdmin('workspace-1', 'user-2')
+                ).rejects.toMatchObject({
+                    constructor: WorkspacePersonalForbiddenException,
+                    module: 'workspace',
+                    statusCode: EnumWorkspaceStatusCodeError.personalForbidden,
+                });
+            }
+        );
+
+        it('throws WorkspacePersonalForbiddenException before the self-transfer check', async () => {
+            workspaceRepository.findActiveByIdWithTransferMembers.mockResolvedValue(
+                { ...workspace, isPersonal: true, members: [owner] }
+            );
+
+            await expect(
+                service.getTransferByAdmin('workspace-1', 'user-1')
+            ).rejects.toMatchObject({
+                constructor: WorkspacePersonalForbiddenException,
+                module: 'workspace',
+                statusCode: EnumWorkspaceStatusCodeError.personalForbidden,
+            });
+        });
+
         it('throws WorkspaceSelfTransferException when the target is the current owner', async () => {
             workspaceRepository.findActiveByIdWithTransferMembers.mockResolvedValue(
                 { ...workspace, members: [owner] }
@@ -668,10 +755,36 @@ describe('WorkspaceMemberService', () => {
             }
         );
 
+        it('returns the transfer of a personal workspace whose owner is blocked', async () => {
+            const blockedOwner = {
+                ...owner,
+                user: { ...activeUser, status: EnumUserStatus.blocked },
+            };
+            workspaceRepository.findActiveByIdWithTransferMembers.mockResolvedValue(
+                {
+                    ...workspace,
+                    isPersonal: true,
+                    members: [blockedOwner, target],
+                }
+            );
+
+            await expect(
+                service.getTransferByAdmin('workspace-1', 'user-2')
+            ).resolves.toEqual({
+                ownerMember: blockedOwner,
+                targetMember: target,
+                isPersonal: true,
+            });
+        });
+
         it('returns the owner member and the target member after one repository read', async () => {
             await expect(
                 service.getTransferByAdmin('workspace-1', 'user-2')
-            ).resolves.toEqual({ ownerMember: owner, targetMember: target });
+            ).resolves.toEqual({
+                ownerMember: owner,
+                targetMember: target,
+                isPersonal: false,
+            });
             expect(
                 workspaceRepository.findActiveByIdWithTransferMembers
             ).toHaveBeenCalledTimes(1);
@@ -808,6 +921,12 @@ describe('WorkspaceMemberService', () => {
             role: EnumWorkspaceMemberRole.owner,
         };
         const target = { ...baseMember, id: 'member-2', userId: 'user-2' };
+        const transfer = {
+            ownerMember: owner,
+            targetMember: target,
+            isPersonal: false,
+        };
+        const personalTransfer = { ...transfer, isPersonal: true };
         const thirdEntry = buildActivityLogCreateManyEffect('third-entry');
 
         beforeEach(() => {
@@ -825,7 +944,7 @@ describe('WorkspaceMemberService', () => {
                 apiKeyContext,
                 adminContext,
                 'workspace-1',
-                { ownerMember: owner, targetMember: target }
+                transfer
             );
 
             expect(
@@ -890,6 +1009,59 @@ describe('WorkspaceMemberService', () => {
             ).toHaveBeenCalledBefore(activityLogQueue.recordEffect);
         });
 
+        it('releases the personal mark on the tx given after the swap and before the entries', async () => {
+            await service.transferOwnershipByAdminInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                adminContext,
+                'workspace-1',
+                personalTransfer
+            );
+
+            expect(
+                workspaceRepository.releasePersonalInTx
+            ).toHaveBeenCalledWith(tx, 'workspace-1');
+            expect(
+                workspaceMemberRepository.demoteOwnerInTx
+            ).toHaveBeenCalledBefore(workspaceRepository.releasePersonalInTx);
+            expect(
+                workspaceRepository.releasePersonalInTx
+            ).toHaveBeenCalledBefore(outboxService.addManyInTx);
+        });
+
+        it('leaves the mark of an ordinary workspace untouched', async () => {
+            await service.transferOwnershipByAdminInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                adminContext,
+                'workspace-1',
+                transfer
+            );
+
+            expect(
+                workspaceRepository.releasePersonalInTx
+            ).not.toHaveBeenCalled();
+        });
+
+        it('adds no entry when the release fails', async () => {
+            const failure = new Error('release failed');
+            workspaceRepository.releasePersonalInTx.mockRejectedValue(failure);
+
+            await expect(
+                service.transferOwnershipByAdminInTx(
+                    tx,
+                    requestContext,
+                    apiKeyContext,
+                    adminContext,
+                    'workspace-1',
+                    personalTransfer
+                )
+            ).rejects.toBe(failure);
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
+        });
+
         it('lets WorkspaceMemberPeerForbiddenException of the promote reach the caller untouched', async () => {
             const forbidden = new WorkspaceMemberPeerForbiddenException();
             workspaceMemberRepository.promoteToOwnerInTx.mockRejectedValue(
@@ -903,7 +1075,7 @@ describe('WorkspaceMemberService', () => {
                     apiKeyContext,
                     adminContext,
                     'workspace-1',
-                    { ownerMember: owner, targetMember: target }
+                    transfer
                 )
             ).rejects.toBe(forbidden);
             expect(
@@ -925,7 +1097,7 @@ describe('WorkspaceMemberService', () => {
                     apiKeyContext,
                     adminContext,
                     'workspace-1',
-                    { ownerMember: owner, targetMember: target }
+                    transfer
                 )
             ).rejects.toBe(forbidden);
             expect(outboxService.addManyInTx).not.toHaveBeenCalled();
@@ -949,14 +1121,15 @@ describe('WorkspaceMemberService', () => {
     });
 
     describe('assertLeavable', () => {
-        it('throws WorkspaceLastOwnerException for an owner', () => {
-            const owner = {
-                ...baseMember,
-                role: EnumWorkspaceMemberRole.owner,
-            };
+        const owner: WorkspaceMember = {
+            ...baseMember,
+            role: EnumWorkspaceMemberRole.owner,
+        };
+        const personal: Workspace = { ...workspace, isPersonal: true };
 
+        it('throws WorkspaceLastOwnerException for the owner of a workspace that is not personal', () => {
             try {
-                service.assertLeavable(owner);
+                service.assertLeavable(workspace, owner);
                 expect.unreachable();
             } catch (error: unknown) {
                 expect(error).toMatchObject({
@@ -967,8 +1140,29 @@ describe('WorkspaceMemberService', () => {
             }
         });
 
-        it('returns for a non-owner', () => {
-            expect(service.assertLeavable(baseMember)).toBeUndefined();
+        it('throws WorkspacePersonalForbiddenException for the owner of a personal workspace', () => {
+            try {
+                service.assertLeavable(personal, owner);
+                expect.unreachable();
+            } catch (error: unknown) {
+                expect(error).toMatchObject({
+                    constructor: WorkspacePersonalForbiddenException,
+                    module: 'workspace',
+                    statusCode: EnumWorkspaceStatusCodeError.personalForbidden,
+                });
+            }
+        });
+
+        it('returns for a non-owner of a workspace that is not personal', () => {
+            expect(
+                service.assertLeavable(workspace, baseMember)
+            ).toBeUndefined();
+        });
+
+        it('returns for a non-owner of a personal workspace', () => {
+            expect(
+                service.assertLeavable(personal, baseMember)
+            ).toBeUndefined();
         });
     });
 

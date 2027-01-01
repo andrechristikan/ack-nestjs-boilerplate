@@ -91,7 +91,8 @@ export class UserRepository
             isVerified: input.isVerified,
             verifiedAt: input.verifiedAt,
             status: EnumUserStatus.active,
-            lastWorkspaceId: input.workspaceContext.workspaceId,
+            lastWorkspaceId:
+                input.invite?.workspaceId ?? input.workspace.workspaceId,
             lastWorkspaceChangedAt,
             lastLoginAt: input.login?.loginAt ?? null,
             lastIpAddress: input.login?.ipAddress ?? null,

@@ -10,10 +10,7 @@ import {
 } from '@migration/data/migration.user.data';
 import type { IMigrationUserData } from '@migration/interfaces/migration.interface';
 import type { IMigrationSeed } from '@migration/interfaces/migration.seed.interface';
-import {
-    EnumWorkspaceMemberRole,
-    Prisma,
-} from '@generated/prisma-client/client';
+import { EnumWorkspaceMemberRole } from '@generated/prisma-client/client';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Command } from 'nest-commander';
@@ -78,7 +75,9 @@ export class MigrationWorkspaceSeed
     }
 
     private buildPersonalName(username: string): string {
-        return this.personalNamePattern.replace('{username}', () => username);
+        return this.helperStringService.fillPattern(this.personalNamePattern, {
+            username,
+        });
     }
 
     private async createDefaultWorkspace(user: {
@@ -99,6 +98,7 @@ export class MigrationWorkspaceSeed
                             data: {
                                 name,
                                 slug,
+                                isPersonal: true,
                                 deletedAt: null,
                                 createdBy: MigrationUserSuperAdminId,
                                 updatedBy: MigrationUserSuperAdminId,
@@ -157,6 +157,19 @@ export class MigrationWorkspaceSeed
             select: {
                 id: true,
                 username: true,
+                workspaceMembers: {
+                    where: {
+                        role: EnumWorkspaceMemberRole.owner,
+                        workspace: {
+                            isPersonal: true,
+                            deletedAt: null,
+                        },
+                    },
+                    select: {
+                        id: true,
+                    },
+                    take: 1,
+                },
             },
         });
 
@@ -172,25 +185,9 @@ export class MigrationWorkspaceSeed
 
         try {
             await Promise.all(
-                seededUsers.map(async user => {
-                    const ownedCount =
-                        await this.databaseService.client.workspaceMember.count(
-                            {
-                                where: {
-                                    userId: user.id,
-                                    role: EnumWorkspaceMemberRole.owner,
-                                    workspace: {
-                                        deletedAt: null,
-                                    },
-                                },
-                            }
-                        );
-                    if (ownedCount > 0) {
-                        return;
-                    }
-
-                    await this.createDefaultWorkspace(user);
-                })
+                seededUsers
+                    .filter(user => user.workspaceMembers.length === 0)
+                    .map(user => this.createDefaultWorkspace(user))
             );
         } catch (error: unknown) {
             if (error instanceof AppBaseException) {
@@ -209,127 +206,18 @@ export class MigrationWorkspaceSeed
         this.logger.log('Removing back Workspaces...');
 
         try {
-            const emails = this.users.map(user => user.email.toLowerCase());
-            const seededUsers = await this.databaseService.client.user.findMany(
-                {
-                    where: {
-                        email: {
-                            in: emails,
-                        },
-                    },
-                    select: {
-                        id: true,
-                        username: true,
-                    },
-                }
-            );
-
-            if (seededUsers.length === 0) {
-                this.logger.log('No seeded users found, nothing to remove.');
-                return;
-            }
-
-            const seededWorkspaces =
-                await this.databaseService.client.workspace.findMany({
-                    where: {
-                        OR: seededUsers.map<Prisma.WorkspaceWhereInput>(
-                            user => {
-                                const name = this.buildPersonalName(
-                                    user.username
-                                );
-
-                                return {
-                                    name,
-                                    members: {
-                                        some: {
-                                            userId: user.id,
-                                            role: EnumWorkspaceMemberRole.owner,
-                                        },
-                                    },
-                                };
-                            }
-                        ),
-                    },
-                    select: {
-                        id: true,
-                    },
-                });
-            const workspaceIds = seededWorkspaces.map(
-                workspace => workspace.id
-            );
-
-            if (workspaceIds.length === 0) {
-                this.logger.log(
-                    'No seeded workspaces found, nothing to remove.'
-                );
-                return;
-            }
-
             await this.databaseService.withTransaction(
                 async tx => {
-                    const seededProjects = await tx.project.findMany({
-                        where: {
-                            workspaceId: {
-                                in: workspaceIds,
-                            },
-                        },
-                        select: {
-                            id: true,
-                        },
-                    });
-                    const projectIds = seededProjects.map(
-                        project => project.id
-                    );
-
-                    await tx.projectMember.deleteMany({
-                        where: {
-                            projectId: {
-                                in: projectIds,
-                            },
-                        },
-                    });
-                    await tx.workspaceInvite.deleteMany({
-                        where: {
-                            workspaceId: {
-                                in: workspaceIds,
-                            },
-                        },
-                    });
-                    await tx.workspaceJoinRequest.deleteMany({
-                        where: {
-                            workspaceId: {
-                                in: workspaceIds,
-                            },
-                        },
-                    });
-                    await tx.project.deleteMany({
-                        where: {
-                            workspaceId: {
-                                in: workspaceIds,
-                            },
-                        },
-                    });
-                    await tx.activityLog.deleteMany({
-                        where: {
-                            workspaceId: {
-                                in: workspaceIds,
-                            },
-                        },
-                    });
-                    await tx.workspaceMember.deleteMany({
-                        where: {
-                            workspaceId: {
-                                in: workspaceIds,
-                            },
-                        },
-                    });
-                    await tx.workspace.deleteMany({
-                        where: {
-                            id: {
-                                in: workspaceIds,
-                            },
-                        },
-                    });
+                    // Sequential by design: side effects whose order is part of the contract
+                    await Promise.all([
+                        tx.projectMember.deleteMany({}),
+                        tx.workspaceInvite.deleteMany({}),
+                        tx.workspaceJoinRequest.deleteMany({}),
+                        tx.activityLog.deleteMany({}),
+                        tx.workspaceMember.deleteMany({}),
+                    ]);
+                    await tx.project.deleteMany({});
+                    await tx.workspace.deleteMany({});
                 },
                 { timeout: this.seedTransactionTimeoutInMs }
             );

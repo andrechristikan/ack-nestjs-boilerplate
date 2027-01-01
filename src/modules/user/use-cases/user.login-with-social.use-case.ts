@@ -34,7 +34,6 @@ import { UserRegistrationService } from '@modules/user/services/user.registratio
 import { UserService } from '@modules/user/services/user.service';
 import { UserSocialService } from '@modules/user/services/user.social.service';
 import type { UserCreateSocialRequestDto } from '@modules/user/dtos/request/user.create-social.request.dto';
-import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enum';
 import type {
     IUser,
     IUserAuthOutcome,
@@ -117,8 +116,8 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
                 loginSocial.cookies,
                 loginSocial.marketing
             );
-        const [invite, role, usernameCheck, termPolicyRefs] = await Promise.all(
-            [
+        const [signUpInvite, role, usernameCheck, termPolicyRefs] =
+            await Promise.all([
                 this.workspaceInviteService.getSignUpInvite(
                     loginSocial.inviteToken,
                     normalizedEmail
@@ -130,20 +129,19 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
                     acceptedTermPolicyTypes
                 ),
                 this.countryService.getOne(loginSocial.countryId),
-            ]
-        );
-        const workspaceContext =
-            this.userCreateUtil.buildSignUpWorkspaceContext(
-                invite,
-                loginSocial.username
-            );
+            ]);
+        const invite = this.userCreateUtil.buildInvite(signUpInvite);
+        const workspaces = this.userCreateUtil.buildPersonalWorkspaces([
+            loginSocial.username,
+        ]);
+        const workspace = workspaces[0]!;
         this.userService.assertUsernameAvailable(usernameCheck);
 
         const input = this.userRegistrationService.buildSocialCreate(
             normalizedEmail,
             loginWith,
             loginSocial,
-            { roleId: role.id, workspaceContext },
+            { roleId: role.id, workspace, invite },
             {
                 loginAt,
                 ipAddress: requestContext.requestLog.ipAddress,
@@ -152,7 +150,7 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
             }
         );
         const inputs = [input];
-        const inputContext = input.workspaceContext;
+        const inputInvite = input.invite;
         const attempts = this.workspaceUtil.countSlugAttempts(inputs);
         const termPolicyAcceptances =
             this.userCreateUtil.buildTermPolicyAcceptanceEntries(inputs);
@@ -192,14 +190,11 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
                             ownedUsers
                         );
 
-                        if (
-                            inputContext.type ===
-                            EnumUserCreateWorkspaceContextType.invite
-                        ) {
+                        if (inputInvite !== null) {
                             await this.workspaceInviteService.acceptOnSignUpInTx(
                                 tx,
                                 input.userId,
-                                inputContext
+                                inputInvite
                             );
                         }
 
@@ -210,16 +205,14 @@ export class UserLoginWithSocialUseCase implements IAppUseCase<
                         );
                         let membership: Promise<void> = Promise.resolve();
                         if (
-                            inputContext.type ===
-                                EnumUserCreateWorkspaceContextType.invite &&
-                            inputContext.projectId &&
-                            inputContext.projectMemberRole
+                            inputInvite?.projectId &&
+                            inputInvite.projectMemberRole
                         ) {
                             membership = this.projectMemberService.createInTx(
                                 tx,
-                                inputContext.projectId,
+                                inputInvite.projectId,
                                 input.userId,
-                                inputContext.projectMemberRole,
+                                inputInvite.projectMemberRole,
                                 input.userId
                             );
                         }

@@ -261,9 +261,6 @@ describe('WorkspaceCreateInviteUseCase', () => {
                 },
                 null
             );
-            expect(
-                workspaceInviteService.assertInviteeNotMember
-            ).not.toHaveBeenCalled();
             expect(workspaceInviteService.prepareInvite).toHaveBeenCalledWith(
                 'workspace-1',
                 {
@@ -508,9 +505,7 @@ describe('WorkspaceCreateInviteUseCase', () => {
             expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
 
-        it('checks the existing user is not a member before the write', async () => {
-            userService.getOneActiveByEmail.mockResolvedValue(existingUser);
-
+        it('checks the address is no member before the write', async () => {
             await useCase.execute(
                 requestContext,
                 apiKeyContext,
@@ -521,16 +516,15 @@ describe('WorkspaceCreateInviteUseCase', () => {
             );
 
             expect(
-                workspaceInviteService.assertInviteeNotMember
-            ).toHaveBeenCalledWith('workspace-1', 'user-2');
+                workspaceInviteService.assertEmailNotMember
+            ).toHaveBeenCalledWith('workspace-1', 'invitee@example.com');
             expect(
-                workspaceInviteService.assertInviteeNotMember
+                workspaceInviteService.assertEmailNotMember
             ).toHaveBeenCalledBefore(databaseService.withTransaction);
         });
 
-        it('throws WorkspaceMemberAlreadyExistsException and writes nothing when the invitee is already a member', async () => {
-            userService.getOneActiveByEmail.mockResolvedValue(existingUser);
-            workspaceInviteService.assertInviteeNotMember.mockRejectedValue(
+        it('throws WorkspaceMemberAlreadyExistsException and writes nothing when a member with no active account holds the address', async () => {
+            workspaceInviteService.assertEmailNotMember.mockRejectedValue(
                 new WorkspaceMemberAlreadyExistsException()
             );
 

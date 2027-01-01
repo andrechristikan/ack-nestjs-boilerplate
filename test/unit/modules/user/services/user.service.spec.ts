@@ -45,7 +45,6 @@ import { UserUtil } from '@modules/user/utils/user.util';
 import type { IPaginationQueryOffsetParams } from '@common/pagination/interfaces/pagination.interface';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import { EnumPaginationType } from '@common/pagination/enums/pagination.enum';
-import { EnumUserCreateWorkspaceContextType } from '@modules/user/enums/user.enum';
 import {
     buildAuthJwtAccessContext,
     buildUser,
@@ -434,12 +433,12 @@ describe('UserService', () => {
             passwordHistoryType: null,
             verification,
             login: null,
-            workspaceContext: {
-                type: EnumUserCreateWorkspaceContextType.personal,
+            workspace: {
                 workspaceId: 'workspace-cobalt',
                 slugCandidates: ['w-cobalt'],
                 name: "cobaltReyes's Workspace",
             },
+            invite: null,
             createdAt: now,
             createdBy: 'user-cobalt',
         };
@@ -540,12 +539,12 @@ describe('UserService', () => {
             passwordHistoryType: null,
             verification: null,
             login: null,
-            workspaceContext: {
-                type: EnumUserCreateWorkspaceContextType.personal,
+            workspace: {
                 workspaceId: 'workspace-cobalt',
                 slugCandidates: ['w-cobalt'],
                 name: "cobaltReyes's Workspace",
             },
+            invite: null,
             createdAt: now,
             createdBy: 'user-cobalt',
         };
@@ -868,12 +867,12 @@ describe('UserService', () => {
                 { temporary: true }
             );
             expect(result.input.password).toBe(temporaryPassword);
-            expect(result.input.workspaceContext).toEqual({
-                type: EnumUserCreateWorkspaceContextType.personal,
+            expect(result.input.workspace).toEqual({
                 workspaceId: 'workspace-cobalt',
                 slugCandidates: ['w-cobalt-a', 'w-cobalt-b', 'w-cobalt-c'],
                 name: "cobaltReyes's Workspace",
             });
+            expect(result.input.invite).toBeNull();
             expect(result.passwordString).toBe('random-password');
         });
 

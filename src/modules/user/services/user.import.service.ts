@@ -300,8 +300,8 @@ export class UserImportService {
                 })
             )
         );
-        const workspaceContexts =
-            this.userCreateUtil.buildPersonalWorkspaceContexts(usernames);
+        const workspaces =
+            this.userCreateUtil.buildPersonalWorkspaces(usernames);
         const createdAt = this.helperDateService.now();
         const verifications = emails.map(email =>
             this.userVerificationUtil.createVerified(email)
@@ -327,7 +327,8 @@ export class UserImportService {
                         UserCreateContract.admin.passwordHistoryType,
                     verification,
                     login: null,
-                    workspaceContext: workspaceContexts[index]!,
+                    workspace: workspaces[index]!,
+                    invite: null,
                     createdAt,
                     createdBy,
                 };

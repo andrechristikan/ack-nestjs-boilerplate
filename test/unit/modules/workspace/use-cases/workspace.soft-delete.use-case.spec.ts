@@ -11,7 +11,9 @@ import type { IActivityLogActorPayload } from '@modules/activity-log/interfaces/
 import { EnumQueueName } from '@generated/prisma-client/client';
 import { EnumWorkspaceProcess } from '@modules/workspace/enums/workspace.enum';
 import type { IWorkspaceSoftDeleteEffect } from '@modules/workspace/interfaces/workspace.interface';
+import { WorkspacePersonalForbiddenException } from '@modules/workspace/exceptions/workspace.personal-forbidden.exception';
 import { WorkspaceQueue } from '@modules/workspace/queues/workspace.queue';
+import { WorkspaceService } from '@modules/workspace/services/workspace.service';
 import { WorkspaceSoftDeleteUseCase } from '@modules/workspace/use-cases/workspace.soft-delete.use-case';
 import {
     buildApiKeyContext,
@@ -25,6 +27,8 @@ import {
 } from '@test/unit/helpers/test.unit.request.helper';
 
 describe('WorkspaceSoftDeleteUseCase', () => {
+    const workspaceService: MockProxy<WorkspaceService> =
+        mock<WorkspaceService>();
     const workspaceQueue: MockProxy<WorkspaceQueue> = mock<WorkspaceQueue>();
     const activityLogQueue: MockProxy<ActivityLogQueue> =
         mock<ActivityLogQueue>();
@@ -70,6 +74,7 @@ describe('WorkspaceSoftDeleteUseCase', () => {
         const module: TestingModule = await Test.createTestingModule({
             providers: [
                 WorkspaceSoftDeleteUseCase,
+                { provide: WorkspaceService, useValue: workspaceService },
                 { provide: WorkspaceQueue, useValue: workspaceQueue },
                 { provide: ActivityLogQueue, useValue: activityLogQueue },
                 { provide: DatabaseService, useValue: databaseService },
@@ -116,6 +121,38 @@ describe('WorkspaceSoftDeleteUseCase', () => {
                 'user-1',
                 activityLog
             );
+        });
+
+        it('checks the workspace of the context for the personal mark', async () => {
+            await useCase.execute(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                workspaceContext
+            );
+
+            expect(workspaceService.assertNotPersonal).toHaveBeenCalledWith(
+                workspaceContext.workspace
+            );
+        });
+
+        it('throws the personal workspace refusal, building no effect and opening no transaction', async () => {
+            const refusal = new WorkspacePersonalForbiddenException();
+            workspaceService.assertNotPersonal.mockImplementation(() => {
+                throw refusal;
+            });
+
+            await expect(
+                useCase.execute(
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    workspaceContext
+                )
+            ).rejects.toBe(refusal);
+            expect(activityLogQueue.toPayload).not.toHaveBeenCalled();
+            expect(workspaceQueue.softDeleteEffect).not.toHaveBeenCalled();
+            expect(databaseService.withTransaction).not.toHaveBeenCalled();
         });
     });
 });

@@ -9,6 +9,7 @@ import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interf
 import type { WorkspaceSoftDeleteResponseDto } from '@modules/workspace/dtos/response/workspace.soft-delete.response.dto';
 import type { IWorkspaceContext } from '@modules/workspace/interfaces/workspace.interface';
 import { WorkspaceQueue } from '@modules/workspace/queues/workspace.queue';
+import { WorkspaceService } from '@modules/workspace/services/workspace.service';
 import { Injectable } from '@nestjs/common';
 
 @Injectable()
@@ -17,6 +18,7 @@ export class WorkspaceSoftDeleteUseCase implements IAppUseCase<
     IResponseReturn<WorkspaceSoftDeleteResponseDto>
 > {
     constructor(
+        private readonly workspaceService: WorkspaceService,
         private readonly workspaceQueue: WorkspaceQueue,
         private readonly activityLogQueue: ActivityLogQueue,
         private readonly databaseService: DatabaseService,
@@ -29,6 +31,8 @@ export class WorkspaceSoftDeleteUseCase implements IAppUseCase<
         authContext: IAuthJwtAccessContext,
         workspaceContext: IWorkspaceContext
     ): Promise<IResponseReturn<WorkspaceSoftDeleteResponseDto>> {
+        this.workspaceService.assertNotPersonal(workspaceContext.workspace);
+
         const activityLog = this.activityLogQueue.toPayload(
             requestContext,
             apiKeyContext,

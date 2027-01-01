@@ -86,15 +86,12 @@ export class WorkspaceCreateInviteUseCase implements IAppUseCase<
                 create
             ),
             this.workspaceInviteService.assertProjectRolePaired(create),
+            this.workspaceInviteService.assertEmailNotMember(
+                workspaceContext.workspace.id,
+                create.email
+            ),
         ]);
         this.workspaceInviteService.assertCreatable(create, project);
-        if (existingUser) {
-            // Sequential by design: a write after its checks
-            await this.workspaceInviteService.assertInviteeNotMember(
-                workspaceContext.workspace.id,
-                existingUser.id
-            );
-        }
 
         const inviterName = this.userUtil.getDisplayName(userContext.user);
         const notice = {
