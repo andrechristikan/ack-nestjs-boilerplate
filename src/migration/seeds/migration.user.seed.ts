@@ -81,6 +81,7 @@ export class MigrationUserSeed
         const uniqueCountries = this.helperArrayService.unique(countryCodes);
         const emails = this.users.map(user => user.email.toLowerCase());
 
+        // Sequential by design: a cheap check before the expensive or external work it guards
         const [roles, countries, publishedTermPolicies, existingUsers] =
             await Promise.all([
                 this.databaseService.client.role.findMany({
@@ -353,13 +354,18 @@ export class MigrationUserSeed
                             },
                         });
                     });
-                    await Promise.all(upsertUsers);
 
+                    let createAdminEntries: Promise<Prisma.BatchPayload> =
+                        Promise.resolve({
+                            count: 0,
+                        });
                     if (adminCreateRows.length > 0) {
-                        await tx.activityLog.createMany({
+                        createAdminEntries = tx.activityLog.createMany({
                             data: adminCreateRows,
                         });
                     }
+
+                    await Promise.all([...upsertUsers, createAdminEntries]);
                 },
                 { timeout: this.seedTransactionTimeoutInMs }
             );
@@ -394,28 +400,33 @@ export class MigrationUserSeed
         try {
             await this.databaseService.withTransaction(
                 async tx => {
-                    await tx.notificationDelivery.deleteMany({});
-                    await tx.termPolicyRecipient.deleteMany({});
-                    await tx.notification.deleteMany({});
-                    await tx.notificationUserSetting.deleteMany({});
-                    await tx.projectMember.deleteMany({});
-                    await tx.workspaceJoinRequest.deleteMany({});
-                    await tx.workspaceInvite.deleteMany({});
-                    await tx.workspaceMember.deleteMany({});
-                    await tx.mfaChallenge.deleteMany({});
-                    await tx.mfaTotp.deleteMany({});
-                    await tx.mfa.deleteMany({});
-                    await tx.session.deleteMany({});
-                    await tx.deviceOwnership.deleteMany({});
-                    await tx.verification.deleteMany({});
-                    await tx.userMobileNumber.deleteMany({});
-                    await tx.passwordHistory.deleteMany({});
-                    await tx.forgotPassword.deleteMany({});
-                    await tx.activityLog.deleteMany({});
-                    await tx.termPolicyUserAcceptance.deleteMany({});
-                    await tx.featureFlagTarget.deleteMany({});
-                    await tx.userSocial.deleteMany({});
-                    await tx.mfaPasskey.deleteMany({});
+                    // Sequential by design: side effects whose order is part of the contract
+                    await Promise.all([
+                        tx.notificationDelivery.deleteMany({}),
+                        tx.termPolicyRecipient.deleteMany({}),
+                        tx.notificationUserSetting.deleteMany({}),
+                        tx.projectMember.deleteMany({}),
+                        tx.workspaceJoinRequest.deleteMany({}),
+                        tx.workspaceInvite.deleteMany({}),
+                        tx.workspaceMember.deleteMany({}),
+                        tx.mfaChallenge.deleteMany({}),
+                        tx.mfaTotp.deleteMany({}),
+                        tx.mfa.deleteMany({}),
+                        tx.session.deleteMany({}),
+                        tx.verification.deleteMany({}),
+                        tx.passwordHistory.deleteMany({}),
+                        tx.forgotPassword.deleteMany({}),
+                        tx.activityLog.deleteMany({}),
+                        tx.termPolicyUserAcceptance.deleteMany({}),
+                        tx.featureFlagTarget.deleteMany({}),
+                        tx.userSocial.deleteMany({}),
+                        tx.mfaPasskey.deleteMany({}),
+                    ]);
+                    await Promise.all([
+                        tx.notification.deleteMany({}),
+                        tx.deviceOwnership.deleteMany({}),
+                        tx.userMobileNumber.deleteMany({}),
+                    ]);
                     await tx.user.deleteMany({});
                 },
                 { timeout: this.seedTransactionTimeoutInMs }

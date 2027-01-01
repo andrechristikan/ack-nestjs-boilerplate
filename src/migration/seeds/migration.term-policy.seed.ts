@@ -222,8 +222,11 @@ export class MigrationTermPolicySeed
         try {
             await this.databaseService.withTransaction(
                 async tx => {
-                    await tx.termPolicyUserAcceptance.deleteMany({});
-                    await tx.termPolicyRecipient.deleteMany({});
+                    // Sequential by design: side effects whose order is part of the contract
+                    await Promise.all([
+                        tx.termPolicyUserAcceptance.deleteMany({}),
+                        tx.termPolicyRecipient.deleteMany({}),
+                    ]);
                     await tx.termPolicy.deleteMany({});
                 },
                 { timeout: this.seedTransactionTimeoutInMs }

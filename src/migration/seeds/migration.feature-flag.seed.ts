@@ -93,6 +93,7 @@ export class MigrationFeatureFlagSeed
         try {
             await this.databaseService.withTransaction(
                 async tx => {
+                    // Sequential by design: side effects whose order is part of the contract
                     await tx.featureFlagTarget.deleteMany({});
                     await tx.featureFlag.deleteMany({});
                 },
