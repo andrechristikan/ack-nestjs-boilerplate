@@ -4,6 +4,7 @@ paths:
     - '**/*.processor*.ts'
     - 'src/common/queue/**'
     - '**/queues/**'
+    - '**/*.queue.factory.ts'
     - '**/*.process-*.use-case.ts'
     - 'src/modules/notification/**'
 ---
@@ -49,7 +50,7 @@ Paths, the `[<channel>.]` segment, and language: `i18n.md`.
 - `default` calls the base's `this.throwUnknownProcess('<module>.queue.[<channel>.]error.unknownProcess', job.name)`, which throws the fatal `QueueException` with property `process`, never a use-case or service method, returning no `IQueueResponse`; a payload the processor rejects (a missing `outboxId`) throws through the base's `this.throwUnrecoverable('<module>.queue.error.<descriptor>')`.
 - A processor's constructor takes use cases only and calls `super()`; `OutboxProcessorBase` takes `SentryService`, `MessageService`, `OutboxService`, and `ConfigService` itself, by property injection (`injectable.md`).
 - Of the kit processors, `CacheProcessor` injects its own `CacheService`, and `OutboxProcessor` declares no constructor and reads the base's `outboxService`.
-- `onFailed` reports to Sentry once, on the last attempt (`attemptsMade >= maxAttempts` or `UnrecoverableError`), skipping a `QueueException`, itself or the `cause`, whose `isFatal` is false; retries run either way.
+- A failed job reports to Sentry once, on its last attempt (`attempts >= maxAttempts` or `UnrecoverableError`), from the catch of `process`, so the report carries the job's trace and breadcrumbs. `onFailed` runs for the same failure after it, and the SDK ignores an error object it has captured, so `onFailed` adds a report only for a failure BullMQ decides alone: a stalled job, or the bare error when BullMQ hands it no job. `reportFailure` skips a `QueueException`, itself or the `cause`, whose `isFatal` is false; retries run either way.
 - Neither processor nor use case adds a logger or log-and-rethrow.
 - A job may run again (retry, BullBoard, operator re-run): its handler is idempotent, deciding the same every attempt.
 - A job with no per-step state whose handler commits once (the admin import and export, `UserProcessImportByAdminUseCase`, `UserProcessExportByAdminUseCase`) records its result on its outbox row in that transaction and, on a later run, returns the recorded result and writes nothing.

@@ -1,6 +1,7 @@
 ---
 paths:
     - 'src/common/pagination/**'
+    - 'src/common/response/**/response.pagination*'
     - '**/*list.request.dto.ts'
     - '**/*.list.constant.ts'
     - '**/*list*.use-case.ts'

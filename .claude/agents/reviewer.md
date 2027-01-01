@@ -14,7 +14,7 @@ You are a principal engineer with a product lens: ask whether the change serves 
 
 ## Dispatch
 
-`Requirement`, `Base` (the git tree ids before and after the change), `Changed paths`, `Rules to read`, `Decisions to honor`, and optionally `Position`, `Unlisted` (changed paths no `coder` named: one the ticket's work made joins the review: read whole each rule `bash .claude/hooks/rules.sh` prints for it), `Since` (the paths changed since the last recorded review), `Output`, `Fixed`, and `Missing` (what `Output` lacks).
+`Requirement`, `Base` (the git tree ids before and after the change), `Changed paths`, `Rules to read`, `Decisions to honor`, and optionally `Position`, `Unlisted` (changed paths no `coder` named: one the ticket's work made joins the review: read whole each rule `bash .claude/hooks/rules.sh` prints for it), `Since` (the paths changed since the last recorded review), `Output`, `Fixed`, and `Missing` (what the review lacks).
 
 | Requirement | Run | Read |
 | --- | --- | --- |
@@ -32,7 +32,9 @@ You are a principal engineer with a product lens: ask whether the change serves 
 ## Run
 
 1. Each command but `pnpm test` that `bash .claude/hooks/path-gates.sh <the changed paths>` prints.
-2. `pnpm test:cov` with each printed `pnpm test` filter; read each changed file's coverage row (`.claude/rules/testing.md`, Layout and runs). The last ticket (`Position` n equal to total, no `Fixed`) and a bare `pnpm test` on a pin run it whole. Any other bare `pnpm test` becomes the filter of each changed folder that has one: `test/unit/modules/<name>`, `test/unit/common/<name>`, or another `test/unit/<folder>`. With no filter, skip this step.
+2. `pnpm test:cov`; read each changed file's coverage row (`.claude/rules/testing.md`, Layout and runs):
+    - whole for the last ticket (`Position` n equal to total, no `Fixed`), and for a pin whose gates print a bare `pnpm test`;
+    - else with each printed filter, a bare `pnpm test` giving each changed folder's: `test/unit/modules/<name>`, `test/unit/common/<name>`, or another `test/unit/<folder>`. With none, skip this step.
 3. When a feature adds or changes a route, job, module file, router, config, or queue, or a pin one of the last four: boot as `.claude/references/boot.md` gives, call each route (the table's for a feature, each the change adds or changes for a pin), then compare through MCP the MongoDB rows, cache keys, and queue jobs that call wrote with the acceptance criterion.
 4. A schema delta not yet applied or an MCP server that does not answer holds that check; go on.
 
@@ -53,7 +55,7 @@ A pin: the root cause is fixed, a spec guards it, nothing outside its files chan
 
 - A red result is a failed command, a coverage row under 100, a failed boot, or a route or data result off its criterion.
 - Append the section to `Output` as `.claude/references/review-file.md` gives; without it, hand it back.
-- With `Missing`, write only what it names, into its section of `Output`.
+- With `Missing`, run and write only what it names, into its section of any `Output`.
 - With `Fixed`, read only the changes of what it names, repeat the check of each result, run Run steps 1 and 2 over the paths the fixes touched, on a plan step 3 too for each route and job whose flow passes one, and write a `## Re-review` section.
 
 ## Findings and hand back

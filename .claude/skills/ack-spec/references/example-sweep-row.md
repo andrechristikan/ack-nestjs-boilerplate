@@ -12,6 +12,6 @@ Each row sits under its run's heading in `generated/report-src-sweep.md`, in the
 ```markdown
 ## Spec sweep: country (2026-11-19)
 
-- [ ] `src/modules/country/exceptions/country.not-found.exception.ts:10`: `CountryNotFoundException` answers HTTP 404, and `getOne` throws it for the `countryId` a sign-up body carries (`src/modules/user/use-cases/user.sign-up.use-case.ts:276`), so a sign-up naming an unknown country answers 404.
+- [ ] `src/modules/country/exceptions/country.not-found.exception.ts:10`: `CountryNotFoundException` answers HTTP 404, and `getOne` throws it for the `countryId` a sign-up body carries (`src/modules/user/use-cases/user.sign-up.use-case.ts:267`), so a sign-up naming an unknown country answers 404.
 - [ ] `src/modules/country/services/country.service.ts:22`: the `countryId === null` branch of `getIdByAlpha2Code` throws `CountryNotFoundException`, and its one caller (`src/modules/user/use-cases/user.process-import-by-admin.use-case.ts:224`) passes `user.default.country`, the constant `'ID'` (`src/configs/user.config.ts:52`) that the country seed writes (`src/migration/data/migration.country.data.ts:8`).
 ```

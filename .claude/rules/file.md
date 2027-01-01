@@ -2,6 +2,7 @@
 paths:
     - 'src/common/file/**'
     - 'src/common/storage/**'
+    - 'src/common/response/interceptors/response.file.interceptor.ts'
     - 'src/modules/user/**'
     - 'src/modules/term-policy/**'
 ---

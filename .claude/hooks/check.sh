@@ -11,7 +11,7 @@ cd "$root" || exit 1
 fail=0
 bad() { echo "$1"; fail=1; }
 
-for f in .claude/settings.json .claude/hooks/*.json skills-lock.json; do
+for f in .claude/settings.json .claude/hooks/*.json .mcp.json skills-lock.json; do
     python3 -c 'import json, sys; json.load(open(sys.argv[1]))' "$f" 2>/dev/null || bad "$f: not valid JSON"
 done
 

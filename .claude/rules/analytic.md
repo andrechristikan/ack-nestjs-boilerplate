@@ -11,7 +11,7 @@ A metric carries one name in its route, enum member, i18n key, service read, and
 
 ## One statement
 
-- One computation is one statement: a builder statement when it computes the whole result, otherwise one `aggregateRaw` pipeline. Never ids then details, a query per row or chunk, a cursor loop to the end, or rows grouped, sorted, or scored in the process.
+- One computation is one statement: a builder statement when it computes the whole result, otherwise one `aggregateRaw` pipeline. An unfiltered count grouped by an enum column an index opens on is that pipeline too, its `$match` naming every member: the builder's `groupBy` reads each document (`AnalyticDeviceRepository.groupPlatform`). Never ids then details, a query per row or chunk, a cursor loop to the end, or rows grouped, sorted, or scored in the process.
 - The kit's offset pair (`count` plus `findMany`) is paging. A pipeline list pages in `$facet { data: [$sort, $skip, $limit], total: [$count] }` and returns `PaginationOffsetUtil.page`.
 - A pipeline's stages sit in the repository method that runs it. Stages two pipelines of one repository share sit in a private method returning `Prisma.InputJsonValue[]`; stages two repositories share sit in `AnalyticPipelineUtil`.
 - A `Date` enters a pipeline through `AnalyticPipelineUtil.toDate`, an id through `AnalyticPipelineUtil.toObjectId`, a list's `$sort` through `AnalyticPipelineUtil.sortStage`.

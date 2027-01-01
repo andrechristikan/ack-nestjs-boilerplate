@@ -1,4 +1,4 @@
-New names in this example, not in the checkout: the `isActive` country field, the inactive-country rejection, and `.scratch/pr/pr-country-inactive.md`.
+New names in this example, not in the checkout: the `isActive` country field, the inactive-country rejection with its `inactive` `50901` member, and `.scratch/pr/pr-country-inactive.md`.
 
 # Example: a PR description
 
@@ -90,5 +90,5 @@ n/a: the country response gains one field, and every country is active by defaul
 
 ## Additional Notes
 
-`50901` is the `inactive` member of the `country` block; no number is allocated.
+`50901` is the new `inactive` member, the next number of the `country` block.
 ```

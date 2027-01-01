@@ -65,7 +65,7 @@ Open: <the coder's question, options, and recommendation>
 ```
 
 4. One check still failing after two coder dispatches: dispatch `debugger` in the shape `.claude/skills/ack-quick/SKILL.md`, Diagnose, gives, the failing check as its symptom, then one `coder` with its pin. A `NEEDS_DECISION` goes to the owner with `AskUserQuestion`. Stop with the evidence when the cause stays unknown.
-5. Every owner command a coder hand-back names (`pnpm db:migrate` for a schema delta; for a seed change, the command that runs it: `pnpm migration:fresh` (its order in the container: `.claude/rules/seeding.md`, Running the scripts), or `pnpm migration <name> --type seed` for a seed outside `migration:seed`) joins the plan's `## Owner commands`.
+5. Every owner command a coder hand-back names joins the plan's `## Owner commands`.
 
 Stop before the last ticket only when:
 
@@ -89,7 +89,7 @@ Decisions to honor: <the plan's line>
 Output: .scratch/<feature>/review.md
 ```
 
-1. Read the ticket's section against `.claude/references/review-file.md`. A rule file `rules.sh` printed with no coverage row, or a finding that leaves `coder` a choice: one new `reviewer` with the same lines and `Missing:` naming each.
+1. Read the ticket's section against `.claude/references/review-file.md`, and its Results against the gates `bash .claude/hooks/path-gates.sh <the changed paths>` prints and `.claude/agents/reviewer.md`, Run, step 2. A gate missing or run in part, a rule file `rules.sh` printed with no coverage row, or a finding that leaves `coder` a choice: one new `reviewer` with the same lines and `Missing:` naming each.
 2. Each red result, and each finding whose **Route** reads `coder`, goes to one `coder` dispatch as a pin, in number order.
     - A **Cause** that reads `unknown` takes Build step 4's `debugger` route instead.
     - A red result whose fix is a file `/ack-doc` owns (`.claude/skills/ack-doc/SKILL.md`, 1. Scope) gets no dispatch: it stays open in `review.md` for `/ack-doc`.

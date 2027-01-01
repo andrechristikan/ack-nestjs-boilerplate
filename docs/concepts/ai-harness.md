@@ -28,7 +28,7 @@ This page explains how the AI harness works, for a contributor who runs Claude C
 - [AI Harness Reference][ref-doc-ai-harness-reference]: each agent and hook this flow names, and the standalone commands beside it
 - [AI Harness Guide][ref-doc-ai-harness-guide]: adapting this flow after a fork
 - [Architecture][ref-doc-project-structure]: the module layout the rules describe
-- [Installation][ref-doc-installation]: the local stack a boot check runs against
+- [Installation][ref-doc-installation]: the Compose dependencies a boot check needs
 - [Domain Docs][ref-doc-domain]: how the flow reads the ADRs in `docs/adr/`, which `/ack-harness` writes, one decision per file
 
 ## Overview
@@ -66,7 +66,7 @@ flowchart TB
 - `reviewer`, `harness`, and `writer` run the gates `.claude/hooks/path-gates.sh` prints for the paths they changed:
     - `src/` and `test/`: `pnpm typecheck`, `pnpm lint`, `pnpm deadcode`, `pnpm spell`, and the unit specs of each changed module.
     - Markdown under `docs/`, the root people files, and `.github/`: `pnpm lint:docs` and a spell check of the changed files.
-    - `.claude/`, `AGENTS.md`, and the Copilot digest: `.claude/hooks/check.sh`.
+    - `.claude/`, `.mcp.json`, `AGENTS.md`, `.github/CODEOWNERS`, and the Copilot digest: `.claude/hooks/check.sh`.
     - `.scratch/`: none.
     - Any other path, `package.json` and `prisma/` included: every gate. CI and the commit gates run every gate whatever the paths.
 - The session answers first and skips ceremony, in full sentences: `.claude/CLAUDE.md` sets this voice, caveman lite.
@@ -82,6 +82,7 @@ flowchart TB
 ### Design
 
 - `/ack-design <the feature in one sentence>` runs in the session. Before its first question it reads the code, the rules binding it, the ADRs the request touches, the recent commits and earlier specs, pins, and tickets on the same paths, and the `docs/concepts/` pages on its scope, and looks up facts itself. `/ack-quick` runs the same reads; `/ack-plan` and `/ack-review` read the code, the rules, the ADRs, and the history.
+- After the reads and before the first question, `/ack-design` writes the spec's paths in scope and decisions to honor, and `/ack-quick`, on a change the owner states, its pin's files and decisions to honor. `rules-gate.sh` denies the write until each rule binding the code and run-surface files among them (`docs/` and `.claude/` aside) and each of those ADRs is read whole.
 - A fact from outside the repository comes from `researcher`, which writes its findings to a file under `.scratch/`.
 - The owner answers rounds of multiple-choice questions until no decision is left open, and agrees the test seams: the public boundaries the unit specs assert at.
 - The approved `.scratch/<feature>/spec.md` carries the rule changes and decision candidates the design needs, and the plan starts from it.
@@ -176,9 +177,9 @@ The first line of a spec, a plan, and a ticket is `Status: ready-for-agent`, the
 - `.claude/rules/*.md` state what the code must do. Each loads by file path; five bind every file.
 - `bash .claude/hooks/rules.sh <path>...` prints the rules that bind a path.
 - Each hook, when it runs, and what it does is in [Hooks][ref-doc-ai-harness-reference-hooks].
-- `harness` alone writes `.claude/`, `AGENTS.md`, the Copilot digest, `.github/CODEOWNERS`, `docs/agents/`, and `docs/adr/`, and `harness` and `writer` alone write the harness pages: `guard-write.sh` denies an Edit or Write from every other caller.
+- `harness` alone writes `.claude/`, `.mcp.json`, `AGENTS.md`, the Copilot digest, `.github/CODEOWNERS`, `docs/agents/`, and `docs/adr/`, and `harness` and `writer` alone write the harness pages: `guard-write.sh` denies an Edit or Write from every other caller.
 - `.claude/settings.json` turns off the user-level plugins, `caveman` included: the project depends on none, and the `/ack-*` flow is the only workflow.
-- `.claude/settings.json` also denies `npm`, `yarn`, `git stash`, `gh auth token`, and the built-in `Explore` agent, whose place the project's `explore` takes.
+- `.claude/settings.json` also denies `npm`, `yarn`, `git stash`, `gh auth token`, the `Monitor` and `Workflow` tools, and the built-in `Explore` agent, whose place the project's `explore` takes.
 - Its `ask` list holds what other people see (`git push`, creating, merging, or commenting on a pull request, creating an issue, a `gh release` command, and a `gh api` call that writes) and every edit of `.claude/rules/discipline.md`.
 
 ## Permission Mode
@@ -199,7 +200,7 @@ The first line of a spec, a plan, and a ticket is `Status: ready-for-agent`, the
 
 ## Database and Redis Reads
 
-`.mcp.json` declares three MCP servers that read the local compose containers. Each starts through `.claude/hooks/mcp.sh`, which reads its URL from `.env.harness` at the repository root and uses it as written:
+`.mcp.json` declares three MCP servers that read MongoDB and the two Redis instances of `docker-compose.yml`. Each starts through `.claude/hooks/mcp.sh`, which reads its URL from `.env.harness` at the repository root and uses it as written:
 
 - `mongodb` reads the MongoDB replica set in read-only mode, from `MCP_MONGODB_URL`.
 - `redis-cache` reads the `redis-cache` instance, `db:0`, the cache, from `MCP_REDIS_CACHE_URL`.

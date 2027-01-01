@@ -12,6 +12,7 @@ paths:
     - 'src/modules/mfa/services/**'
     - 'src/modules/mfa/use-cases/**'
     - 'src/modules/password-history/**'
+    - 'src/configs/auth.config.ts'
     - 'src/configs/mfa.config.ts'
     - 'src/configs/verification.config.ts'
     - 'src/configs/forgot-password.config.ts'
@@ -41,4 +42,3 @@ MFA: `mfa.md`. Sessions: `session.md`. Login: `login.md`. Hashing: `security.md`
 ## Retention
 
 - Each owning module's daily `purgeExpired` (`queue.md`, Enqueuing) deletes a `PasswordHistory` row once past its `expiredAt`, the end of its reuse period, and an `MfaChallenge`, `Verification`, or `ForgotPassword` row `mfa.challengeRetentionInMs`, `verification.retentionInMs`, or `forgotPassword.retentionInMs` after its `expiredAt`.
-- The verification and reset retentions stay no shorter than `analytic.maxWindowInMs`: admin cards count those rows over that window.

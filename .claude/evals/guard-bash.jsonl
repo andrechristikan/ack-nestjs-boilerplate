@@ -104,3 +104,9 @@
 {"expected":"deny","agent":"","command":"git show HEAD#x > src/a.ts"}
 {"expected":"deny","agent":"","command":"grep \"# a\" docs/a.md > src/a.ts"}
 {"expected":"deny","agent":"","command":"cd $(git rev-parse --show-toplevel) && echo x > src/a.ts"}
+{"expected":"deny","agent":"","command":"cat > .scratch/quick/a.md <<'EOF'\nx\nEOF"}
+{"expected":"deny","agent":"","command":"echo x >> .scratch/a/spec.md"}
+{"expected":"deny","agent":"","command":"echo x > ./.scratch/quick/a.md"}
+{"expected":"pass","agent":"","command":"echo x > .scratch/a/plan.md"}
+{"expected":"pass","agent":"","command":"echo x > .scratch/pr/a.md"}
+{"expected":"pass","agent":"","command":"cat .scratch/quick/a.md > /tmp/a.md"}

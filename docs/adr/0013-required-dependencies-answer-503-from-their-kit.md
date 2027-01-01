@@ -12,8 +12,7 @@ The application boots only with both dependencies reachable, and an outage answe
 - Booting while Redis or MongoDB is down: the half-booted application answers errors until restarted.
 - 500 for a MongoDB server-selection timeout: it is an outage the client can retry.
 - The driver's default server-selection timeout: a request waits 30 seconds before it fails.
-- Mapping a dependency error in `AppGeneralFilter`: the filter translates HTTP-level failures, and the kit owning the client knows its errors.
-- Mapping only wrapped errors in the filter: a raw error and a wrapped one of the same failure would answer two ways.
+- Mapping a dependency error in `AppGeneralFilter`, every one or the wrapped ones alone: the filter translates HTTP-level failures, the kit owning the client knows its errors, and a raw and a wrapped error of one failure would answer two ways.
 - A catch in every repository read: a new read forgetting it answers 500, and reads and writes would answer two ways.
 - Every database error no contract names answering 503: a bug answers "try again later", and clients retry a request that cannot pass.
 - The P1001, P1002, P1008, P1017, and P2024 codes as the outage signal: a probe on Prisma 6.19.x raised none of them for an outage.

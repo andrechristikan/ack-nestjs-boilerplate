@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # PreToolUse Write|Edit|MultiEdit|NotebookEdit: deny the root secrets, generated trees, a copied skill, a harness
-# file (.claude/, AGENTS.md, .github/copilot-instructions.md, .github/CODEOWNERS, docs/agents/, docs/adr/) from any caller but harness, docs/*/ai-harness.md
+# file (.claude/, .mcp.json, AGENTS.md, .github/copilot-instructions.md, .github/CODEOWNERS, docs/agents/, docs/adr/) from any caller but harness, docs/*/ai-harness.md
 # from any caller but harness and writer, any file but its Output from researcher, and a lint suppression or a focused
 # or skipped spec. Each form has a case in .claude/evals/guard-write.jsonl, which check.sh runs.
 set -euo pipefail
@@ -33,7 +33,7 @@ case "$rel" in
         [ "$agent" = harness ] || [ "$agent" = writer ] ||
             deny "$rel is a harness page, which harness and writer alone write: dispatch harness through /ack-harness or writer through /ack-doc, or hand the change back (.claude/rules/harness.md)."
         ;;
-    .claude/*|AGENTS.md|.github/copilot-instructions.md|.github/CODEOWNERS|docs/agents/*|docs/adr/*)
+    .claude/*|.mcp.json|AGENTS.md|.github/copilot-instructions.md|.github/CODEOWNERS|docs/agents/*|docs/adr/*)
         [ "$agent" = harness ] ||
             deny "$rel is a harness file, which harness alone writes: dispatch harness through /ack-harness, or hand the change back for it (.claude/rules/harness.md)."
         ;;

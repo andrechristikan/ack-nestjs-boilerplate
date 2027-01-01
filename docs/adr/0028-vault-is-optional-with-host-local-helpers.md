@@ -4,7 +4,7 @@ Vault serves deployed environments only, and a deployment may run without it; pu
 
 ## Considered Options
 
-- Vault in the local stack: a local run reads its env file directly, and a local Vault holds only example values.
+- Vault in the root `docker-compose.yml`: a local run reads its env file directly, and a local Vault holds only example values.
 - Seeding a path from `.env.example`: a deployed Vault would serve placeholder values as secrets.
 - A default environment on the pull: a run with no argument would render another environment's secrets on the instance.
 - A `.production` segment in a `ci/` file name: the folder already says it.

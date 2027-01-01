@@ -8,6 +8,7 @@ paths:
     - '.github/**/*.md'
     - '.github/ISSUE_TEMPLATE/**'
     - 'src/languages/**'
+    - 'src/modules/*/templates/**'
     - '.claude/**'
     - 'AGENTS.md'
     - '.scratch/pr/**'
@@ -34,8 +35,10 @@ Prose writes one term per concept, the Write column. A code name in backticks ke
 | the HTTP response status (`409`) | HTTP status | HTTP code |
 | a value set in `.env` or the environment | environment variable | env var, env variable |
 | a workspace invitation | invite (noun) | invitation |
+| the workspace every user owns, marked `isPersonal` | personal workspace | own workspace, default workspace; last workspace, for the personal workspace |
 | the work a write causes outside its transaction | side effect, written as an outbox row | outbox entry, outbox record |
 | MongoDB, the two Redis instances, the JWKS server, and BullBoard in the `deps` profile | the Compose dependencies | the Docker dependencies |
+| the root Compose file, which runs the dependencies and the application on a developer's machine | the file: `docker-compose.yml`, "the root `docker-compose.yml`" where the text also covers `ci/docker-compose.yml`; what it runs: a service by name, "the Compose dependencies", or "the application and the Compose dependencies" | local Compose, local Compose file, local stack |
 | the UI at `/docs`; the JSON it renders | Swagger; the OpenAPI document | Swagger document; the spec, for the OpenAPI document |
 | multi-factor authentication | MFA | 2FA, two-factor |
 

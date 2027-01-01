@@ -30,9 +30,9 @@ A DTO's `<concern>` is an action, a noun, or absent for the module's canonical s
 | --- | --- | --- |
 | class | module-prefixed | `UserService`, `UserSignUpUseCase`, `UserAdminController` |
 | interface, data shape, payload | kind word last | `IUser`, `INotificationTermPolicyBatchRecipientEncryptedPayload` |
-| constant of any kind | PascalCase | `UserDefaultAvailableSearch`, `AuthJwtAccessGuardKey` |
+| constant of any kind | PascalCase, opening with its module's prefix | `UserDefaultAvailableSearch`, `AuthJwtAccessGuardKey` |
 | injected field | the class name in camelCase | `authService: AuthService`, `userSignUpUseCase: UserSignUpUseCase` |
-| metadata key; CLS store key; passport strategy key | `<Module>[<Concern>]MetaKey`, `StoreKey`, `GuardKey`; the value equals the name | `PolicyRequiredMetaKey = 'PolicyRequiredMetaKey'`; `ProjectContextStoreKey = 'ProjectContextStoreKey'` |
+| metadata key; CLS store key; passport strategy key; Sentry integration name | `<Module>[<Concern>]MetaKey`, `StoreKey`, `GuardKey`, `IntegrationName`; the value equals the name | `PolicyRequiredMetaKey = 'PolicyRequiredMetaKey'`; `ProjectContextStoreKey = 'ProjectContextStoreKey'` |
 | cursor scope | `<Module><Endpoint>CursorScope`, PascalCase; the value equals the name | `SessionSharedListCursorScope = 'SessionSharedListCursorScope'` |
 | sort preset constant and its enum | `<Module>[<Concern>]OrderBy` keyed by `Enum<Module>[<Concern>]OrderBy`, `Cursor` as the concern only where the cursor presets differ | `DeviceOrderBy` and `EnumDeviceOrderBy`, `DeviceCursorOrderBy` and `EnumDeviceCursorOrderBy` |
 | guard-mounting decorator; param decorator | `<Module>[<Concern>]Protected()`; `<Module>[<Concern>]Context()` for request state | `WorkspaceProtected()`; `WorkspaceContext()`, `AuthJwtRefreshContext()` |

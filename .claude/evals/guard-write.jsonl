@@ -57,3 +57,5 @@
 {"expected":"deny","agent":"harness","file_path":".claude/skills/ack-doc/../tdd/SKILL.md","content":"x"}
 {"expected":"deny","agent":"researcher","file_path":".scratch/a/sources-/../../../src/a.md","content":"x"}
 {"expected":"pass","agent":"researcher","content":"x"}
+{"expected":"deny","agent":"","file_path":".mcp.json","content":"x"}
+{"expected":"pass","agent":"harness","file_path":".mcp.json","content":"x"}

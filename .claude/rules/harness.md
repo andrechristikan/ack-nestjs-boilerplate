@@ -1,6 +1,7 @@
 ---
 paths:
     - '.claude/**'
+    - '.mcp.json'
     - 'AGENTS.md'
     - '.github/copilot-instructions.md'
     - '.github/CODEOWNERS'
@@ -13,7 +14,7 @@ paths:
 
 Where a sentence lives, final state only, and language: `authoring.md`.
 
-`harness` alone writes `.claude/**`, `AGENTS.md`, `.github/copilot-instructions.md`, `.github/CODEOWNERS`, `docs/agents/**`, and `docs/adr/**`, and `harness` and `writer` alone write `docs/*/ai-harness.md`, whatever tool writes them (`.claude/hooks/guard-write.sh` holds Edit and Write).
+`harness` alone writes `.claude/**`, `.mcp.json`, `AGENTS.md`, `.github/copilot-instructions.md`, `.github/CODEOWNERS`, `docs/agents/**`, and `docs/adr/**`, and `harness` and `writer` alone write `docs/*/ai-harness.md`, whatever tool writes them (`.claude/hooks/guard-write.sh` holds Edit and Write).
 
 A hook denies, asks, checks, or gives an agent the text of a skill its file cites. No hook or launcher rewrites a file or a configured value.
 
@@ -27,13 +28,15 @@ The Bash sandbox stays off, `sandbox.enabled` unset in `.claude/settings.json`: 
 - The copied skills (the folders `skills-lock.json` names) are third-party text: nothing here binds them.
 - A `file:line` pointer replaces a snippet unless the snippet is the convention.
 - A rule sentence states what a change could break: a convention, a prohibition, a choice, or a fact with the consequence it protects; one that only narrates what the code shows and a `docs/` page states is not a rule.
+- A line the model would follow without being told, or could find by reading the code, is not added; deleting a line comes before adding one (`.claude/skills/ponytail/SKILL.md`).
+- A fact that has to hold every time is a hook or a `deny` entry, not a sentence.
 - `rules.sh` prints rule files only, never a `docs/` page.
 - A census count, version number, or port list points at the file holding it.
 - Anything ESLint, Prettier, `tsc`, commitlint, `engines`, or a hook enforces is not a rule, a hard rule of `discipline.md` and its full statement in the rule it names aside; a lint-enforceable rule is one line plus an entry under `rules/eslint.md` "Move to ESLint".
 - `copilot-instructions.md` states nothing the rules do not.
 - Name `.scratch/`, `generated/report-src-sweep.md`, and `.claude/worktrees/` only as locations a workflow writes or reads; never as the source of a rule or a project fact.
 
-Budgets are words, measured by `wc -w` on the whole file, frontmatter included: `.claude/CLAUDE.md` ≤ 1200; `AGENTS.md` ≤ 1000; `copilot-instructions.md` ≤ 500, and under 4000 characters (`wc -c`), what a Copilot code review reads; a rule ≤ 1500; an agent file ≤ 900; a `SKILL.md` ≤ 1300 (long material in `references/`); a reference file ≤ 1000. Every rule but the five unscoped ones opens with a YAML-list `paths:`. One `src/` file is bound by at most 17 path-scoped rules and 14000 words of them. A budget is no license to skim: a path-scoped rule binding the file is read whole, or the edit does not start (`.claude/hooks/rules-gate.sh`); the five unscoped rules load with `.claude/CLAUDE.md`. A `SKILL.md` and an agent `.md` open with frontmatter holding a folded `description: >-`: a plain scalar with `: ` does not parse.
+Budgets are words, measured by `wc -w` on the whole file, frontmatter included: `.claude/CLAUDE.md` ≤ 1200; `AGENTS.md` ≤ 1000; `copilot-instructions.md` ≤ 500, and under 4000 characters (`wc -c`), what a Copilot code review reads; a rule ≤ 1500; an agent file ≤ 900; a `SKILL.md` ≤ 1300 (long material in `references/`); a reference file ≤ 1000. Every rule but the five unscoped ones opens with a YAML-list `paths:`. One `src/` file is bound by at most 17 path-scoped rules and 14000 words of them. A budget is no license to skim: each path-scoped rule binding the file, or a code or run-surface file (`docs/` and `.claude/` aside) a pin or a spec names, and each ADR its `Decisions to honor` names are read whole, or the write does not start (`.claude/hooks/rules-gate.sh`); the five unscoped rules load with `.claude/CLAUDE.md`. A `SKILL.md` and an agent `.md` open with frontmatter holding a folded `description: >-`: a plain scalar with `: ` does not parse.
 
 A reference more than one `ack-*` skill uses, itself or through the agents it dispatches, lives in `.claude/references/`. One a single skill uses, and the `add-*` guides the rules point at, stay in the skill's `references/`.
 

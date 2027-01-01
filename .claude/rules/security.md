@@ -7,6 +7,7 @@ paths:
     - 'src/modules/session/use-cases/**'
     - 'src/modules/api-key/services/**'
     - 'src/modules/api-key/use-cases/**'
+    - 'src/modules/api-key/utils/**'
     - 'src/modules/api-key/guards/**'
     - 'src/modules/device/services/**'
     - 'src/modules/device/use-cases/**'

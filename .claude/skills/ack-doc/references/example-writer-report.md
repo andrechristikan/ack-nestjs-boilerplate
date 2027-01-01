@@ -1,4 +1,4 @@
-New names in this example, not in the checkout: `Country.isActive`, `CountryInactiveException`, `country.error.inactive`, the `Country availability` section, and the `pnpm migration:country` script (PHANTOM, absent by definition); the PHANTOM, CONTRADICTS, and CONFLICT doc lines are written for this example, so their line numbers stay `<line>`.
+New names in this example, not in the checkout: `Country.isActive`, `CountryInactiveException`, the `inactive` `50901` member, `country.error.inactive`, the `Country availability` section, and the `pnpm migration:country` script (PHANTOM, absent by definition); the PHANTOM, CONTRADICTS, and CONFLICT doc lines are written for this example, so their line numbers stay `<line>`.
 
 # Example: a writer report
 
@@ -8,7 +8,7 @@ New names in this example, not in the checkout: `Country.isActive`, `CountryInac
 ## Findings by class
 
 - ACCURATE: `docs/reference/database.md:<line>`: `Country` maps to the `Countries` collection (`prisma/schema.prisma:<line>`).
-- STALE: `docs/reference/status-codes.md:<line>`: `inactive` `50901` read "Reserved enum member; no exception or i18n path."; repaired to 400 (`BAD_REQUEST`), `country.error.inactive`, "Country is not available." (`CountryInactiveException`).
+- STALE: `docs/reference/status-codes.md:<line>`: the Block map row of `country` ended at `50900` with 1 member; repaired to end at `50901` with 2, and the `inactive` row added: 400 (`BAD_REQUEST`), `country.error.inactive`, "Country is not available." (`CountryInactiveException`).
 - MISSING: `docs/reference/database.md`: no page said which requests reject a country whose `isActive` is `false`; added the `Country availability` section after the model table.
 - PHANTOM: `docs/reference/database.md:<line>`: named a `pnpm migration:country` script that `package.json` `scripts` lacks; removed, and the line now points at `pnpm migration {module} --type seed`.
 - CONTRADICTS: `docs/reference/database.md:<line>`: the example shape declared `isActive?: boolean | null`, which `.claude/rules/null-safety.md` (Where each convention applies) forbids; repaired to `isActive: boolean`.

@@ -26,7 +26,7 @@ The pin is `.scratch/quick/<slug>.md`, the slug kebab-case from the request, or 
 - First failing spec: the behavior the change asserts, or `none` for a change that alters no behavior (a rename).
 - Decisions to honor: the ADRs the pin's files touch (`docs/agents/domain.md`), by number and title, or none.
 
-A change the owner states: write the pin, and ask the owner for a missing part with `AskUserQuestion`. A symptom whose cause is unknown: settle it and diagnose it as below, then write the `debugger` pin to the same path.
+A change the owner states: write the pin's `Files` and `Decisions to honor` before the first question, then ask the owner for a missing part with `AskUserQuestion` and complete the pin. A symptom whose cause is unknown: settle it and diagnose it as below, then write the `debugger` pin to the same path.
 
 ### Settle the symptom
 
@@ -89,7 +89,7 @@ Rules to read: <the output of bash .claude/hooks/rules.sh over the changed paths
 Decisions to honor: <the pin's line>
 ```
 
-1. A red result takes `.claude/skills/ack-build/SKILL.md`, Review, steps 2 and 3, its pin copied from the hand-back, with the `reviewer` lines above.
+1. Read the hand-back as `.claude/skills/ack-build/SKILL.md`, Review, step 1, reads a ticket's section. A red result takes its steps 2 and 3, its pin copied from the hand-back. Every new `reviewer` takes the lines above.
 2. A finding whose **Route** reads `coder` goes to one `coder` dispatch, its files, cause, and change as the pin, then to one `reviewer` dispatch with the same lines, `snapshot.sh` run again for the second id of `Base`, and `Fixed: <the finding>`. One whose **Route** reads `owner`, or one still open, goes to the owner with `AskUserQuestion`.
 3. A green review of a `<work>-p<N>` pin: mark its `orchestration.md` row done.
 
