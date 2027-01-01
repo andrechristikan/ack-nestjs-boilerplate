@@ -13,6 +13,7 @@ import {
 import { AuthJwtRefreshTokenInvalidException } from '@modules/auth/exceptions/auth.jwt-refresh-token-invalid.exception';
 import { AuthService } from '@modules/auth/services/auth.service';
 import { RequestActorStoreKey } from '@common/request/constants/request.constant';
+import { EnumRequestHeader } from '@common/request/enums/request.enum';
 import type { IRequestApp } from '@common/request/interfaces/request.interface';
 import { RequestStoreService } from '@common/request/services/request.store.service';
 import { SentryService } from '@common/sentry/services/sentry.service';
@@ -39,9 +40,8 @@ export class AuthJwtRefreshGuard extends AuthGuard(AuthJwtRefreshGuardKey) {
             info instanceof Error ? info : null
         );
 
-        const { authorization } = context
-            .switchToHttp()
-            .getRequest<IRequestApp>().headers;
+        const authorization = context.switchToHttp().getRequest<IRequestApp>()
+            .headers[EnumRequestHeader.authorization];
         const bearer = authorization?.split(' ')[1] ?? null;
         if (bearer === null) {
             throw new AuthJwtRefreshTokenInvalidException();

@@ -1,11 +1,18 @@
-import { SentryRequestTargetRegex } from '@common/sentry/constants/sentry.constant';
-import type { ISentryStreamedSpan } from '@common/sentry/interfaces/sentry.interface';
+import {
+    SentryQueueAttemptIntegrationName,
+    SentryQueueMechanismType,
+    SentryRequestTargetRegex,
+} from '@common/sentry/constants/sentry.constant';
+import type {
+    ISentryIntegration,
+    ISentryStreamedSpan,
+} from '@common/sentry/interfaces/sentry.interface';
 import type { Breadcrumb, Event, Log, RequestEventData } from '@sentry/nestjs';
 import {
     LoggerRedactedValue,
     LoggerSensitiveFields,
     LoggerSentryBodyKeys,
-    LoggerSentryClientIpHeaders,
+    LoggerSentryClientIpFields,
     LoggerSentryFragmentKeys,
     LoggerSentryHeaderKeyPrefixes,
     LoggerSentryQueryKeys,
@@ -17,7 +24,9 @@ import type { LoggerUrlUtil } from '@common/logger/utils/logger.url.util';
 
 export class SentryUtil {
     private readonly sensitiveFields = new Set(
-        LoggerSensitiveFields.map(field => field.toLowerCase())
+        [...LoggerSensitiveFields, ...LoggerSentryClientIpFields].map(field =>
+            field.toLowerCase()
+        )
     );
 
     constructor(private readonly loggerUrlUtil: LoggerUrlUtil) {}
@@ -72,10 +81,7 @@ export class SentryUtil {
 
         const name = header.replaceAll('_', '-');
 
-        const isSensitive = this.isSensitiveKey(name);
-        const isClientIp = LoggerSentryClientIpHeaders.has(name.toLowerCase());
-
-        return isSensitive || isClientIp;
+        return this.isSensitiveKey(name);
     }
 
     private redactRecord(
@@ -233,6 +239,20 @@ export class SentryUtil {
         if (request.data !== undefined) {
             request.data = this.redactBody(request.data);
         }
+    }
+
+    /** The integration stays ahead of `Dedupe`: behind it, the dropped capture is remembered and the job's own report is dropped as its repeat. */
+    prependQueueAttempt(defaults: ISentryIntegration[]): ISentryIntegration[] {
+        return [
+            {
+                name: SentryQueueAttemptIntegrationName,
+                processEvent: (event, hint) =>
+                    hint.mechanism?.type === SentryQueueMechanismType
+                        ? null
+                        : event,
+            },
+            ...defaults,
+        ];
     }
 
     scrubEvent<T extends Event>(event: T): T {

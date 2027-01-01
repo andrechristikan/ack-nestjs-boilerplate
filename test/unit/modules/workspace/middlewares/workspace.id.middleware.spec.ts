@@ -5,10 +5,8 @@ import type { MockProxy } from 'vitest-mock-extended';
 import type { NextFunction, Response } from 'express';
 import { RequestStoreService } from '@common/request/services/request.store.service';
 import type { IRequestApp } from '@common/request/interfaces/request.interface';
-import {
-    WorkspaceIdHeaderName,
-    WorkspaceIdStoreKey,
-} from '@modules/workspace/constants/workspace.constant';
+import { EnumRequestHeader } from '@common/request/enums/request.enum';
+import { WorkspaceIdStoreKey } from '@modules/workspace/constants/workspace.constant';
 import { WorkspaceIdMiddleware } from '@modules/workspace/middlewares/workspace.id.middleware';
 
 describe('WorkspaceIdMiddleware', () => {
@@ -39,7 +37,7 @@ describe('WorkspaceIdMiddleware', () => {
     describe('use', () => {
         it('stores the workspace header value when present', () => {
             const req = {
-                headers: { [WorkspaceIdHeaderName]: 'workspace-1' },
+                headers: { [EnumRequestHeader.workspaceId]: 'workspace-1' },
             } as unknown as IRequestApp;
 
             middleware.use(req, res, next);
@@ -64,7 +62,7 @@ describe('WorkspaceIdMiddleware', () => {
 
         it('stores null when the workspace header is not a string', () => {
             const req = {
-                headers: { [WorkspaceIdHeaderName]: ['a', 'b'] },
+                headers: { [EnumRequestHeader.workspaceId]: ['a', 'b'] },
             } as unknown as IRequestApp;
 
             middleware.use(req, res, next);

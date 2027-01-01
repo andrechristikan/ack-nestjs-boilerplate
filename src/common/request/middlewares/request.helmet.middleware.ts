@@ -7,7 +7,7 @@ import {
     RequestHelmetCacheControlHeaderValue,
     RequestHelmetCspDirectives,
 } from '@common/request/constants/request.constant';
-import { EnumRequestHeader } from '@common/request/enums/request.enum';
+import { EnumResponseHeader } from '@common/response/enums/response.enum';
 
 @Injectable()
 export class RequestHelmetMiddleware implements NestMiddleware {
@@ -29,7 +29,7 @@ export class RequestHelmetMiddleware implements NestMiddleware {
 
     use(req: Request, res: Response, next: NextFunction): void {
         res.setHeader(
-            EnumRequestHeader.cacheControl,
+            EnumResponseHeader.cacheControl,
             RequestHelmetCacheControlHeaderValue
         );
         helmet({

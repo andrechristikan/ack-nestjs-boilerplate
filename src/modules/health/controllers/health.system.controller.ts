@@ -20,7 +20,7 @@ import { HealthCheckThirdPartyUseCase } from '@modules/health/use-cases/health.c
 import { HealthCheckInstanceUseCase } from '@modules/health/use-cases/health.check-instance.use-case';
 import { Controller, Get, Header, VERSION_NEUTRAL } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { EnumRequestHeader } from '@common/request/enums/request.enum';
+import { EnumResponseHeader } from '@common/response/enums/response.enum';
 
 @ApiTags('modules.system.health')
 @Controller({
@@ -38,7 +38,7 @@ export class HealthSystemController {
 
     @Doc({ summary: 'health check api for aws' })
     @Response('health.checkAws', { schema: HealthAwsResponseSchema })
-    @Header(EnumRequestHeader.cacheControl, HealthCacheControlHeaderValue)
+    @Header(EnumResponseHeader.cacheControl, HealthCacheControlHeaderValue)
     @ApiKeySystemProtected()
     @Get('/aws')
     async checkAws(): Promise<IResponseReturn<HealthAwsResponseDto>> {
@@ -47,7 +47,7 @@ export class HealthSystemController {
 
     @Doc({ summary: 'health check api for object storage' })
     @Response('health.checkStorage', { schema: HealthStorageResponseSchema })
-    @Header(EnumRequestHeader.cacheControl, HealthCacheControlHeaderValue)
+    @Header(EnumResponseHeader.cacheControl, HealthCacheControlHeaderValue)
     @ApiKeySystemProtected()
     @Get('/storage')
     async checkStorage(): Promise<IResponseReturn<HealthStorageResponseDto>> {
@@ -56,7 +56,7 @@ export class HealthSystemController {
 
     @Doc({ summary: 'health check api for database' })
     @Response('health.checkDatabase', { schema: HealthDatabaseResponseSchema })
-    @Header(EnumRequestHeader.cacheControl, HealthCacheControlHeaderValue)
+    @Header(EnumResponseHeader.cacheControl, HealthCacheControlHeaderValue)
     @ApiKeySystemProtected()
     @Get('/database')
     async checkDatabase(): Promise<IResponseReturn<HealthDatabaseResponseDto>> {
@@ -67,7 +67,7 @@ export class HealthSystemController {
     @Response('health.checkThirdParty', {
         schema: HealthThirdPartyResponseSchema,
     })
-    @Header(EnumRequestHeader.cacheControl, HealthCacheControlHeaderValue)
+    @Header(EnumResponseHeader.cacheControl, HealthCacheControlHeaderValue)
     @ApiKeySystemProtected()
     @Get('/third-party')
     async checkThirdParty(): Promise<
@@ -78,7 +78,7 @@ export class HealthSystemController {
 
     @Doc({ summary: 'health check api for instance' })
     @Response('health.checkInstance', { schema: HealthInstanceResponseSchema })
-    @Header(EnumRequestHeader.cacheControl, HealthCacheControlHeaderValue)
+    @Header(EnumResponseHeader.cacheControl, HealthCacheControlHeaderValue)
     @ApiKeySystemProtected()
     @Get('/instance')
     async checkInstance(): Promise<IResponseReturn<HealthInstanceResponseDto>> {

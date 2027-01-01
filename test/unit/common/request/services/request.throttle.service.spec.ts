@@ -9,6 +9,7 @@ import { EnumRequestThrottleName } from '@common/request/enums/request.enum';
 import type { IRequestThrottlePolicy } from '@common/request/interfaces/request.interface';
 import { RequestThrottleStorageService } from '@common/request/services/request.throttle-storage.service';
 import { RequestThrottleService } from '@common/request/services/request.throttle.service';
+import { EnumResponseHeader } from '@common/response/enums/response.enum';
 
 describe('RequestThrottleService', () => {
     const storageService: MockProxy<RequestThrottleStorageService> =
@@ -63,19 +64,19 @@ describe('RequestThrottleService', () => {
                 EnumRequestThrottleName.default
             );
             expect(response.setHeader).toHaveBeenCalledWith(
-                'X-RateLimit-Limit-default',
+                `${EnumResponseHeader.rateLimitLimit}-default`,
                 5
             );
             expect(response.setHeader).toHaveBeenCalledWith(
-                'X-RateLimit-Remaining-default',
+                `${EnumResponseHeader.rateLimitRemaining}-default`,
                 3
             );
             expect(response.setHeader).toHaveBeenCalledWith(
-                'X-RateLimit-Reset-default',
+                `${EnumResponseHeader.rateLimitReset}-default`,
                 30
             );
             expect(response.setHeader).not.toHaveBeenCalledWith(
-                'Retry-After',
+                EnumResponseHeader.retryAfter,
                 expect.anything()
             );
         });
@@ -97,7 +98,7 @@ describe('RequestThrottleService', () => {
             );
 
             expect(response.setHeader).toHaveBeenCalledWith(
-                'X-RateLimit-Remaining-default',
+                `${EnumResponseHeader.rateLimitRemaining}-default`,
                 0
             );
         });
@@ -120,9 +121,12 @@ describe('RequestThrottleService', () => {
                 )
             ).rejects.toBeInstanceOf(ThrottlerException);
 
-            expect(response.setHeader).toHaveBeenCalledWith('Retry-After', 45);
+            expect(response.setHeader).toHaveBeenCalledWith(
+                EnumResponseHeader.retryAfter,
+                45
+            );
             expect(response.setHeader).not.toHaveBeenCalledWith(
-                'X-RateLimit-Limit-default',
+                `${EnumResponseHeader.rateLimitLimit}-default`,
                 expect.anything()
             );
         });

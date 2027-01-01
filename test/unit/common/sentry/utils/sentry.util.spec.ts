@@ -1,9 +1,11 @@
-import type { Breadcrumb, Event, Log } from '@sentry/nestjs';
+import type { Breadcrumb, Event, Log, NodeClient } from '@sentry/nestjs';
 import {
     LoggerRedactedValue,
     LoggerSentryRedactMaxDepth,
 } from '@common/logger/constants/logger.constant';
 import { LoggerUrlUtil } from '@common/logger/utils/logger.url.util';
+import { SentryQueueAttemptIntegrationName } from '@common/sentry/constants/sentry.constant';
+import type { ISentryIntegration } from '@common/sentry/interfaces/sentry.interface';
 import { SentryUtil } from '@common/sentry/utils/sentry.util';
 
 describe('SentryUtil', () => {
@@ -219,6 +221,28 @@ describe('SentryUtil', () => {
             expect(result.contexts?.response).toEqual({ status_code: 500 });
         });
 
+        it('redacts the client ip of extra and of the request headers and keeps their other keys', () => {
+            const event: Event = {
+                extra: { ip: '203.0.113.7', userId: 'user-1' },
+                request: {
+                    headers: {
+                        'x-forwarded-for': '203.0.113.7',
+                        accept: 'application/json',
+                    },
+                },
+            };
+
+            expect(util.scrubEvent(event)).toEqual({
+                extra: { ip: LoggerRedactedValue, userId: 'user-1' },
+                request: {
+                    headers: {
+                        'x-forwarded-for': LoggerRedactedValue,
+                        accept: 'application/json',
+                    },
+                },
+            });
+        });
+
         it('replaces a value nested deeper than the redact depth', () => {
             let deep: Record<string, unknown> = { leaf: 'value' };
             for (let level = 0; level < LoggerSentryRedactMaxDepth; level++) {
@@ -395,6 +419,79 @@ describe('SentryUtil', () => {
                 'http.request.header.authorization': LoggerRedactedValue,
                 userId: 'user-1',
             });
+        });
+
+        it('redacts the client ip of a nested request attribute and keeps its other keys', () => {
+            const log: Log = {
+                level: 'info',
+                message: 'request completed',
+                attributes: {
+                    req: {
+                        method: 'GET',
+                        ip: '203.0.113.7',
+                        headers: {
+                            'x-forwarded-for': '203.0.113.7',
+                            'X-Real-IP': '203.0.113.7',
+                            accept: 'application/json',
+                        },
+                    },
+                },
+            };
+
+            expect(util.scrubLog(log).attributes).toEqual({
+                req: {
+                    method: 'GET',
+                    ip: LoggerRedactedValue,
+                    headers: {
+                        'x-forwarded-for': LoggerRedactedValue,
+                        'X-Real-IP': LoggerRedactedValue,
+                        accept: 'application/json',
+                    },
+                },
+            });
+        });
+    });
+
+    describe('prependQueueAttempt', () => {
+        const dedupe: ISentryIntegration = { name: 'Dedupe' };
+        const event: Event = { message: 'boom' };
+        const client = {} as NodeClient;
+
+        it('returns the queue attempt integration ahead of the defaults', () => {
+            const result = util.prependQueueAttempt([dedupe]);
+
+            expect(result).toEqual([
+                expect.objectContaining({
+                    name: SentryQueueAttemptIntegrationName,
+                }),
+                dedupe,
+            ]);
+        });
+
+        it('returns an integration that drops the event of a queue processor capture', () => {
+            const [integration] = util.prependQueueAttempt([]);
+
+            const result = integration?.processEvent?.(
+                event,
+                { mechanism: { type: 'auto.queue.nestjs.bullmq' } },
+                client
+            );
+
+            expect(result).toBeNull();
+        });
+
+        it('returns an integration that keeps an event with another mechanism type or with none', () => {
+            const [integration] = util.prependQueueAttempt([]);
+
+            const otherType = integration?.processEvent?.(
+                event,
+                { mechanism: { type: 'generic' } },
+                client
+            );
+            const noMechanism = integration?.processEvent?.(event, {}, client);
+
+            expect(otherType).toBe(event);
+            expect(noMechanism).toBe(event);
         });
     });
 

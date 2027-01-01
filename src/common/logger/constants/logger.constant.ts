@@ -1,3 +1,6 @@
+import { EnumRequestHeader } from '@common/request/enums/request.enum';
+import { EnumResponseHeader } from '@common/response/enums/response.enum';
+
 /** @public */
 export const LoggerAutoContext = 'LoggerAutoContext';
 
@@ -23,12 +26,13 @@ export const LoggerSensitiveFields: string[] = [
     'newPassword',
     'oldPassword',
     'token',
-    'authorization',
+    EnumRequestHeader.authorization,
     'bearer',
     'secret',
     'credential',
     'jwt',
-    'x-api-key',
+    EnumRequestHeader.apiKey,
+    EnumRequestHeader.anonymousId,
     'apiKey',
     'refreshToken',
     'accessToken',
@@ -43,10 +47,10 @@ export const LoggerSensitiveFields: string[] = [
     'coordinates',
     'latitude',
     'longitude',
-    'cookie',
+    EnumRequestHeader.cookie,
     'cookies',
-    'set-cookie',
-    'referer',
+    EnumResponseHeader.setCookie,
+    EnumRequestHeader.referer,
     'inviteToken',
     'challengeToken',
     'backupCode',
@@ -100,7 +104,8 @@ export const LoggerSentryHeaderKeyPrefixes: string[] = [
 ];
 
 /** @public */
-export const LoggerSentryClientIpHeaders: ReadonlySet<string> = new Set([
+export const LoggerSentryClientIpFields: string[] = [
+    'ip',
     'x-client-ip',
     'x-forwarded-for',
     'fly-client-ip',
@@ -113,7 +118,7 @@ export const LoggerSentryClientIpHeaders: ReadonlySet<string> = new Set([
     'forwarded-for',
     'forwarded',
     'x-vercel-forwarded-for',
-]);
+];
 
 /** @public */
 export const LoggerSentryRedactMaxDepth = 10;

@@ -16,6 +16,8 @@ import {
     LoggerRedactedValue,
 } from '@common/logger/constants/logger.constant';
 import type { IRequestApp } from '@common/request/interfaces/request.interface';
+import { EnumRequestHeader } from '@common/request/enums/request.enum';
+import { EnumResponseHeader } from '@common/response/enums/response.enum';
 import {
     createLoggerOptionService,
     readRequestLogLine,
@@ -265,7 +267,9 @@ describe('LoggerOptionService', () => {
             expect(config.remove).toBe(false);
             expect(config.paths.length).toBeGreaterThan(0);
             expect(config.paths).toContain('req.body.password');
-            expect(config.paths).toContain('req.body["x-api-key"]');
+            expect(config.paths).toContain(
+                `req.body["${EnumRequestHeader.apiKey}"]`
+            );
         });
     });
 
@@ -279,11 +283,16 @@ describe('LoggerOptionService', () => {
                 method: 'GET',
                 url: '/users/64a1f',
                 ip: '10.0.0.1',
-                headers: { 'user-agent': 'agent', authorization: 'secret' },
+                headers: {
+                    [EnumRequestHeader.userAgent]: 'agent',
+                    [EnumRequestHeader.authorization]: 'secret',
+                },
             } as unknown as IRequestApp;
             const response = {
                 statusCode: 200,
-                getHeaders: vi.fn().mockReturnValue({ 'set-cookie': 'secret' }),
+                getHeaders: vi.fn().mockReturnValue({
+                    [EnumResponseHeader.setCookie]: 'secret',
+                }),
                 getHeader: vi.fn(),
             } as unknown as Response;
             const error = new Error('boom');
@@ -294,15 +303,49 @@ describe('LoggerOptionService', () => {
                 method: 'GET',
                 ip: '10.0.0.1',
                 userAgent: 'agent',
-                headers: { authorization: LoggerRedactedValue },
+                headers: {
+                    [EnumRequestHeader.authorization]: LoggerRedactedValue,
+                },
             });
             expect(serializers.res(response)).toMatchObject({
                 httpCode: 200,
-                headers: { 'set-cookie': LoggerRedactedValue },
+                headers: {
+                    [EnumResponseHeader.setCookie]: LoggerRedactedValue,
+                },
             });
             expect(serializers.err(error)).toMatchObject({
                 type: 'Error',
                 message: 'boom',
+            });
+        });
+
+        it('returns a string logged as the error as it is', async () => {
+            const service = await createLoggerOptionService(
+                baseConfig,
+                loggerDoubles
+            );
+
+            const serializers = service['createSerializers']();
+
+            expect(serializers.err('Not Found')).toBe('Not Found');
+        });
+
+        it('returns a plain object logged as the error with its sensitive fields redacted', async () => {
+            const service = await createLoggerOptionService(
+                baseConfig,
+                loggerDoubles
+            );
+
+            const serializers = service['createSerializers']();
+
+            expect(
+                serializers.err({
+                    error: 'invalid_client',
+                    secret: 'client-secret',
+                })
+            ).toEqual({
+                error: 'invalid_client',
+                secret: LoggerRedactedValue,
             });
         });
     });
@@ -591,9 +634,7 @@ describe('LoggerOptionService', () => {
 
             const formatter = service['createLogFormatter']();
             const serializers = service['createSerializers']();
-            const result = serializers.err(
-                formatter({ level: 50, err }).err as Error
-            );
+            const result = serializers.err(formatter({ level: 50, err }).err);
 
             expect(result).toMatchObject({
                 type: 'Error',
@@ -601,7 +642,7 @@ describe('LoggerOptionService', () => {
                 cause: { type: 'Error', errorCode: 'P2002' },
             });
             expect(result).not.toHaveProperty('code');
-            expect(result.cause).not.toHaveProperty('code');
+            expect(result).not.toHaveProperty('cause.code');
         });
 
         it('carries the raw res and req fields through when present', async () => {

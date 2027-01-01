@@ -6,6 +6,7 @@ import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 import { RequestHelmetCspDirectives } from '@common/request/constants/request.constant';
 import { RequestHelmetMiddleware } from '@common/request/middlewares/request.helmet.middleware';
+import { EnumResponseHeader } from '@common/response/enums/response.enum';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 
 vi.mock('helmet', () => ({
@@ -52,7 +53,7 @@ describe('RequestHelmetMiddleware', () => {
             middleware.use(req, res, next);
 
             expect(res.setHeader).toHaveBeenCalledWith(
-                'Cache-Control',
+                EnumResponseHeader.cacheControl,
                 'no-store'
             );
         });

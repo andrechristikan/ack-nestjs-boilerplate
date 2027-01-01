@@ -110,6 +110,15 @@ export abstract class OutboxProcessorBase extends WorkerHost {
             throw new UnrecoverableError(message);
         }
 
+        if (row.scrubbedAt !== null) {
+            const message = this.messageService.setMessage(
+                'outbox.queue.error.rowScrubbed',
+                { properties: { outboxId } }
+            );
+
+            throw new UnrecoverableError(message);
+        }
+
         return row.data;
     }
 
@@ -140,6 +149,30 @@ export abstract class OutboxProcessorBase extends WorkerHost {
                 'Outbox row fail stamp failed'
             );
         }
+    }
+
+    private reportFailure(
+        job: Job,
+        error: unknown,
+        attemptsMade: number
+    ): void {
+        const source =
+            error instanceof UnrecoverableError ? error.cause : error;
+        if (source instanceof QueueException && !source.isFatal) {
+            return;
+        }
+
+        this.sentryService.captureException(error, {
+            tags: { 'job.name': job.name },
+            contexts: {
+                job: {
+                    id: String(job.id),
+                    name: job.name,
+                    attemptsMade,
+                    maxAttempts: job.opts.attempts ?? 1,
+                },
+            },
+        });
     }
 
     protected abstract handle(
@@ -214,6 +247,10 @@ export abstract class OutboxProcessorBase extends WorkerHost {
                 await this.failRow(rowId, attempts, failureMessage);
             }
 
+            if (isLastAttempt) {
+                this.reportFailure(job, thrown, attempts);
+            }
+
             if (
                 thrown instanceof QueueException ||
                 thrown instanceof AppBaseException ||
@@ -250,29 +287,7 @@ export abstract class OutboxProcessorBase extends WorkerHost {
             return;
         }
 
-        let isFatal = true;
-
-        const source =
-            error instanceof UnrecoverableError ? error.cause : error;
-        if (source instanceof QueueException) {
-            isFatal = source.isFatal;
-        }
-
-        if (!isFatal) {
-            return;
-        }
-
-        this.sentryService.captureException(error, {
-            tags: { 'job.name': job.name },
-            contexts: {
-                job: {
-                    id: String(job.id),
-                    name: job.name,
-                    attemptsMade: job.attemptsMade,
-                    maxAttempts,
-                },
-            },
-        });
+        this.reportFailure(job, error, job.attemptsMade);
     }
 
     @OnWorkerEvent('error')

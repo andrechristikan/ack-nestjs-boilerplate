@@ -5,10 +5,8 @@ import type { TestingModule } from '@nestjs/testing';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import type { IRequestApp } from '@common/request/interfaces/request.interface';
-import {
-    ApiKeyContextStoreKey,
-    ApiKeyHeaderName,
-} from '@modules/api-key/constants/api-key.constant';
+import { EnumRequestHeader } from '@common/request/enums/request.enum';
+import { ApiKeyContextStoreKey } from '@modules/api-key/constants/api-key.constant';
 import { RequestStoreService } from '@common/request/services/request.store.service';
 import { ApiKeyService } from '@modules/api-key/services/api-key.service';
 import { ApiKeyXApiKeyGuard } from '@modules/api-key/guards/x-api-key/api-key.x-api-key.guard';
@@ -46,7 +44,9 @@ describe('ApiKeyXApiKeyGuard', () => {
             const httpArgumentsHost: MockProxy<HttpArgumentsHost> =
                 mock<HttpArgumentsHost>();
             const request: MockProxy<IRequestApp> = mock<IRequestApp>();
-            request.headers = { [ApiKeyHeaderName]: 'local_abc123:secret-1' };
+            request.headers = {
+                [EnumRequestHeader.apiKey]: 'local_abc123:secret-1',
+            };
             executionContext.switchToHttp.mockReturnValue(httpArgumentsHost);
             httpArgumentsHost.getRequest.mockReturnValue(request);
             apiKeyService.validateXApiKey.mockResolvedValue(apiKey);

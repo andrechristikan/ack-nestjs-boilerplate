@@ -6,7 +6,10 @@ import { ConfigService } from '@nestjs/config';
 import { RequestPayloadTooLargeException } from '@common/request/exceptions/request.payload-too-large.exception';
 import { RequestUnsupportedMediaTypeException } from '@common/request/exceptions/request.unsupported-media-type.exception';
 import { RequestValidationException } from '@common/request/exceptions/request.validation.exception';
-import { EnumRequestContentType } from '@common/request/enums/request.enum';
+import {
+    EnumRequestContentType,
+    EnumRequestHeader,
+} from '@common/request/enums/request.enum';
 
 @Injectable()
 export class RequestBodyParserMiddleware implements NestMiddleware {
@@ -69,7 +72,7 @@ export class RequestBodyParserMiddleware implements NestMiddleware {
             const mapped = this.mapError(error);
             next(mapped);
         };
-        const contentType = req.get('content-type') ?? '';
+        const contentType = req.get(EnumRequestHeader.contentType) ?? '';
 
         if (contentType.includes(EnumRequestContentType.json)) {
             bodyParser.json({

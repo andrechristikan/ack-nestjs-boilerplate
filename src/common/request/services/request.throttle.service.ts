@@ -4,7 +4,7 @@ import type { Response } from 'express';
 import type { EnumRequestThrottleName } from '@common/request/enums/request.enum';
 import type { IRequestThrottlePolicy } from '@common/request/interfaces/request.interface';
 import { RequestThrottleStorageService } from '@common/request/services/request.throttle-storage.service';
-import { EnumRequestHeader } from '@common/request/enums/request.enum';
+import { EnumResponseHeader } from '@common/response/enums/response.enum';
 
 @Injectable()
 export class RequestThrottleService {
@@ -27,21 +27,24 @@ export class RequestThrottleService {
         );
 
         if (record.isBlocked) {
-            response.setHeader('Retry-After', record.timeToBlockExpire);
+            response.setHeader(
+                EnumResponseHeader.retryAfter,
+                record.timeToBlockExpire
+            );
 
             throw new ThrottlerException();
         }
 
         response.setHeader(
-            `${EnumRequestHeader.rateLimit}-Limit-${name}`,
+            `${EnumResponseHeader.rateLimitLimit}-${name}`,
             policy.limit
         );
         response.setHeader(
-            `${EnumRequestHeader.rateLimit}-Remaining-${name}`,
+            `${EnumResponseHeader.rateLimitRemaining}-${name}`,
             Math.max(0, policy.limit - record.totalHits)
         );
         response.setHeader(
-            `${EnumRequestHeader.rateLimit}-Reset-${name}`,
+            `${EnumResponseHeader.rateLimitReset}-${name}`,
             record.timeToExpire
         );
     }

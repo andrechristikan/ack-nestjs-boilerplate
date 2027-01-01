@@ -1,5 +1,6 @@
 import { HttpStatus } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
+import { EnumRequestHeader } from '@common/request/enums/request.enum';
 import type { RequestCorsMiddleware } from '@common/request/middlewares/request.cors.middleware';
 import {
     createFreshRequestCorsMiddleware,
@@ -23,8 +24,8 @@ describe('RequestCorsMiddleware', () => {
                 await createFreshRequestCorsMiddleware({
                     allowedOrigins: ['https://example.com'],
                     allowedMethods: ['GET', 'POST'],
-                    allowedHeaders: ['content-type'],
-                    exposedHeaders: ['x-request-id'],
+                    allowedHeaders: [EnumRequestHeader.contentType],
+                    exposedHeaders: [EnumRequestHeader.id],
                     maxAgeInSeconds: 600,
                 });
 
@@ -32,8 +33,8 @@ describe('RequestCorsMiddleware', () => {
 
             expect(captured.options).toMatchObject({
                 methods: ['GET', 'POST'],
-                allowedHeaders: ['content-type'],
-                exposedHeaders: ['x-request-id'],
+                allowedHeaders: [EnumRequestHeader.contentType],
+                exposedHeaders: [EnumRequestHeader.id],
                 preflightContinue: false,
                 credentials: true,
                 optionsSuccessStatus: HttpStatus.NO_CONTENT,

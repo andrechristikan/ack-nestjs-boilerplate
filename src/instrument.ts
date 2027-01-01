@@ -9,7 +9,6 @@ import { EnumAppEnvironment } from '@app/enums/app.enum';
 import { LoggerHttpMethodPrefixRegex } from '@common/logger/constants/logger.constant';
 import { LoggerUrlUtil } from '@common/logger/utils/logger.url.util';
 import { SentryUtil } from '@common/sentry/utils/sentry.util';
-import { QueueException } from '@common/queue/exceptions/queue.exception';
 
 const appConfigs = appConfigFunction();
 const loggerConfigs = loggerConfigFunction();
@@ -28,7 +27,8 @@ if (sentryConfigs.dsn) {
         debug: false,
         environment: appConfigs.env,
         release: appConfigs.version,
-        integrations: [
+        integrations: defaults => [
+            ...sentryUtil.prependQueueAttempt(defaults),
             nodeProfilingIntegration(),
             Sentry.pinoIntegration({ log: { levels: sentryLogLevels } }),
         ],
@@ -44,15 +44,7 @@ if (sentryConfigs.dsn) {
             httpBodies: ['incomingRequest'],
         },
         maxBreadcrumbs: sentryConfigs.maxBreadcrumbs,
-        beforeSend(event, hint) {
-            const originalException = hint?.originalException;
-            if (
-                originalException instanceof QueueException &&
-                !originalException.isFatal
-            ) {
-                return null;
-            }
-
+        beforeSend(event) {
             if (event.request) {
                 const url = event.request.url ?? '';
 

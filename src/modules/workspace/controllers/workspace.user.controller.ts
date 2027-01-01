@@ -200,7 +200,7 @@ export class WorkspaceUserController {
         );
     }
 
-    @Doc({ summary: 'get the current workspace (`x-workspace-id`)' })
+    @Doc({ summary: 'get the current workspace' })
     @Response('workspace.get', {
         schema: WorkspaceResponseSchema,
     })
@@ -310,7 +310,7 @@ export class WorkspaceUserController {
 
     @Doc({
         summary:
-            'switch active workspace; persists last workspace id, client must then send the new x-workspace-id header',
+            'switch active workspace; persists last workspace id, client must then send the new workspace id header',
     })
     @Response('workspace.switch')
     @TermPolicyAcceptanceProtected()

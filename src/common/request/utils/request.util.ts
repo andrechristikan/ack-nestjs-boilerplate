@@ -12,6 +12,7 @@ import type {
     UserAgentOs,
 } from '@generated/prisma-client/client';
 import type { IRequestLog } from '@common/request/interfaces/request.interface';
+import { EnumRequestHeader } from '@common/request/enums/request.enum';
 
 @Injectable()
 export class RequestUtil {
@@ -79,7 +80,7 @@ export class RequestUtil {
 
     buildRequestLog(req: Request): IRequestLog {
         const userAgent = this.parseUserAgent(
-            req.headers['user-agent'] ?? null
+            req.headers[EnumRequestHeader.userAgent] ?? null
         );
         const clientIp = this.getClientIp(req);
         const ipAddress = clientIp === '' ? null : clientIp;

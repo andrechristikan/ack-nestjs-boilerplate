@@ -1373,7 +1373,7 @@ export default [
     },
     {
         name: 'ts/env-boundary',
-        files: ['src/configs/**/*.ts', 'src/bootstrap.ts', 'src/instrument.ts'],
+        files: ['src/configs/**/*.ts', 'src/bootstrap.ts'],
         rules: {
             'no-restricted-properties': 'off',
         },

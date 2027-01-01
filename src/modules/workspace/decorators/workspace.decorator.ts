@@ -14,6 +14,8 @@ import {
 } from '@nestjs/common';
 import { ClsServiceManager } from 'nestjs-cls';
 import { DocErrors } from '@common/doc/decorators/doc.decorator';
+import { ApiHeader } from '@nestjs/swagger';
+import { EnumRequestHeader } from '@common/request/enums/request.enum';
 import { RequestContextMissingException } from '@common/request/exceptions/request.context-missing.exception';
 import type {
     IWorkspaceContext,
@@ -47,6 +49,11 @@ export function WorkspaceProtected(
     return applyDecorators(
         UseGuards(WorkspaceGuard),
         SetMetadata(WorkspaceRoleMetaKey, roles),
+        ApiHeader({
+            name: EnumRequestHeader.workspaceId,
+            required: true,
+            description: 'Workspace identifier',
+        }),
         DocErrors(
             ...(roles.length === 0
                 ? WorkspaceProtectedDocErrors

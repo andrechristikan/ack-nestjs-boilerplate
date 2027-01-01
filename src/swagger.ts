@@ -9,15 +9,15 @@ import helmet from 'helmet';
 import { EnumAppEnvironment } from '@app/enums/app.enum';
 import { RequestHelmetCspDocDirectives } from '@common/request/constants/request.constant';
 import { MessageService } from '@common/message/services/message.service';
-import {
-    ApiKeyDocSecurityName,
-    ApiKeyHeaderName,
-} from '@modules/api-key/constants/api-key.constant';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
+import { EnumRequestHeader } from '@common/request/enums/request.enum';
+import { ApiKeyDocSecurityName } from '@modules/api-key/constants/api-key.constant';
 import { EnumAuthDocSecurityName } from '@modules/auth/enums/auth.enum';
 
 export default async function (app: NestApplication): Promise<void> {
     const configService = app.get(ConfigService);
     const messageService = app.get(MessageService);
+    const helperStringService = app.get(HelperStringService);
 
     const env: string = configService.get<string>('app.env')!;
     const appName: string = configService.get<string>('app.name')!;
@@ -60,7 +60,11 @@ export default async function (app: NestApplication): Promise<void> {
                 EnumAuthDocSecurityName.jwtRefresh
             )
             .addApiKey(
-                { type: 'apiKey', in: 'header', name: ApiKeyHeaderName },
+                {
+                    type: 'apiKey',
+                    in: 'header',
+                    name: EnumRequestHeader.apiKey,
+                },
                 ApiKeyDocSecurityName
             )
             .build();
@@ -88,10 +92,9 @@ export default async function (app: NestApplication): Promise<void> {
         app.use(docPrefix, helmet.referrerPolicy({ policy: 'no-referrer' }));
 
         SwaggerModule.setup(docPrefix, app, document, {
-            jsonDocumentUrl: jsonUrlPattern.replace(
-                '{docPrefix}',
-                () => docPrefix
-            ),
+            jsonDocumentUrl: helperStringService.fillPattern(jsonUrlPattern, {
+                docPrefix,
+            }),
             explorer: true,
             customSiteTitle: docName,
             ui: true,

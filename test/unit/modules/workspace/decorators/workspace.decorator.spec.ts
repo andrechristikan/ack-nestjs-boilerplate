@@ -21,6 +21,7 @@ import {
 import { EnumWorkspaceStatusCodeError } from '@modules/workspace/enums/workspace.status-code.enum';
 import { EnumUserStatusCodeError } from '@modules/user/enums/user.status-code.enum';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
+import { DECORATORS } from '@nestjs/swagger';
 import { EnumWorkspaceMemberRole } from '@generated/prisma-client/client';
 import { DocResponseEntryMetaKey } from '@common/doc/constants/doc.constant';
 import type { IDocResponseEntry } from '@common/doc/interfaces/doc.interface';
@@ -54,7 +55,13 @@ describe('workspace.decorator', () => {
             messagePath: 'workspace.error.roleForbidden',
         };
 
-        it('mounts the one WorkspaceGuard, sets empty roles, and carries the no-role error kit when no role is given', () => {
+        const workspaceIdHeader = {
+            name: 'x-workspace-id',
+            in: 'header',
+            required: true,
+        };
+
+        it('mounts the one WorkspaceGuard, sets empty roles, documents the workspace header, and carries the no-role error kit when no role is given', () => {
             const target = {} as Type<unknown>;
             const descriptor: PropertyDescriptor = { value: vi.fn() };
 
@@ -66,6 +73,9 @@ describe('workspace.decorator', () => {
             expect(
                 Reflect.getMetadata(WorkspaceRoleMetaKey, descriptor.value)
             ).toEqual([]);
+            expect(
+                Reflect.getMetadata(DECORATORS.API_PARAMETERS, descriptor.value)
+            ).toEqual([expect.objectContaining(workspaceIdHeader)]);
             const stored = Reflect.getMetadata(
                 DocResponseEntryMetaKey,
                 descriptor.value
@@ -78,7 +88,7 @@ describe('workspace.decorator', () => {
             ]);
         });
 
-        it('mounts the one WorkspaceGuard, sets the roles, and carries the role error kit when roles are given', () => {
+        it('mounts the one WorkspaceGuard, sets the roles, documents the workspace header, and carries the role error kit when roles are given', () => {
             const target = {} as Type<unknown>;
             const descriptor: PropertyDescriptor = { value: vi.fn() };
 
@@ -94,6 +104,9 @@ describe('workspace.decorator', () => {
             expect(
                 Reflect.getMetadata(WorkspaceRoleMetaKey, descriptor.value)
             ).toEqual([EnumWorkspaceMemberRole.admin]);
+            expect(
+                Reflect.getMetadata(DECORATORS.API_PARAMETERS, descriptor.value)
+            ).toEqual([expect.objectContaining(workspaceIdHeader)]);
             const stored = Reflect.getMetadata(
                 DocResponseEntryMetaKey,
                 descriptor.value

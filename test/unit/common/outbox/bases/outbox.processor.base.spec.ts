@@ -208,6 +208,28 @@ describe('OutboxProcessorBase', () => {
             expect(outboxService.fail).not.toHaveBeenCalled();
         });
 
+        it('fails with an UnrecoverableError and stamps nothing when the outbox row is scrubbed', async () => {
+            const job = buildProcessorJob({ data: { outboxId } });
+            outboxService.load.mockResolvedValue({
+                ...row,
+                data: {},
+                scrubbedAt: new Date('2026-12-11T00:00:00.000Z'),
+            });
+
+            await expect(processor.process(job)).rejects.toMatchObject({
+                constructor: UnrecoverableError,
+                message: 'outbox.queue.error.rowScrubbed',
+            });
+
+            expect(messageService.setMessage).toHaveBeenCalledWith(
+                'outbox.queue.error.rowScrubbed',
+                { properties: { outboxId } }
+            );
+            expect(handle).not.toHaveBeenCalled();
+            expect(outboxService.complete).not.toHaveBeenCalled();
+            expect(outboxService.fail).not.toHaveBeenCalled();
+        });
+
         it('passes the job data to the handler and stamps nothing when the job carries no outboxId', async () => {
             const job = buildProcessorJob({ data: rowData });
             handle.mockResolvedValue({ message: 'done' });
@@ -431,6 +453,119 @@ describe('OutboxProcessorBase', () => {
             handle.mockRejectedValue(error);
 
             await expect(processor.process(job)).rejects.toBe(error);
+        });
+
+        const lastAttemptReport = {
+            tags: { 'job.name': jobName },
+            contexts: {
+                job: {
+                    id: 'job-1',
+                    name: jobName,
+                    attemptsMade: 3,
+                    maxAttempts: 3,
+                },
+            },
+        };
+
+        it('reports a foreign error itself on the last attempt and throws the QueueException that wraps it', async () => {
+            const job = buildProcessorJob({
+                opts: { attempts: 3 },
+                attemptsMade: 2,
+            });
+            const error = new Error('handle failed');
+            handle.mockRejectedValue(error);
+
+            await expect(processor.process(job)).rejects.toMatchObject({
+                constructor: QueueException,
+                rawError: error,
+            });
+
+            expect(sentryService.captureException).toHaveBeenCalledTimes(1);
+            expect(sentryService.captureException).toHaveBeenCalledWith(
+                error,
+                lastAttemptReport
+            );
+        });
+
+        it('reports the thrown error once on the last attempt, with the job tag and context counting that attempt', async () => {
+            const job = buildProcessorJob({
+                opts: { attempts: 3 },
+                attemptsMade: 2,
+            });
+            const error = new QueueException('send failed', true);
+            handle.mockRejectedValue(error);
+
+            await expect(processor.process(job)).rejects.toBe(error);
+
+            expect(sentryService.captureException).toHaveBeenCalledTimes(1);
+            expect(sentryService.captureException).toHaveBeenCalledWith(
+                error,
+                lastAttemptReport
+            );
+        });
+
+        it('reports nothing while the job will retry', async () => {
+            const job = buildProcessorJob({
+                opts: { attempts: 3 },
+                attemptsMade: 1,
+            });
+            const error = new QueueException('send failed', true);
+            handle.mockRejectedValue(error);
+
+            await expect(processor.process(job)).rejects.toBe(error);
+
+            expect(sentryService.captureException).not.toHaveBeenCalled();
+        });
+
+        it('reports an unrecoverable failure on its first attempt', async () => {
+            const job = buildProcessorJob({
+                opts: { attempts: 3 },
+                attemptsMade: 0,
+            });
+            handle.mockRejectedValue(
+                new QueueUnrecoverableException('hopeless', true)
+            );
+
+            await expect(processor.process(job)).rejects.toBeInstanceOf(
+                UnrecoverableError
+            );
+
+            expect(sentryService.captureException).toHaveBeenCalledTimes(1);
+            expect(sentryService.captureException).toHaveBeenCalledWith(
+                expect.any(UnrecoverableError),
+                expect.objectContaining({
+                    tags: { 'job.name': jobName },
+                })
+            );
+        });
+
+        it('reports nothing for a non-fatal QueueException on the last attempt', async () => {
+            const job = buildProcessorJob({
+                opts: { attempts: 1 },
+                attemptsMade: 0,
+            });
+            const error = new QueueException('expected refusal', false);
+            handle.mockRejectedValue(error);
+
+            await expect(processor.process(job)).rejects.toBe(error);
+
+            expect(sentryService.captureException).not.toHaveBeenCalled();
+        });
+
+        it('reports nothing for an unrecoverable failure whose cause is a non-fatal QueueException', async () => {
+            const job = buildProcessorJob({
+                opts: { attempts: 3 },
+                attemptsMade: 0,
+            });
+            handle.mockRejectedValue(
+                new QueueUnrecoverableException('expected refusal', false)
+            );
+
+            await expect(processor.process(job)).rejects.toBeInstanceOf(
+                UnrecoverableError
+            );
+
+            expect(sentryService.captureException).not.toHaveBeenCalled();
         });
     });
 

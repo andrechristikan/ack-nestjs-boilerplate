@@ -8,6 +8,8 @@ import type { HttpResponse } from '@nestjs/http-client';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
+import { EnumRequestHeader } from '@common/request/enums/request.enum';
+import { EnumResponseHeader } from '@common/response/enums/response.enum';
 import { EnumAuthStatusCodeError } from '@modules/auth/enums/auth.status-code.enum';
 import type { AuthSocialGithubService } from '@modules/auth/services/auth.social.github.service';
 import { AuthSocialGithubApiVersion } from '@modules/auth/constants/auth.constant';
@@ -40,7 +42,7 @@ describe('AuthSocialGithubService', () => {
             buildHttpClientResponse(
                 403,
                 { message: 'secondary rate limit' },
-                { [EnumAuthHeader.githubRetryAfter]: '60' }
+                { [EnumResponseHeader.retryAfter]: '60' }
             ),
         ],
         [
@@ -48,7 +50,7 @@ describe('AuthSocialGithubService', () => {
             buildHttpClientResponse(
                 403,
                 { message: 'rate limit exceeded' },
-                { [EnumAuthHeader.githubRateLimitRemaining]: '0' }
+                { [EnumResponseHeader.rateLimitRemaining]: '0' }
             ),
         ],
         [
@@ -56,7 +58,7 @@ describe('AuthSocialGithubService', () => {
             buildHttpClientResponse(
                 429,
                 { message: 'too many requests' },
-                { [EnumAuthHeader.githubRetryAfter]: '60' }
+                { [EnumResponseHeader.retryAfter]: '60' }
             ),
         ],
     ];
@@ -111,8 +113,9 @@ describe('AuthSocialGithubService', () => {
                 'https://api.github.com/applications/issued-client-id/grant',
                 {
                     headers: {
-                        Authorization: `Basic ${Buffer.from('github-client-id:github-client-secret').toString('base64')}`,
-                        Accept: 'application/vnd.github+json',
+                        [EnumRequestHeader.authorization]: `Basic ${Buffer.from('github-client-id:github-client-secret').toString('base64')}`,
+                        [EnumRequestHeader.accept]:
+                            'application/vnd.github+json',
                         [EnumAuthHeader.githubApiVersion]:
                             AuthSocialGithubApiVersion,
                     },
@@ -442,7 +445,9 @@ describe('AuthSocialGithubService', () => {
                             redirect_uri: 'https://app.example.com/callback',
                             code_verifier: 'a'.repeat(43),
                         }),
-                        headers: { Accept: 'application/json' },
+                        headers: {
+                            [EnumRequestHeader.accept]: 'application/json',
+                        },
                         throwOnHttpError: false,
                     }
                 );
@@ -452,8 +457,8 @@ describe('AuthSocialGithubService', () => {
                 await service.verify(dto);
 
                 const headers = {
-                    Authorization: 'Bearer gho_token',
-                    Accept: 'application/vnd.github+json',
+                    [EnumRequestHeader.authorization]: 'Bearer gho_token',
+                    [EnumRequestHeader.accept]: 'application/vnd.github+json',
                     [EnumAuthHeader.githubApiVersion]:
                         AuthSocialGithubApiVersion,
                 };

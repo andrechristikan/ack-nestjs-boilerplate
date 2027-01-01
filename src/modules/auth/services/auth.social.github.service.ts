@@ -7,6 +7,7 @@ import {
 } from '@nestjs/http-client';
 import type { HttpResponse } from '@nestjs/http-client';
 import { AppUnknownException } from '@app/exceptions/app.unknown.exception';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
 import {
     AuthSocialGithubApiMediaType,
     AuthSocialGithubApiVersion,
@@ -31,7 +32,11 @@ import type {
     IAuthSocialGithubUser,
     IAuthSocialVerified,
 } from '@modules/auth/interfaces/auth.interface';
-import { EnumRequestContentType } from '@common/request/enums/request.enum';
+import {
+    EnumRequestContentType,
+    EnumRequestHeader,
+} from '@common/request/enums/request.enum';
+import { EnumResponseHeader } from '@common/response/enums/response.enum';
 
 @Injectable()
 export class AuthSocialGithubService {
@@ -40,7 +45,8 @@ export class AuthSocialGithubService {
 
     constructor(
         private readonly configService: ConfigService,
-        private readonly httpClient: HttpClient
+        private readonly httpClient: HttpClient,
+        private readonly helperStringService: HelperStringService
     ) {
         this.clientId = this.configService.get<string | null>(
             'auth.social.github.clientId'
@@ -62,10 +68,10 @@ export class AuthSocialGithubService {
             response.status === HttpStatus.FORBIDDEN ||
             response.status === HttpStatus.TOO_MANY_REQUESTS;
         const hasRetryAfter = response.headers.has(
-            EnumAuthHeader.githubRetryAfter
+            EnumResponseHeader.retryAfter
         );
         const isExhausted =
-            response.headers.get(EnumAuthHeader.githubRateLimitRemaining) ===
+            response.headers.get(EnumResponseHeader.rateLimitRemaining) ===
             AuthSocialGithubRateLimitExhaustedRemaining;
 
         return isLimitStatus && (hasRetryAfter || isExhausted);
@@ -96,7 +102,9 @@ export class AuthSocialGithubService {
                         redirect_uri: dto.redirectUri,
                         code_verifier: dto.codeVerifier,
                     }),
-                    headers: { Accept: EnumRequestContentType.json },
+                    headers: {
+                        [EnumRequestHeader.accept]: EnumRequestContentType.json,
+                    },
                     throwOnHttpError: false,
                 }
             );
@@ -114,8 +122,8 @@ export class AuthSocialGithubService {
         try {
             return await this.httpClient.get<T>(url, {
                 headers: {
-                    [EnumAuthHeader.authorization]: `${EnumAuthScheme.bearer} ${token}`,
-                    Accept: AuthSocialGithubApiMediaType,
+                    [EnumRequestHeader.authorization]: `${EnumAuthScheme.bearer} ${token}`,
+                    [EnumRequestHeader.accept]: AuthSocialGithubApiMediaType,
                     [EnumAuthHeader.githubApiVersion]:
                         AuthSocialGithubApiVersion,
                 },
@@ -233,24 +241,22 @@ export class AuthSocialGithubService {
         const basic = Buffer.from(
             `${credentials.clientId}:${credentials.clientSecret}`
         ).toString('base64');
+        const grantUrl = this.helperStringService.fillPattern(
+            AuthSocialGithubGrantUrlPattern,
+            { clientId: tokenClientId }
+        );
 
         try {
-            return await this.httpClient.delete(
-                AuthSocialGithubGrantUrlPattern.replace(
-                    '{clientId}',
-                    () => tokenClientId
-                ),
-                {
-                    headers: {
-                        [EnumAuthHeader.authorization]: `${EnumAuthScheme.basic} ${basic}`,
-                        Accept: AuthSocialGithubApiMediaType,
-                        [EnumAuthHeader.githubApiVersion]:
-                            AuthSocialGithubApiVersion,
-                    },
-                    json: { access_token: token },
-                    throwOnHttpError: false,
-                }
-            );
+            return await this.httpClient.delete(grantUrl, {
+                headers: {
+                    [EnumRequestHeader.authorization]: `${EnumAuthScheme.basic} ${basic}`,
+                    [EnumRequestHeader.accept]: AuthSocialGithubApiMediaType,
+                    [EnumAuthHeader.githubApiVersion]:
+                        AuthSocialGithubApiVersion,
+                },
+                json: { access_token: token },
+                throwOnHttpError: false,
+            });
         } catch (err: unknown) {
             const isUnreachable = this.isUnreachable(err);
             if (isUnreachable) {

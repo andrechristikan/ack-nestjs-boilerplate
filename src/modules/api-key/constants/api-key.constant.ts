@@ -28,9 +28,6 @@ export const ApiKeySelect = {
 } satisfies Prisma.ApiKeySelect;
 
 /** @public */
-export const ApiKeyHeaderName = 'x-api-key';
-
-/** @public */
 export const ApiKeySystemProtectedDocErrors: IDocResponseEntry[] = [
     {
         httpStatus: HttpStatus.UNAUTHORIZED,

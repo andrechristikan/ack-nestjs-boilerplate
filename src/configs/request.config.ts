@@ -4,10 +4,6 @@ import {
     EnumRequestThrottleName,
     EnumRequestThrottleRoute,
 } from '@common/request/enums/request.enum';
-import { ApiKeyHeaderName } from '@modules/api-key/constants/api-key.constant';
-import { EnumAuthHeader } from '@modules/auth/enums/auth.enum';
-import { FeatureFlagAnonymousIdHeaderName } from '@modules/feature-flag/constants/feature-flag.constant';
-import { WorkspaceIdHeaderName } from '@modules/workspace/constants/workspace.constant';
 import type {
     IRequestThrottlePolicy,
     IRequestThrottleRoutePolicies,
@@ -85,37 +81,30 @@ export default registerAs('request', (): IConfigRequest => {
                 .map(origin => origin.trim())
                 .filter(origin => origin !== ''),
             allowedHeaders: [
-                'Accept',
-                'Accept-Language',
-                'Content-Language',
-                'Content-Type',
-                'Origin',
-                EnumAuthHeader.authorization,
-                'Access-Control-Request-Method',
-                'Access-Control-Request-Headers',
-                'Referer',
-                'Host',
-                'X-Requested-With',
+                EnumRequestHeader.accept,
+                EnumRequestHeader.acceptLanguage,
+                EnumRequestHeader.contentLanguage,
+                EnumRequestHeader.contentType,
+                EnumRequestHeader.authorization,
+                EnumRequestHeader.requestedWith,
+                EnumRequestHeader.userAgent,
                 EnumRequestHeader.customLang,
-                EnumResponseHeader.timestamp,
-                ApiKeyHeaderName,
-                EnumResponseHeader.timezone,
-                WorkspaceIdHeaderName,
-                FeatureFlagAnonymousIdHeaderName,
+                EnumRequestHeader.apiKey,
+                EnumRequestHeader.workspaceId,
+                EnumRequestHeader.anonymousId,
                 EnumRequestHeader.id,
                 EnumRequestHeader.correlationId,
-                EnumResponseHeader.version,
-                EnumResponseHeader.repoVersion,
-                'X-Response-Time',
-                'user-agent',
+                EnumRequestHeader.sentryTrace,
+                EnumRequestHeader.baggage,
             ],
             exposedHeaders: [
-                'Retry-After',
+                EnumResponseHeader.retryAfter,
                 ...throttleHeaderSuffixes.flatMap(suffix =>
-                    ['Limit', 'Remaining', 'Reset'].map(
-                        name =>
-                            `${EnumRequestHeader.rateLimit}-${name}${suffix}`
-                    )
+                    [
+                        EnumResponseHeader.rateLimitLimit,
+                        EnumResponseHeader.rateLimitRemaining,
+                        EnumResponseHeader.rateLimitReset,
+                    ].map(header => `${header}${suffix}`)
                 ),
                 EnumRequestHeader.customLang,
                 EnumResponseHeader.timestamp,
@@ -124,6 +113,8 @@ export default registerAs('request', (): IConfigRequest => {
                 EnumResponseHeader.repoVersion,
                 EnumRequestHeader.id,
                 EnumRequestHeader.correlationId,
+                EnumResponseHeader.responseTime,
+                EnumResponseHeader.contentDisposition,
             ],
             maxAgeInSeconds: ms('1d') / 1000,
         },

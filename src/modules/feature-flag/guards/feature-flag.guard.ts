@@ -1,8 +1,8 @@
+import { EnumRequestHeader } from '@common/request/enums/request.enum';
 import type { IRequestApp } from '@common/request/interfaces/request.interface';
 import { RequestActorStoreKey } from '@common/request/constants/request.constant';
 import { RequestStoreService } from '@common/request/services/request.store.service';
 import {
-    FeatureFlagAnonymousIdHeaderName,
     FeatureFlagAnonymousIdRegex,
     FeatureFlagKeyPathMetaKey,
 } from '@modules/feature-flag/constants/feature-flag.constant';
@@ -35,8 +35,7 @@ export class FeatureFlagGuard implements CanActivate {
         );
 
         const request = context.switchToHttp().getRequest<IRequestApp>();
-        const rawAnonymousId =
-            request.headers[FeatureFlagAnonymousIdHeaderName];
+        const rawAnonymousId = request.headers[EnumRequestHeader.anonymousId];
         let anonymousId: string | null = null;
         if (
             typeof rawAnonymousId === 'string' &&

@@ -22,6 +22,7 @@ import type { Response } from 'express';
 import type {
     ILoggerDebugInfo,
     ILoggerMixin,
+    ILoggerRedacted,
     ILoggerRequest,
     ILoggerResponse,
     ILoggerSerializedError,
@@ -222,14 +223,20 @@ export class LoggerOptionService {
     private createSerializers(): {
         req: (request: IRequestApp) => ILoggerRequest;
         res: (response: Response) => ILoggerResponse;
-        err: (error: Error) => ILoggerSerializedError;
+        err: (error: unknown) => ILoggerSerializedError | ILoggerRedacted;
     } {
         return {
             req: (request: IRequestApp) =>
                 this.loggerUtil.serializeRequest(request),
             res: (response: Response) =>
                 this.loggerUtil.serializeResponse(response),
-            err: (error: Error) => this.loggerUtil.serializeError(error),
+            err: (error: unknown) => {
+                if (error instanceof Error) {
+                    return this.loggerUtil.serializeError(error);
+                }
+
+                return this.loggerUtil.redactValue(error);
+            },
         };
     }
 

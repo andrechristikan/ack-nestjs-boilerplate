@@ -6,10 +6,7 @@ export enum EnumAuthScheme {
 
 /** @public */
 export enum EnumAuthHeader {
-    authorization = 'Authorization',
-    githubApiVersion = 'X-GitHub-Api-Version',
-    githubRetryAfter = 'retry-after',
-    githubRateLimitRemaining = 'x-ratelimit-remaining',
+    githubApiVersion = 'x-github-api-version',
 }
 
 /** @public */

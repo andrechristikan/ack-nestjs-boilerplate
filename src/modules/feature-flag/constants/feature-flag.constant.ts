@@ -15,9 +15,6 @@ export const FeatureFlagWithTargetsInclude = {
 } satisfies Prisma.FeatureFlagInclude;
 
 /** @public */
-export const FeatureFlagAnonymousIdHeaderName = 'x-anonymous-id';
-
-/** @public */
 export const FeatureFlagProtectedDocErrors: IDocResponseEntry[] = [
     {
         httpStatus: HttpStatus.NOT_FOUND,

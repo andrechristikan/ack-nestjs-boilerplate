@@ -7,10 +7,8 @@ import type { MockProxy } from 'vitest-mock-extended';
 import type { IRequestApp } from '@common/request/interfaces/request.interface';
 import { RequestActorStoreKey } from '@common/request/constants/request.constant';
 import { RequestStoreService } from '@common/request/services/request.store.service';
-import {
-    FeatureFlagAnonymousIdHeaderName,
-    FeatureFlagKeyPathMetaKey,
-} from '@modules/feature-flag/constants/feature-flag.constant';
+import { EnumRequestHeader } from '@common/request/enums/request.enum';
+import { FeatureFlagKeyPathMetaKey } from '@modules/feature-flag/constants/feature-flag.constant';
 import { EnumFeatureFlagKey } from '@modules/feature-flag/enums/feature-flag.enum';
 import { FeatureFlagService } from '@modules/feature-flag/services/feature-flag.service';
 import { FeatureFlagGuard } from '@modules/feature-flag/guards/feature-flag.guard';
@@ -96,7 +94,7 @@ describe('FeatureFlagGuard', () => {
             reflector.get.mockReturnValue(EnumFeatureFlagKey.changePassword);
             const request: MockProxy<IRequestApp> = mock<IRequestApp>();
             request.headers = {
-                [FeatureFlagAnonymousIdHeaderName]: 'anon-user-1',
+                [EnumRequestHeader.anonymousId]: 'anon-user-1',
             };
             requestStoreService.get.mockReturnValue(null);
             const executionContext = buildHttpExecutionContext(request);
@@ -115,7 +113,7 @@ describe('FeatureFlagGuard', () => {
             reflector.get.mockReturnValue(EnumFeatureFlagKey.changePassword);
             const request: MockProxy<IRequestApp> = mock<IRequestApp>();
             request.headers = {
-                [FeatureFlagAnonymousIdHeaderName]: ['anon-user-1'],
+                [EnumRequestHeader.anonymousId]: ['anon-user-1'],
             };
             requestStoreService.get.mockReturnValue(null);
             const executionContext = buildHttpExecutionContext(request);
@@ -133,7 +131,7 @@ describe('FeatureFlagGuard', () => {
         it('drops an empty anonymous header', async () => {
             reflector.get.mockReturnValue(EnumFeatureFlagKey.changePassword);
             const request: MockProxy<IRequestApp> = mock<IRequestApp>();
-            request.headers = { [FeatureFlagAnonymousIdHeaderName]: '' };
+            request.headers = { [EnumRequestHeader.anonymousId]: '' };
             requestStoreService.get.mockReturnValue(null);
             const executionContext = buildHttpExecutionContext(request);
             featureFlagService.validateFeatureFlag.mockResolvedValue(undefined);
@@ -151,7 +149,7 @@ describe('FeatureFlagGuard', () => {
             reflector.get.mockReturnValue(EnumFeatureFlagKey.changePassword);
             const request: MockProxy<IRequestApp> = mock<IRequestApp>();
             request.headers = {
-                [FeatureFlagAnonymousIdHeaderName]: 'a'.repeat(21),
+                [EnumRequestHeader.anonymousId]: 'a'.repeat(21),
             };
             requestStoreService.get.mockReturnValue(null);
             const executionContext = buildHttpExecutionContext(request);
@@ -170,7 +168,7 @@ describe('FeatureFlagGuard', () => {
             reflector.get.mockReturnValue(EnumFeatureFlagKey.changePassword);
             const request: MockProxy<IRequestApp> = mock<IRequestApp>();
             request.headers = {
-                [FeatureFlagAnonymousIdHeaderName]: 'invalid id!',
+                [EnumRequestHeader.anonymousId]: 'invalid id!',
             };
             requestStoreService.get.mockReturnValue(null);
             const executionContext = buildHttpExecutionContext(request);

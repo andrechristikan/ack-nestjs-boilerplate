@@ -13,6 +13,8 @@ import {
 import { LoggerUrlUtil } from '@common/logger/utils/logger.url.util';
 import { EnumLoggerSeverity } from '@common/logger/enums/logger.enum';
 import { RequestWildcard } from '@common/request/constants/request.constant';
+import { EnumRequestHeader } from '@common/request/enums/request.enum';
+import { EnumResponseHeader } from '@common/response/enums/response.enum';
 import type { IRequestApp } from '@common/request/interfaces/request.interface';
 import type {
     ILoggerError,
@@ -166,9 +168,9 @@ export class LoggerUtil {
 
     serializeRequest(request: IRequestApp): ILoggerRequest {
         let referer: string | null = null;
-        if (request.headers.referer) {
+        if (request.headers[EnumRequestHeader.referer]) {
             referer = this.loggerUrlUtil.redactUrl(
-                request.headers.referer,
+                request.headers[EnumRequestHeader.referer],
                 null
             );
         }
@@ -177,8 +179,9 @@ export class LoggerUtil {
 
         return {
             method: request.method,
-            userAgent: request.headers['user-agent'] ?? null,
-            contentType: request.headers?.['content-type'] ?? null,
+            userAgent: request.headers[EnumRequestHeader.userAgent] ?? null,
+            contentType:
+                request.headers?.[EnumRequestHeader.contentType] ?? null,
             referer,
             ip: clientIp,
             headers,
@@ -201,8 +204,10 @@ export class LoggerUtil {
 
         return {
             httpCode: response.statusCode,
-            contentLength: response.getHeader('content-length') ?? null,
-            responseTime: response.getHeader('X-Response-Time') ?? null,
+            contentLength:
+                response.getHeader(EnumResponseHeader.contentLength) ?? null,
+            responseTime:
+                response.getHeader(EnumResponseHeader.responseTime) ?? null,
             headers,
         };
     }

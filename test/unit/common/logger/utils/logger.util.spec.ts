@@ -11,6 +11,8 @@ import { LoggerUrlUtil } from '@common/logger/utils/logger.url.util';
 import { EnumLoggerSeverity } from '@common/logger/enums/logger.enum';
 import { LoggerRedactedValue } from '@common/logger/constants/logger.constant';
 import type { IRequestApp } from '@common/request/interfaces/request.interface';
+import { EnumRequestHeader } from '@common/request/enums/request.enum';
+import { EnumResponseHeader } from '@common/response/enums/response.enum';
 import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
 
 describe('LoggerUtil', () => {
@@ -157,10 +159,10 @@ describe('LoggerUtil', () => {
                 originalUrl:
                     '/api/user/507f1f77bcf86cd799439011?page=2&token=abc#top',
                 headers: {
-                    referer:
+                    [EnumRequestHeader.referer]:
                         'https://host.com/api/user/507f1f77bcf86cd799439011?token=abc#top',
-                    'user-agent': 'agent',
-                    'content-type': 'application/json',
+                    [EnumRequestHeader.userAgent]: 'agent',
+                    [EnumRequestHeader.contentType]: 'application/json',
                 },
                 query: { page: '2', token: 'abc' },
                 params: { userId: '507f1f77bcf86cd799439011' },
@@ -192,6 +194,19 @@ describe('LoggerUtil', () => {
             const result = util.serializeRequest(request);
 
             expect(result.referer).toBeNull();
+        });
+
+        it('redacts the x-anonymous-id header', () => {
+            const request = {
+                ...baseRequest,
+                headers: { [EnumRequestHeader.anonymousId]: 'anon-user-1' },
+            } as unknown as IRequestApp;
+
+            const result = util.serializeRequest(request);
+
+            expect(result.headers).toEqual({
+                [EnumRequestHeader.anonymousId]: LoggerRedactedValue,
+            });
         });
     });
 
@@ -290,13 +305,13 @@ describe('LoggerUtil', () => {
             const response: MockProxy<Response> = mock<Response>();
             response.statusCode = 201;
             response.getHeaders.mockReturnValue({
-                'content-length': '10',
-                authorization: 'secret',
+                [EnumResponseHeader.contentLength]: '10',
+                [EnumRequestHeader.authorization]: 'secret',
             });
             response.getHeader.mockImplementation((name: string) =>
-                name === 'content-length'
+                name === EnumResponseHeader.contentLength
                     ? '10'
-                    : name === 'X-Response-Time'
+                    : name === EnumResponseHeader.responseTime
                       ? '5ms'
                       : undefined
             );
@@ -308,8 +323,8 @@ describe('LoggerUtil', () => {
                 contentLength: '10',
                 responseTime: '5ms',
                 headers: {
-                    'content-length': '10',
-                    authorization: LoggerRedactedValue,
+                    [EnumResponseHeader.contentLength]: '10',
+                    [EnumRequestHeader.authorization]: LoggerRedactedValue,
                 },
             });
         });
