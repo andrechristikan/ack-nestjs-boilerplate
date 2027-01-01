@@ -40,6 +40,7 @@ export class AuthJwtAccessStrategy extends PassportStrategy(
                 cacheMaxAge: configService.get<number>(
                     'auth.jwks.cacheMaxAgeInMs'
                 )!,
+                timeout: configService.get<number>('auth.jwks.timeoutInMs')!,
                 jwksUri: configService.get<string>(
                     'auth.jwt.accessToken.jwksUri'
                 )!,

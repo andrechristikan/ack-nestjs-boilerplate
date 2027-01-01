@@ -7,6 +7,7 @@ import type { Mock } from 'vitest';
 import { mock } from 'vitest-mock-extended';
 import type { MockProxy } from 'vitest-mock-extended';
 import { HelperHashService } from '@common/helper/services/helper.hash.service';
+import { HelperStringService } from '@common/helper/services/helper.string.service';
 import { EnumAuthSocialUrl } from '@modules/auth/enums/auth.enum';
 import { AuthSocialNonceRepository } from '@modules/auth/repositories/auth.social-nonce.repository';
 import { AuthSocialGithubService } from '@modules/auth/services/auth.social.github.service';
@@ -26,6 +27,7 @@ export const AuthSocialConfigDefaults: Record<string, string | number | null> =
         'auth.social.google.clientSecret': 'google-client-secret',
         'auth.social.nonce.length': 32,
         'auth.social.nonce.expiresInMs': 300000,
+        'auth.social.timeoutInMs': 10000,
     };
 
 export interface IAuthSocialServiceDoubles {
@@ -167,6 +169,7 @@ export async function createAuthSocialGithubService(
     const module = await Test.createTestingModule({
         providers: [
             AuthSocialGithubService,
+            HelperStringService,
             { provide: ConfigService, useValue: configService },
             { provide: HttpClient, useValue: httpClient },
         ],

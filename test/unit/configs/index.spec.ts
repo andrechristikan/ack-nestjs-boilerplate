@@ -333,6 +333,12 @@ describe('config factories', () => {
             });
         });
 
+        it('bounds a JWKS fetch at 10 seconds', () => {
+            const config = AuthConfig();
+
+            expect(config.jwks.timeoutInMs).toBe(10000);
+        });
+
         it('holds both token lifetimes as config values', () => {
             vi.stubEnv('AUTH_JWT_ACCESS_TOKEN_KID', 'kid');
             const config = AuthConfig();

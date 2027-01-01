@@ -33,6 +33,7 @@ describe('AuthJwtRefreshStrategy', () => {
         configService = buildConfigService({
             'auth.jwks.requestsPerMinute': 60,
             'auth.jwks.cacheMaxAgeInMs': 600000,
+            'auth.jwks.timeoutInMs': 10000,
             'auth.jwt.audience': 'aud',
             'auth.jwt.issuer': 'iss',
             'auth.jwt.refreshToken.jwksUri':
@@ -52,12 +53,13 @@ describe('AuthJwtRefreshStrategy', () => {
     });
 
     describe('constructor', () => {
-        it('builds the JWKS client from the configured request budget and cache age', () => {
+        it('builds the JWKS client from the configured request budget, cache age, and fetch timeout', () => {
             expect(passportJwtSecretMock).toHaveBeenCalledWith({
                 cache: true,
                 rateLimit: true,
                 jwksRequestsPerMinute: 60,
                 cacheMaxAge: 600000,
+                timeout: 10000,
                 jwksUri: 'https://example.com/.well-known/jwks.json',
             });
         });

@@ -54,6 +54,7 @@ export interface IConfigAuth {
     jwks: {
         requestsPerMinute: number;
         cacheMaxAgeInMs: number;
+        timeoutInMs: number;
     };
 }
 
@@ -128,6 +129,7 @@ export default registerAs('auth', (): IConfigAuth => {
         jwks: {
             requestsPerMinute: 60,
             cacheMaxAgeInMs: ms('10m'),
+            timeoutInMs: ms('10s'),
         },
     };
 });

@@ -136,7 +136,14 @@ describe('AuthSocialGoogleService', () => {
                 token: '1//refresh',
                 tokenClientId: 'google-client-id',
             });
-            expect(oauth2ClientMock).toHaveBeenCalledWith('google-client-id');
+            expect(oauth2ClientMock).toHaveBeenCalledWith({
+                clientId: 'google-client-id',
+                transporterOptions: {
+                    timeout: 10000,
+                    redirect: 'error',
+                    retryConfig: { retry: 0 },
+                },
+            });
             expect(verifyIdTokenMock).toHaveBeenCalledWith({
                 idToken: 'id-token',
                 audience: 'google-client-id',

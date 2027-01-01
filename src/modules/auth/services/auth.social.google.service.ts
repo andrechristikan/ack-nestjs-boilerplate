@@ -46,10 +46,24 @@ export class AuthSocialGoogleService {
         const clientSecret = this.configService.get<string | null>(
             'auth.social.google.clientSecret'
         )!;
+        const timeoutInMs = this.configService.get<number>(
+            'auth.social.timeoutInMs'
+        )!;
 
         this.google =
             clientId !== null && clientSecret !== null
-                ? { client: new OAuth2Client(clientId), clientId, clientSecret }
+                ? {
+                      client: new OAuth2Client({
+                          clientId,
+                          transporterOptions: {
+                              timeout: timeoutInMs,
+                              redirect: 'error',
+                              retryConfig: { retry: 0 },
+                          },
+                      }),
+                      clientId,
+                      clientSecret,
+                  }
                 : null;
     }
 
