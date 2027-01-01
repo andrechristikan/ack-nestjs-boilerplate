@@ -340,8 +340,8 @@ Config file: `src/configs/health.config.ts`, interface `IConfigHealth`.
 
 | Key | Type | Default | Environment variable |
 | --- | --- | --- | --- |
-| `health.memoryRssThresholdInBytes` | `number` | `300mb` |  |
-| `health.memoryHeapThresholdInBytes` | `number` | `300mb` |  |
+| `health.memoryRssThresholdInBytes` | `number` | `800mb` |  |
+| `health.memoryHeapThresholdInBytes` | `number` | `400mb` |  |
 | `health.diskThresholdPercent` | `number` | `0.75` |  |
 | `health.diskPath` | `string` | `/` |  |
 | `health.gracefulShutdownTimeoutInMs` | `number` | `30s` |  |

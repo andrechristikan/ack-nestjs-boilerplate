@@ -12,8 +12,8 @@ export interface IConfigHealth {
 }
 
 export default registerAs('health', (): IConfigHealth => ({
-    memoryRssThresholdInBytes: bytes('300mb') ?? 0,
-    memoryHeapThresholdInBytes: bytes('300mb') ?? 0,
+    memoryRssThresholdInBytes: bytes('800mb') ?? 0,
+    memoryHeapThresholdInBytes: bytes('400mb') ?? 0,
     diskThresholdPercent: 0.75,
     diskPath: '/',
     gracefulShutdownTimeoutInMs: ms('30s'),
