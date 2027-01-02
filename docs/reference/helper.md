@@ -5,7 +5,7 @@ description: Every public method of the array, date, encryption, hash, number, a
 
 # Helper Reference
 
-This page lists the helper kit in `src/common/helper/`: the module, the six services in `services/`, the exceptions, and the enums, schema, and constants, for a developer who looks up a method or a value before writing one.
+The helper kit in `src/common/helper/`: its module, the six services in `services/`, the exceptions, and the enums, schema, and constants. Check here before you write a method or a value of your own.
 
 ## Table of Contents
 
@@ -91,7 +91,7 @@ The methods that create, set, move, read, or format a date work in the timezone 
 | --- | --- | --- |
 | `aes256Encrypt(plaintext, secret, purpose, context)` | the text, the secret, a purpose string, a context string | a payload `salt.iv.ciphertext.authTag`, each part base64url |
 | `aes256Decrypt(payload, secret, purpose, context)` | a payload, and the same secret, purpose, and context | the plaintext |
-| `derBase64ToPem(der, label)` | a base64 DER key and an `EnumHelperPemLabel` (`PRIVATE KEY` or `PUBLIC KEY`) | the PEM text, after it parses as a key of that kind. A value that does not parse throws the Node `crypto` error from `createPrivateKey` or `createPublicKey`, not a helper exception |
+| `derBase64ToPem(der, label)` | a base64 DER key and an `EnumHelperPemLabel` (`PRIVATE KEY` or `PUBLIC KEY`) | the PEM text, after it parses as a key of that kind. A value that does not parse throws the Node.js `crypto` error from `createPrivateKey` or `createPublicKey`, not a helper exception |
 
 - The cipher is AES-256-GCM. The secret is a base64url string of 64 characters that decodes to 48 bytes, or the call throws `HelperEncryptionSecretInvalidException`.
 - Each call derives a 32-byte key with HKDF-SHA256 from the 48-byte secret, a random 16-byte salt, and `purpose` as the info, so one secret serves many purposes. The IV is 12 random bytes and the tag is 16 bytes.

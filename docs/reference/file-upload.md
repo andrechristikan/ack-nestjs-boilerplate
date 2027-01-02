@@ -5,7 +5,7 @@ description: The allowed extensions, size limits and link lifetimes, FileService
 
 # File Upload Reference
 
-This page lists the facts of the file and storage kits, for a developer who looks up an extension, a limit, a link lifetime, a kit method, a wire shape, or an error.
+Extensions, limits, link lifetimes, methods, wire shapes, and errors of the file and storage kits.
 
 ## Table of Contents
 

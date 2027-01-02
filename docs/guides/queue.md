@@ -5,7 +5,7 @@ description: Add a queue, its queue class, a processor, and a use case, or add a
 
 # Queue Guide
 
-This guide shows how to add background work to a feature module, for a developer who knows how the outbox and BullMQ fit together.
+Add background work to a feature module. It helps to know how the outbox and BullMQ fit together first.
 
 ## Table of Contents
 
@@ -27,10 +27,10 @@ This guide shows how to add background work to a feature module, for a developer
 
 ## Prerequisites
 
-- The feature module exists ([Module Guide][ref-doc-guide-module]).
-- The work is a side effect of a write, a recurring job, or a job a route hands its whole action to. A flow never leaves part of its own writes to a queued job.
-- The job's handler is idempotent, because a retry or an operator re-run repeats it.
-- The `workspace` queue (two scheduled jobs and one effect, `softDelete`) and the `notificationEmail` queue (three effects, encrypted fields, a rate limiter) are the examples to read. An effect builder is named `<action>Effect` (`WorkspaceQueue.softDeleteEffect`).
+- Your feature module exists ([Module Guide][ref-doc-guide-module]).
+- Your work is a side effect of a write, a recurring job, or a job a route hands its whole action to. A flow never leaves part of its own writes to a queued job.
+- Your job's handler is idempotent, because a retry or an operator re-run repeats it.
+- For examples, read the `workspace` queue (two scheduled jobs and one effect, `softDelete`) and the `notificationEmail` queue (three effects, encrypted fields, a rate limiter). An effect builder is named `<action>Effect` (`WorkspaceQueue.softDeleteEffect`).
 
 ## Steps
 
@@ -282,8 +282,8 @@ This guide shows how to add background work to a feature module, for a developer
     An effect builder spec asserts the queue, name, data, priority, and key. A job use case spec asserts the service calls it makes and the message it returns.
 
 2. Boot the application with `pnpm start:dev`. The boot log lists `<Module>UseCaseModule dependencies initialized`.
-3. Trigger the action, or wait for the scheduler tick, and open BullBoard at `http://localhost:3010`. BullBoard starts with the compose `deps` profile, not with `pnpm start:dev`, and asks for `DOCKER_BULLBOARD_USERNAME` and `DOCKER_BULLBOARD_PASSWORD` (`admin` and `admin123` by default). The queue appears with its job, and the job completes.
-4. The `Outboxes` row of the effect reaches `completed`. A scheduled job has no outbox row, so this check does not apply to it.
+3. Trigger the action, or wait for the scheduler tick, and open BullBoard at `http://localhost:3010`. BullBoard starts with the compose `deps` profile, not with `pnpm start:dev`, and asks for `DOCKER_BULLBOARD_USERNAME` and `DOCKER_BULLBOARD_PASSWORD` (`admin` and `admin123` by default). Your queue appears with its job, and the job completes.
+4. Check that the `Outboxes` row of your effect reaches `completed`. A scheduled job has no outbox row, so skip this check for it.
 
 ## Related tasks
 

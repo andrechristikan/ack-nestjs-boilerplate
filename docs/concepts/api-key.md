@@ -5,7 +5,7 @@ description: How the x-api-key header identifies the calling application, the de
 
 # API Key
 
-This page explains how the API identifies the application that calls it, for a developer who protects a route with a key or manages keys.
+An API key tells the API which application is calling it. You need this when you protect a route with a key or manage keys.
 
 ## Table of Contents
 

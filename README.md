@@ -4,23 +4,30 @@
 
 # ACK NestJs Boilerplate
 
-[ACK NestJs Boilerplate][ref-ack] is built on [NestJS 12.6.x+][ref-nestjs] with JWT, GitHub and Google login, MFA (TOTP and passkeys), and RBAC. It runs Prisma on MongoDB (replica set required), uses native ESM, and stays modular with a repository layer for data access. You clone the repository and build your application in it.
+[ACK NestJs Boilerplate][ref-ack] is built on [NestJS 12][ref-nestjs] with JWT, GitHub and Google login, MFA (TOTP and passkeys), and RBAC. It runs Prisma on MongoDB (replica set required), uses native ESM, and stays modular with a repository layer for data access. Feel free to clone it and build your application on top.
 
 _[Request a feature][ref-ack-issues] or [report a bug][ref-ack-issues]._
+
+## Documentation
+
+New here? Start with the installation, then pick what you need.
+
+- [Installation][ref-doc-installation]: from a fresh clone to a running API
+- [Features][ref-doc-features]: everything that comes built in, and when you need it
+- [Documentation][ref-doc-readme]: every concept, guide, and reference page by topic
 
 ## Ideal For
 
 A good fit when you are building:
 
-- Enterprise apps: auth with roles, CASL policies, and an activity log
-- Auth services: JWT, GitHub and Google login, and MFA
-- Mobile backends: a REST API with social login, device tracking, and push notifications
-- Multi-tenant SaaS: every user belongs to a workspace, and projects stay workspace-scoped, with invites and join requests
-- Startup MVPs: auth, workspaces, notifications, and file upload already wired
+- SaaS and internal platforms with workspaces, roles, and an activity log
+- Mobile and web backends with login, device tracking, and push notifications
+- MVPs that need auth, notifications, and file upload from day one
 
 ## Table of Contents
 
 - [ACK NestJs Boilerplate](#ack-nestjs-boilerplate)
+    - [Documentation](#documentation)
     - [Ideal For](#ideal-for)
     - [Table of Contents](#table-of-contents)
     - [Important](#important)
@@ -42,8 +49,9 @@ A good fit when you are building:
 
 - MongoDB runs as a replica set because Prisma transactions need one: [Dependencies][ref-doc-dependencies].
 - Two Redis instances, the cache and the queue, are required: [Dependencies][ref-doc-dependencies].
-- Two S3-compatible buckets, one public and one private, and AWS SES are required. The seeds, uploads, and emails need the keys, buckets, and SES identity of your own cloud dev account: [Cloud setup][ref-doc-cloud-setup].
-- A random value in each storage and SES credential key lets the application boot, with `STORAGE_PUBLIC_BASE_URL` a URL without a trailing slash and each `EMAIL_*_ADDRESS` an email address. A seed that writes to a bucket, an upload, and an email then fail.
+- Storage is required: two S3-compatible buckets, one public and one private, on AWS S3, Cloudflare R2, or another S3-compatible provider: [Cloud setup][ref-doc-cloud-setup].
+- Email is required and goes through AWS SES, with a verified sender identity: [Cloud setup][ref-doc-cloud-setup].
+- Just trying it out? Random values in the storage and SES credential keys are enough to boot. Uploads, emails, and the seeds that write to a bucket need real ones: [Installation][ref-doc-installation].
 - Firebase, GitHub and Google login, and Sentry are optional, and an empty value leaves one off: [Integration triggers][ref-doc-integration-triggers].
 - A route carries only the protection decorators it needs, in a fixed order: [Decorator order][ref-doc-authorization].
 - Swagger is served at `/docs` outside production. The settings of a deployed environment: [Production][ref-doc-production].
@@ -75,7 +83,7 @@ Versions this project expects:
 
 | Name | Version |
 | --- | --- |
-| NestJS | 12.6.x+ |
+| NestJS | 12.8.x+ |
 | Node.js | 26.13.x+ |
 | pnpm | 12.10.x+ |
 | TypeScript | 6.0.x+ |
@@ -123,7 +131,7 @@ See [package.json][ref-package-json] for the full list.
     - Health checks
     - Country data
 
-Every feature with its pages: [Features][ref-doc-features]. Every page by folder: [Documentation][ref-doc-readme].
+Every feature with its pages: [Features][ref-doc-features].
 
 ## Quick Start
 
@@ -161,6 +169,8 @@ The contributors and the features they built: [Contributors][ref-doc-contributor
 ## Contact
 
 Andre Christi Kan [andrechristikan@gmail.com][ref-author-email]
+
+Portfolio: [andrechristikan.me][ref-author-portfolio]
 
 [![Github][github-shield]][ref-author-github] [![LinkedIn][linkedin-shield]][ref-author-linkedin]
 
@@ -207,6 +217,7 @@ PayPal works as well:
 [ref-author-linkedin]: https://linkedin.com/in/andrechristikan
 [ref-author-email]: mailto:andrechristikan@gmail.com
 [ref-author-github]: https://github.com/andrechristikan
+[ref-author-portfolio]: https://andrechristikan.me
 
 <!-- Repo LINKS -->
 

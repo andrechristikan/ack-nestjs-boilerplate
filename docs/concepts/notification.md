@@ -5,7 +5,7 @@ description: How a notification goes from an outbox row to a recipient, a Notifi
 
 # Notification
 
-This page explains the `notification` module and its email, push, and SMS channels, for a developer who produces a notification, changes how one is delivered, or reads how a recipient and a payload are handled.
+The `notification` module and its email, push, and SMS channels carry your application's messages to a user. Open this page when you produce a notification, change how one is delivered, or want to know how a recipient and a payload are handled.
 
 ## Table of Contents
 
@@ -24,7 +24,8 @@ This page explains the `notification` module and its email, push, and SMS channe
 - [Queue][ref-doc-concept-queue]: the outbox row, enqueue after the commit, job ids, and retries every notification job follows
 - [Device][ref-doc-concept-device]: the device ownership each push token belongs to
 - [Term Policy][ref-doc-concept-term-policy]: the `publish` job and recipient markers that feed the publication email
-- [Dependencies][ref-doc-concept-dependencies]: the required SES kit, the Firebase adapter, and what the push channel does while Firebase is unset
+- [Required: AWS SES][ref-doc-concept-dependencies]: the required email kit
+- [Optional adapters][ref-doc-concept-dependencies-optional]: the Firebase adapter and what the push channel does while Firebase is unset
 - [Security][ref-doc-concept-security]: the AES-256-GCM encryption that seals the payload fields
 - [Notification Guide][ref-doc-guide-notification]: the steps that add a kind, its contract row, and its producer to the flow this page describes
 - [Email Template Guide][ref-doc-guide-email-template]: the template edit and SES sync of the per-kind templates the email channel sends
@@ -242,7 +243,8 @@ this.notificationEmailDeliveryService.assertSettled(
 [ref-doc-concept-device]: device.md
 [ref-doc-concept-term-policy]: term-policy.md
 [ref-doc-concept-term-policy-publish]: term-policy.md#publishing-and-the-email-fan-out
-[ref-doc-concept-dependencies]: dependencies.md#required-object-storage-and-aws-ses
+[ref-doc-concept-dependencies]: dependencies.md#required-aws-ses
+[ref-doc-concept-dependencies-optional]: dependencies.md#optional-adapters
 [ref-doc-concept-security]: security.md
 [ref-doc-concept-security-cryptography]: security.md#cryptography-used
 [ref-doc-concept-workspace-delivery]: workspace.md#invites

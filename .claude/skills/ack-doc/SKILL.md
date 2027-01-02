@@ -3,7 +3,7 @@ name: ack-doc
 description: >-
     Checks docs/**/*.md, README.md, SECURITY.md, CONTRIBUTING.md, CODE_OF_CONDUCT.md, and .github/** except copilot-instructions.md and CODEOWNERS against the checkout through writer and repairs what is stale; the code on disk wins. Use when the owner asks to update, verify, or extend the docs, or for an architecture diagram. Not for a PR description (ack-pr), src/ (ack-design), or .claude/**, docs/agents/, docs/adr/, and docs/*/ai-harness.md (ack-harness).
 disable-model-invocation: true
-argument-hint: "<named doc files, a .scratch/ plan or requirement path, or 'all'> [what changed recently] [diagram: <name and subject>]"
+argument-hint: "<named doc files, a .scratch/ plan or requirement path, or 'all'> [what changed recently] [feedback on a page] [diagram: <name and subject>]"
 ---
 
 !`git status --short` !`git diff --name-only HEAD`
@@ -12,7 +12,7 @@ argument-hint: "<named doc files, a .scratch/ plan or requirement path, or 'all'
 
 Input: $ARGUMENTS
 
-The session assigns the `writer` dispatches, then a reader test of what it added. The owner settles a scope question and each CONFLICT. The session edits no doc itself. The code on disk wins over a doc. Final state only: `.claude/rules/authoring.md`.
+The session assigns the `writer` dispatches, then a reader test of what it added. The owner settles a scope question, the reach of each feedback point, and each CONFLICT. The session edits no doc itself. The code on disk wins over a doc. Final state only: `.claude/rules/authoring.md`.
 
 ## 1. Scope
 
@@ -34,6 +34,18 @@ The session assigns the `writer` dispatches, then a reader test of what it added
 | `.github/ISSUE_TEMPLATE/*` | advisory URL, contributing path, docs path |
 | `.github/dependabot.yml` | lockfile ecosystem against `package.json` |
 
+The owner's feedback on a page, in the argument or the conversation, is settled before the dispatch:
+
+- A point in a `doc-<slug>.md` scope file is settled: it goes into the dispatch with the files it names, and no bullet below applies to it.
+- Split the rest into points, one change each.
+- A point only its page can hold (a contact link, the order of a section) needs no question.
+- For any other point, count where else it fits, then ask its reach with `AskUserQuestion`, one point per question, showing the count and one before and after:
+    - on a `docs/` page: this page, the pages of its type, or every page, the root people files included
+    - on a root people file: this file, the root people files, or every page, the root people files included
+- A point that reaches more than its page, or that a rule contradicts, is a rule first and joins no dispatch of this run. Write two files, then go on with the other points:
+    - `.scratch/requirements/harness-<slug>.md`: the rule change (shape: `.claude/skills/ack-harness/references/example-requirement.md`).
+    - `.scratch/requirements/doc-<slug>.md`: the pages the point reaches, with its before and after, for the `/ack-doc` run after `/ack-harness`.
+
 ## 2. Dispatch `writer`
 
 A scope one `writer` cannot verify whole (`all`) splits into parallel dispatches, all in one message, one per group taken from `docs/readme.md`'s index: each topic's concept, guide, and reference pages; the index pages (`readme.md`, `features.md`, `contributors.md`); the run surface (the commands, production, installation, and dependencies pages) with the root people files and `.github/**`. `docs/*/ai-harness.md` joins no group. Each dispatch edits only its group's files.
@@ -43,6 +55,7 @@ Agent: writer
 Scope: <the files from step 1, each page to create, split, or delete, and each page linking into a deleted one>
 Type: <file>: <tutorial | how-to | reference | explanation>, one line per page step 1 typed
 Context: <what changed recently, when the owner said>
+Feedback: <each point step 1 settled for this run: the files it binds, its before and after | none>
 Diagram: <name and subject, when the owner asked for one | none>
 Acceptance: every claim classified and handled as .claude/agents/writer.md gives. Final state only.
 Report: as .claude/agents/writer.md, Finish and hand back, gives
@@ -76,12 +89,17 @@ Report: per question, the answer with its line, or "not answered"; every assumpt
 ## Hand back
 
 - Findings by class and the files repaired.
+- Each feedback point with the reach the owner chose and its state: applied, open, or waiting for `/ack-harness` with its two requirement files.
 - Every CONFLICT with its evidence, the owner's answer, and its route.
 - The reader-test result per file, or the line that the step was skipped; each finding and its state (fixed, rejected with the reason, open).
 - The diagram paths, when one was drawn.
 - Each thing noticed outside the scope, with its recommended fix and the owner's answer.
-- The proposed commit subject (`.claude/CLAUDE.md`, Etiquette); omit it when Next is `/ack-quick`.
+- The proposed commit subject (`.claude/CLAUDE.md`, Etiquette); omit it when Next is `/ack-quick` or `/ack-harness`.
 
 ## Next
 
-`/ack-quick` for a code bug the owner settled, from a CONFLICT or an outside-scope finding: finds the root cause, fixes it test-first, and reviews the fix. Otherwise the owner commits, then `/ack-pr`: writes the pull request text and opens it on the owner's word.
+Each case that applies, in this order:
+
+- `/ack-quick` for a code bug the owner settled, from a CONFLICT or an outside-scope finding: finds the root cause, fixes it test-first, and reviews the fix.
+- `/ack-harness .scratch/requirements/harness-<slug>.md` for a feedback point step 1 wrote there: changes the rule. Then `/ack-doc .scratch/requirements/doc-<slug>.md`: applies the point to its pages.
+- Otherwise the owner commits, then `/ack-pr`: writes the pull request text and opens it on the owner's word.

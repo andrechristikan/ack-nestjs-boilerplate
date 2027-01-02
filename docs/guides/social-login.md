@@ -5,7 +5,7 @@ description: Configure GitHub and Google for local development, request a nonce,
 
 # Social Login Guide
 
-This guide shows how to turn on GitHub and Google login locally, call the login routes, and refuse new accounts through the feature flags, for a developer who builds a client that logs users in with a provider account.
+Turn on GitHub and Google login locally, call the login routes from a client that logs users in with a provider account, and refuse new accounts through the feature flags. A quick look at how the code exchange and the nonce work makes the steps easier to follow.
 
 ## Table of Contents
 
@@ -43,11 +43,11 @@ This guide shows how to turn on GitHub and Google login locally, call the login 
       -H 'x-api-key: <key>:<secret>'
     ```
 
-- For refusing new accounts, an access token of `superadmin@mail.com`, which outranks the admin role the feature-flag routes require. Log in with `POST /api/v1/public/user/login/credential`; its local password is in [Seeded rows][ref-doc-reference-database-user].
+- To refuse new accounts, you need an access token of `superadmin@mail.com`, which outranks the admin role the feature-flag routes require. Log in with `POST /api/v1/public/user/login/credential`; its local password is in [Seeded rows][ref-doc-reference-database-user].
 
 ## Steps
 
-The three tasks run in order: the providers come first, the login next, and the refusal of new accounts last.
+Work through the three tasks in order: register the providers, log in, and then refuse new accounts.
 
 ### Register the providers
 

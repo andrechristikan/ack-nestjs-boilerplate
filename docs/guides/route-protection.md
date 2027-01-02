@@ -5,7 +5,7 @@ description: Stack the protection decorators on a route in the fixed order, from
 
 # Route Protection Guide
 
-This guide shows how to protect a route, for a developer who adds a controller method and decides which guards it needs.
+Give your new controller method the guards it needs. It helps to know what each gate decides before you stack them.
 
 ## Table of Contents
 

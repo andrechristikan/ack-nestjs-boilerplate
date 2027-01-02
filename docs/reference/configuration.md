@@ -5,7 +5,7 @@ description: Every config key under src/configs with its type, default, and envi
 
 # Configuration Reference
 
-This page lists every key of the 34 config namespaces in `src/configs/` with its environment variable, plus the variables only Docker Compose and the AI harness read, for a developer who looks up a value.
+Every key of the 34 config namespaces in `src/configs/` with its environment variable, plus the variables only Docker Compose and the AI harness read. Look up any value here.
 
 ## Table of Contents
 
@@ -55,7 +55,7 @@ This page lists every key of the 34 config namespaces in `src/configs/` with its
 - [Configuration][ref-doc-concept-configuration]: how an `.env` value becomes a config key
 - [Installation][ref-doc-installation]: creating `.env` and `.env.docker`
 - [Production][ref-doc-production]: the values a deployed environment sets by hand
-- [Dependencies][ref-doc-dependencies]: the required object storage and SES kits and what each optional integration does while it is unset
+- [Dependencies][ref-doc-dependencies]: what object storage requires, what AWS SES requires, and what each optional integration does while it is unset
 
 ## Conventions
 
@@ -215,6 +215,7 @@ Config file: `src/configs/auth.config.ts`, interface `IConfigAuth`.
 | `auth.xApiKey.leaseTtlInMs` | `number` | `10s` |  |
 | `auth.jwks.requestsPerMinute` | `number` | `60` |  |
 | `auth.jwks.cacheMaxAgeInMs` | `number` | `10m` |  |
+| `auth.jwks.timeoutInMs` | `number` | `10s` |  |
 
 ### aws
 
@@ -707,15 +708,10 @@ Config file: `src/configs/workspace.config.ts`, interface `IConfigWorkspace`.
 
 ## Integration triggers
 
-Object storage and AWS SES are required. `AppEnvSchema` fails the boot while a required key is missing or empty.
+`AppEnvSchema` fails the boot while a required key of either dependency below is missing or empty.
 
-The required keys:
-
-- `STORAGE_PUBLIC_BASE_URL`, `STORAGE_REGION`, `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY`, `STORAGE_PUBLIC_BUCKET`, and `STORAGE_PRIVATE_BUCKET`.
-- `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, and `AWS_SES_REGION`.
-- `EMAIL_NO_REPLY_ADDRESS` and `EMAIL_SUPPORT_ADDRESS`, each a valid email address.
-
-The optional keys: `STORAGE_ENDPOINT`, `AWS_SES_IDENTITY_ARN`, and `AWS_SES_ENDPOINT`.
+- Object storage is required: `STORAGE_PUBLIC_BASE_URL`, `STORAGE_REGION`, `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY`, `STORAGE_PUBLIC_BUCKET`, and `STORAGE_PRIVATE_BUCKET`. `STORAGE_ENDPOINT` is optional.
+- AWS SES is required: `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, `AWS_SES_REGION`, and a valid email address in each of `EMAIL_NO_REPLY_ADDRESS` and `EMAIL_SUPPORT_ADDRESS`. `AWS_SES_IDENTITY_ARN` and `AWS_SES_ENDPOINT` are optional.
 
 Notes on these keys:
 

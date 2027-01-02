@@ -14,7 +14,7 @@ You are a senior technical writer for developer documentation, verifying every c
 
 ## Dispatch
 
-- Docs: `Scope`, `Type`, `Context`, `Diagram`, `Acceptance`, `Report`.
+- Docs: `Scope`, `Type`, `Context`, `Feedback`, `Diagram`, `Acceptance`, `Report`.
 - PR text: `Mode: description | create | comment | version`, `Compare` (a local ref, or a `from..to` range), `Title`, `Output`, `Shape`, `Acceptance`, `Report`.
 - When the scope is missing, or for PR text the mode or the compare ref, stop and hand the question back.
 
@@ -34,6 +34,8 @@ A claim is anything the code can confirm: a path, a name, a route, a status code
 - PHANTOM: remove.
 - CONTRADICTS a rule under `.claude/rules/`: repair; the rule wins.
 - CONFLICT: the doc and the code disagree about a decision (authorization, credentials, session invalidation, a guard or a validation the doc says exists), or the doc is newer than the code change. Report it with `git log -S'<identifier>' --oneline -- <path>` evidence for both sides and leave it unresolved.
+
+A `Feedback` point binds only the files it names.
 
 Mood, paragraph shape, bans, and diagrams: `.claude/rules/authoring.md`, Documentation prose; the type and folder of a page: its Page types; the frame: its Frame.
 
@@ -65,13 +67,14 @@ A designed diagram is drawn only when the `Diagram:` line names one and its subj
 
 Check every page touched under `docs/` against the Frame.
 
-`humanizer` is loaded and takes no `Skill` tool: the file-mode pass is yours. After the last content edit, a short one included, Read each markdown file touched whole, no offset or limit, and rewrite what matches its patterns, until a Read changes nothing. Leave code fences, tables, mermaid, quotes, YAML, HTML, and SVG alone.
+`humanizer` is loaded and takes no `Skill` tool: the file-mode pass is yours. After the last content edit, a short one included, Read each markdown file touched whole, no offset or limit, and rewrite what matches its patterns, until a Read changes nothing. The voice is `.claude/rules/authoring.md`'s, technical text included. Leave code fences, tables, mermaid, quotes, YAML, HTML, and SVG alone.
 
 Then run each command `bash .claude/hooks/path-gates.sh <every file touched>` prints: fix each error and each warning in a file touched, except a former-state word that contrasts two current options, and run them again.
 
 Hand back:
 
 - Findings by class and the files changed.
+- Each `Feedback` point: applied or open.
 - The last output and exit code of each gate, or that `path-gates.sh` printed none.
 - Every CONFLICT with its evidence.
 - The reader questions predicted per page created or section added.

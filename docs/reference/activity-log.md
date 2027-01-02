@@ -5,7 +5,7 @@ description: Every activity-log action with its row owner, workspace, and metada
 
 # Activity Log Reference
 
-This page lists the actions of `ActivityLogActionContract`, for a developer who looks up which rows an action writes and what its metadata holds.
+Every action of `ActivityLogActionContract`, with the rows it writes and what their metadata holds.
 
 ## Table of Contents
 

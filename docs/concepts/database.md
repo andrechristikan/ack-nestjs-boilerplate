@@ -5,7 +5,7 @@ description: How the application reaches MongoDB through Prisma, who opens a tra
 
 # Database
 
-This page explains how the application reads and writes MongoDB, for a developer who writes a repository or a use case.
+Your reads and writes reach MongoDB through Prisma. Come here before you write a repository or open a transaction in a use case.
 
 ## Table of Contents
 

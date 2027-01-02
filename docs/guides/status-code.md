@@ -5,7 +5,7 @@ description: Allocate a status code, write the typed exception, add its message 
 
 # Status Code Guide
 
-This guide shows how to add a typed error to a module or remove one, for a developer who changes which failures a flow reports.
+Add a typed error to a module, or remove one, when you change which failures a flow reports. The steps are easier to follow once you know how an exception becomes a response.
 
 ## Table of Contents
 

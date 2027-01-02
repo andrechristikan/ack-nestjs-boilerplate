@@ -5,7 +5,7 @@ description: How the optional Sentry integration starts, which errors and logs i
 
 # Sentry
 
-This page explains how the application reports errors and logs to Sentry, for a developer who adds a report or reads one.
+Turn Sentry on and it receives the application's errors and logs, each scrubbed before it leaves the process. Read on before you add a report or try to make sense of one.
 
 ## Table of Contents
 
@@ -29,28 +29,28 @@ This page explains how the application reports errors and logs to Sentry, for a 
 
 ## Overview
 
-The diagram shows what reaches Sentry and the scrubbing hook each path passes.
+The diagram shows what reaches Sentry and the scrubber each path passes.
 
 ```mermaid
 flowchart TB
     ER["Exception reporters<br/>HTTP filters, OutboxProcessorBase,<br/>MfaTotpService"] --> SS["SentryService"]
     BF["Boot failure handler"]
     LG["Pino log line"] --> PI["Pino integration"]
-    TR["Sampled span"] --> BT["beforeSendSpan<br/>scrub"]
-    SS --> BS["beforeSend<br/>drop and scrub"]
+    TR["Sampled span"] --> BT["Span scrubber<br/>scrub"]
+    SS --> BS["Issue scrubber<br/>drop and scrub"]
     BF --> BS
-    PI --> BL["beforeSendLog<br/>scrub"]
+    PI --> BL["Log scrubber<br/>scrub"]
     BS --> SE[("Sentry")]
     BL --> SE
     BT --> SE
 ```
 
-- Sentry is an optional integration. `SENTRY_DSN` turns it on, and with no DSN the application never calls `Sentry.init`, so every `SentryService` call sends nothing.
+- Sentry is an optional integration. Set `SENTRY_DSN` to turn it on. With no DSN the application never calls `Sentry.init`, so every `SentryService` call sends nothing.
 - `src/instrument.ts` is the first import of `src/main.ts` and `src/migration.ts`. It reads the `app`, `logger`, and `sentry` configs, builds the scrubbing utilities, and initializes Sentry before any application code loads.
 - `SentryModule.forRoot()` is a global kit module that provides and exports `SentryService`, the one way to report from code inside the NestJS container. `bootstrapFailed` runs outside the container and reports on its own.
 - `SentryModule.forRoot()` also imports the `SentryModule.forRoot()` of `@sentry/nestjs/setup`, which registers the global `SentryTracingInterceptor`. That interceptor names the Sentry transaction after the HTTP method and route path ([Middleware Reference][ref-doc-reference-middleware-sentry]).
 - `Sentry.init` runs with the environment (`app.env`), the release (`app.version`), and stack traces attached. `dataCollection` sets `userInfo` and `cookies` to `false` and `httpBodies` to `['incomingRequest']`, so no response or outgoing body reaches Sentry. The keys `sentry.tracesSampleRate` and `sentry.profileSessionSampleRate` set sampling, the profile sessions follow the trace lifecycle (`profileLifecycle: 'trace'`), and `sentry.maxBreadcrumbs`, `sentry.normalizeDepth`, and `sentry.maxValueLength` bound what an event carries.
-- `Sentry.init` adds Node profiling and the Pino integration to Sentry's default integrations, and `SentryUtil.prependQueueAttempt` places an event processor ahead of them, so it runs before `Dedupe`.
+- `Sentry.init` adds Node.js profiling and the Pino integration to Sentry's default integrations, and `SentryUtil.prependQueueAttempt` places an event processor ahead of them, so it runs before `Dedupe`.
 - The third-party health check reports Sentry `down` while `SENTRY_DSN` is unset or the client is not initialized: [Health checks][ref-doc-dependencies-health].
 
 ## Logs and issues

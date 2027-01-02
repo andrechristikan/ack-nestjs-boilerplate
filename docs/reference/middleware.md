@@ -5,7 +5,7 @@ description: Each request middleware and global or response interceptor with its
 
 # Middleware Reference
 
-This page lists the middleware that applies to every route and the global and response interceptors, for a developer who looks up what runs on a request and which key tunes it.
+Look up what runs on a request: each middleware on every route and each global or response interceptor, with the config keys that tune it.
 
 ## Table of Contents
 

@@ -5,7 +5,7 @@ description: The decorator order of a route, each protection decorator with its 
 
 # Decorators and Guards Reference
 
-This page lists the facts of the protection decorators, for a developer who looks up an order, a guard, a store key, or the exception of an empty entry.
+Look up the order, guard, store key, and empty-entry exception of any protection decorator here.
 
 ## Table of Contents
 

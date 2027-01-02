@@ -5,7 +5,7 @@ description: Add a notification kind with its contract row, messages, context ty
 
 # Notification Guide
 
-This guide shows how to add a notification kind that a use case or service produces, for a developer who knows how the outbox and the notification queues work. `workspaceInvite` is the reference kind.
+Add a notification kind that one of your use cases or services produces, following `workspaceInvite` as your example. You should already be comfortable with how the outbox and the notification queues work.
 
 ## Table of Contents
 
@@ -21,7 +21,7 @@ This guide shows how to add a notification kind that a use case or service produ
 - [Queue][ref-doc-concept-queue]: the outbox row a producer adds
 - [Notification Reference][ref-doc-reference-notification]: the existing kinds, types, channels, and templates
 - [Queue Reference][ref-doc-reference-queue]: the job id of each kind, which the `keyPattern` of step 3 sets
-- [Email Template Guide][ref-doc-guide-email-template]: the template edit and SES sync that step 7 ends with
+- [Email Template Guide][ref-doc-guide-email-template]: the template edit and AWS SES sync that step 7 ends with
 - [I18n Guide][ref-doc-guide-i18n]: the message files that step 4 adds to
 
 ## Prerequisites

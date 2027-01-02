@@ -5,7 +5,7 @@ description: How list routes page by offset or by cursor, how a cursor is sealed
 
 # Pagination
 
-This page explains how the list routes page their results, for a developer who builds or consumes a list.
+List routes hand out their results a page at a time, by offset or by cursor. Building a list, or consuming one? Here is how the two strategies work.
 
 ## Table of Contents
 
@@ -82,7 +82,7 @@ A list route binds its strict list schema, returns one use case's page, and name
 
 ## Cursor sealing and keyset
 
-A cursor is an opaque token. A client sends back the `nextCursor` it received, unchanged.
+A cursor is an opaque token. As a client, send back the `nextCursor` you received, unchanged.
 
 - The token holds exactly two things: the sort values of the last row of the page, and a fingerprint of the query it was issued for. `PaginationCursorUtil.seal` encrypts them with AES-256-GCM under the pagination purpose and the application encryption secret, so a client can neither read nor change it.
 - The fingerprint is the first 16 hex characters of a SHA-256 over the canonical form of the route's cursor scope, every filled query field except `cursor`, `perPage`, and `orderBy`, and the resolved sort. Search and filter values count, and the server's own `where` (an owner id or a workspace) does not.

@@ -1,6 +1,6 @@
 # Contributing to ACK NestJs Boilerplate
 
-This document describes how to contribute: the workflow, the setup, the coding standards, the commit rules, and the pull request process.
+Here is what you need to contribute: the workflow, the setup, the coding standards, the commit rules, and the pull request process.
 
 ## Table of Contents
 
@@ -35,8 +35,8 @@ This project follows a [Code of Conduct][ref-code-of-conduct]. By participating,
 
 ## How to Contribute
 
-- Bug fix: an issue is opened first when the bug is not already reported.
-- Feature: a feature request issue is opened before work starts.
+- Bug fix: open an issue first when the bug is not already reported.
+- Feature: open a feature request issue before work starts.
 - Documentation: PRs are always welcome.
 - Typo: a direct PR is fine.
 
@@ -213,7 +213,7 @@ The Checklist and the gates:
 
 - The Checklist covers lint, typecheck, boot, seed and env, layering, secrets, status codes, and i18n.
 - Tick only the rows that apply.
-- Tests go under How Has This Been Tested?.
+- Put tests under How Has This Been Tested?.
 - The CI workflow (`.github/workflows/ci.yml`) runs on pull requests to `main`, `staging`, and `development` and on pushes to those branches. Its jobs are `static` (`pnpm lint`, `pnpm deadcode`, `pnpm spell`, and `pnpm lint:docs`), `typecheck` (`pnpm typecheck`), `build` (`pnpm build`), and, on pull requests, `dependency-review`.
 - Once `static`, `typecheck`, and `build` pass, CI calls `test-unit.yml` (the unit suite with coverage) and `test-integration.yml`, which passes while `test/integration/` holds no spec.
 - A pull request to `main` or `development` merges only when `static`, `typecheck`, `build`, `test-unit / unit`, and `dependency-review` pass.
@@ -231,7 +231,7 @@ Code owners:
 
 Harness changes:
 
-- A contributor may change the harness: `.claude/`, `.mcp.json`, `AGENTS.md`, `skills-lock.json`, `.github/copilot-instructions.md`, `.github/CODEOWNERS`, `docs/*/ai-harness.md`, `docs/adr/`, and `docs/agents/`.
+- You can change the harness too: `.claude/`, `.mcp.json`, `AGENTS.md`, `skills-lock.json`, `.github/copilot-instructions.md`, `.github/CODEOWNERS`, `docs/*/ai-harness.md`, `docs/adr/`, and `docs/agents/`.
 - Agents follow each rule sentence as written, so a harness edit gets the three checks below on top of the required checks.
 - The harness edits sit in a commit of their own, apart from the code, and the template's Harness changes section lists each claim with the `file:line` it rests on.
 - The harness paths are code owner paths, so a PR touching one waits for the maintainer's approval.
@@ -265,7 +265,7 @@ Open an issue using the Feature Request template. Include:
 - Acceptance criteria
 - Technical notes when useful (API shape, schema/seed, environment variables, alternatives)
 
-A large feature is discussed in an issue before any implementation starts.
+Discuss a large feature in an issue before any implementation starts.
 
 ## Questions
 

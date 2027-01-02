@@ -1,8 +1,8 @@
-New names in this example, not in the checkout: `Country.isActive`, `CountryInactiveException`, the `inactive` `50901` member, `country.error.inactive`, the `Country availability` section, and the `pnpm migration:country` script (PHANTOM, absent by definition); the PHANTOM, CONTRADICTS, and CONFLICT doc lines are written for this example, so their line numbers stay `<line>`.
+New names in this example, not in the checkout: `Country.isActive`, `CountryInactiveException`, the `inactive` `50901` member, `country.error.inactive`, the `Country availability` section, and the `pnpm migration:country` script (PHANTOM, absent by definition); the PHANTOM, CONTRADICTS, CONFLICT, and Feedback doc lines are written for this example, so their line numbers stay `<line>`.
 
 # Example: a writer report
 
-`writer` hands this back to step 2 of `SKILL.md` after a run over `docs/reference/status-codes.md`, `docs/reference/database.md`, and `docs/concepts/api-key.md`, with `Context: Country gained isActive; CountryInactiveException throws 50901`. The six classes are the ones `.claude/agents/writer.md`, Docs, defines. Commit hashes in the CONFLICT evidence depend on the history, so they stay in angle brackets.
+`writer` hands this back to step 2 of `SKILL.md` after a run over `docs/reference/status-codes.md`, `docs/reference/database.md`, and `docs/concepts/api-key.md`, with `Context: Country gained isActive; CountryInactiveException throws 50901` and one `Feedback` point that binds `docs/reference/database.md`. The six classes are the ones `.claude/agents/writer.md`, Docs, defines. Commit hashes in the CONFLICT evidence depend on the history, so they stay in angle brackets.
 
 ```markdown
 ## Findings by class
@@ -18,6 +18,10 @@ New names in this example, not in the checkout: `Country.isActive`, `CountryInac
 
 - `docs/reference/status-codes.md`
 - `docs/reference/database.md`
+
+## Feedback
+
+- `docs/reference/database.md:<line>`: "The user should look at the seeds for the values." is now "Look at the seeds for the values.": applied.
 
 ## `pnpm lint:docs`
 

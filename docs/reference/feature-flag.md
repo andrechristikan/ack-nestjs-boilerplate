@@ -5,7 +5,7 @@ description: Every seeded feature flag with its rollout, sub-keys, bounds, and g
 
 # Feature Flag Reference
 
-This page lists the seeded flags and the rules of their values, for a developer who looks up what a flag gates or which bounds a sub-key accepts.
+Every seeded flag, what it gates, the bounds of its sub-keys, and the rules its values follow.
 
 ## Table of Contents
 

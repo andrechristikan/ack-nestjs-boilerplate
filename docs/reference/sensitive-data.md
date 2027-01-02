@@ -5,7 +5,7 @@ description: Every sensitive datum the application stores or processes, its prot
 
 # Sensitive Data Reference
 
-This page lists the sensitive data of the application and the protection each level gets, for a developer or auditor who looks up how a datum is stored, logged, returned, and kept.
+Each sensitive datum of the application, sorted into protection levels. Check here how it is stored, logged, returned, and kept, whether you are writing code or auditing it.
 
 ## Table of Contents
 

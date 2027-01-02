@@ -5,7 +5,7 @@ description: How the analytic module answers read-only metrics, fraud and anomal
 
 # Analytic
 
-This page explains the `analytic` module, for a developer who adds a metric, changes a detection threshold, or reads how a number is produced.
+The `analytic` module answers read-only metrics, fraud reports, and anomaly reports. Read on when you add a metric, change a detection threshold, or want to know where a number comes from.
 
 ## Table of Contents
 
@@ -138,7 +138,7 @@ Several metrics count or list `ActivityLog` rows by action ([Activity Log][ref-d
 - Session after admin reads `userSessionRevokedByAdmin` and `userAllSessionsRevokedByAdmin` rows and flags a login action by the revoked user within the configured revoke window ([Configuration Reference][ref-doc-reference-configuration-analytic]). It reads the target rows, whose owner is the user whose sessions were revoked.
 - Password reset enumeration groups `userPasswordResetRequested` by IP.
 - Workspace activity volume counts every activity row of a workspace that is not soft-deleted, except the fourteen target actions `ActivityLogWorkspaceVolumeContract` lists (`$nin`). The admin activity-volume list and the workspace summary apply the same exclusion.
-- The failed-login rows are written although the request answers an error, because their transaction commits before the exception ([Failed logins][ref-doc-concept-activity-log-failed]).
+- The failed-login rows are written although the request answers an error, because the outbox row that carries each one commits before the exception and the `activityLog` queue writes the `ActivityLog` row from it ([Failed logins][ref-doc-concept-activity-log-failed]).
 
 `AnalyticWorkspaceRepository.groupActivityVolume` in `src/modules/analytic/repositories/analytic.workspace.repository.ts` shows the exclusion as the `$nin` of its first stage, with the actions of `ActivityLogWorkspaceVolumeContract` passed in as `excludedActions`:
 

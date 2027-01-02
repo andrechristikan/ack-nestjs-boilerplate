@@ -5,7 +5,7 @@ description: How Pino takes over from the NestJS logger, what each request log c
 
 # Logging
 
-This page explains how the application writes logs, for a developer who adds a log line or reads one in production.
+Pino writes the application's logs, behind the NestJS `Logger` you already call. Start here when you add a log line or read one in production.
 
 ## Table of Contents
 
@@ -27,7 +27,7 @@ This page explains how the application writes logs, for a developer who adds a l
 
 ## Overview
 
-The diagram shows how a log line reaches the console and the file.
+Follow a log line from the code to the console and the file.
 
 ```mermaid
 flowchart TB
@@ -39,7 +39,7 @@ flowchart TB
     RD --> FL["Rolling file"]
 ```
 
-- Application code logs through the NestJS `Logger`, and `LoggerModule.forRoot()` puts Pino (`nestjs-pino`) behind it. `LoggerOptionService` builds the options once.
+- You log through the NestJS `Logger`, and `LoggerModule.forRoot()` puts Pino (`nestjs-pino`) behind it. `LoggerOptionService` builds the options once.
 - `logger.enabled` switches logging on, and `logger.level` sets the threshold. With `LOGGER_ENABLED` off Pino's level is the string `silent`, which is not an `EnumLoggerLevel` member, and Pino drops every line, a `fatal` one included.
 - A level says who must act: `fatal` means the process cannot continue, `error` means someone must look, `warn` means degraded but handled, `info` is a lifecycle fact, and `debug` and `trace` are detail.
 - The output goes to a pretty console when `logger.prettyEnabled` is on, to a rolling file when `logger.fileEnabled` is on, and to standard output as JSON when neither is on. The files are `./logs/api.<n>.log` under `logger.filePath`, numbered from 1, and a new number starts daily or at 10 MB.
@@ -67,13 +67,13 @@ The access log is one completion line per request, written only when `logger.acc
 
 - `logger.excludedRoutes` skips the liveness route, the health routes, `/metrics`, `/favicon.ico`, the Swagger prefix, and `/`. `LoggerUrlUtil.matchesPatterns` compares the path in lower case. A pattern matches exactly, as a prefix when it ends in `*`, or as a glob when it holds an inner `*`.
 - The request serializer puts the method, the user agent, the content type, the client IP, the referer, and redacted headers in `req`. The completion line also carries a top-level `route`, the matched route template or else the unmatched path, and `url`, the request URL with the value of a sensitive route param or query key replaced by `[REDACTED]` and the fragment dropped ([URL redaction][ref-doc-reference-logging-url]). The `req` object holds no URL, query, or params. The `X-Amz-Signature`, `X-Amz-Credential`, and `X-Amz-Security-Token` keys of a presigned storage URL are in `LoggerSensitiveFields`, so their query values read `[REDACTED]`. A request or response body is never logged.
-- The response serializer logs the status code, the content length, the response time, and redacted headers.
+- The response serializer logs the HTTP status, the content length, the response time, and redacted headers.
 
 The exception filters add the failures. `AppGeneralFilter` and `AppHttpFilter` log one `error` line for every 5xx and report it to Sentry. `AppGeneralFilter`, `AppHttpFilter`, and `AppValidationFilter` log one `warn` line for a 401, 403, 413, 415, 422, or 429 refusal, and no filter logs any other 4xx. `AppValidationImportFilter` logs nothing, so a rejected CSV import (422) leaves no `warn` line ([Error Handling][ref-doc-concept-error-handling]).
 
 ## Redaction
 
-`LoggerSensitiveFields` (`src/common/logger/constants/logger.constant.ts`) is the one list of sensitive keys, and every credential key the application adds joins it. Two mechanisms redact by that list:
+`LoggerSensitiveFields` (`src/common/logger/constants/logger.constant.ts`) is the one list of sensitive keys, and every credential key you add joins it. Two mechanisms redact by that list:
 
 1. Pino's `redact` option takes each key under each container path (`req`, `res`, `request`, and `response`, each with `headers`, `query`, `params`, or `body` where it applies) and writes `[REDACTED]` in place. No serializer emits a body, query, or params, so those paths have nothing to match.
 2. `LoggerUtil.redactValue` redacts the same keys, case-insensitively, in the extra data of a record and in the request and response headers. It stops at depth 5 (`logger.redactMaxDepth`), where the value handed to it is depth 0: an object or array at depth 5 is replaced whole with `[REDACTED]`, an array is cut after ten items with a marker holding its length, and a `Buffer` becomes `{ buffer: '[BUFFER]' }`.

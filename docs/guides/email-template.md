@@ -1,11 +1,11 @@
 ---
 title: Email Template Guide
-description: Edit a Handlebars email template and sync it to SES.
+description: Edit a Handlebars email template and sync it to AWS SES.
 ---
 
 # Email Template Guide
 
-This guide shows how to change the look or the subject of a transactional email and push the change to SES, for a developer who customizes the HTML of the shipped templates.
+Give a transactional email a new look or a new subject, then push the change to AWS SES. This is the place to start if you are customizing the HTML of the shipped templates.
 
 ## Table of Contents
 
@@ -88,7 +88,7 @@ This guide shows how to change the look or the subject of a transactional email 
 <!-- REFERENCES -->
 
 [ref-doc-concept-notification-email]: ../concepts/notification.md#email-channel
-[ref-doc-concept-dependencies]: ../concepts/dependencies.md#required-object-storage-and-aws-ses
+[ref-doc-concept-dependencies]: ../concepts/dependencies.md#required-aws-ses
 [ref-doc-reference-notification-templates]: ../reference/notification.md#email-templates
 [ref-doc-reference-configuration-integrations]: ../reference/configuration.md#integration-triggers
 [ref-doc-guide-notification]: notification.md

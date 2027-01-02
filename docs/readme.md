@@ -5,7 +5,7 @@ description: The index of the pages under docs outside docs/adr and docs/agents,
 
 # Documentation
 
-This page lists the pages under `docs/` outside `docs/adr/` and `docs/agents/` by folder, for a developer who looks up the page that covers a topic. Four folders group the pages by type, and the features page, the production page, and the contributors page sit at the root of `docs/`. The `docs/adr/` folder holds the decision records. The `docs/agents/` folder tells the engineering skills where specs, plans, and tickets live and how to read the decision records.
+Every page under `docs/` outside `docs/adr/` and `docs/agents/`, listed by folder so you can find the one that covers your topic. Four folders group the pages by type, and the features page, the production page, and the contributors page sit at the root of `docs/`. The `docs/adr/` folder holds the decision records. The `docs/agents/` folder tells the engineering skills where specs, plans, and tickets live and how to read the decision records.
 
 ## Table of Contents
 
@@ -29,7 +29,7 @@ This page lists the pages under `docs/` outside `docs/adr/` and `docs/agents/` b
 
 - [Architecture][ref-doc-architecture]: folder layout, layers, import levels, modules, router scopes, entry points, and Twelve-Factor
 - [Configuration][ref-doc-concept-configuration]: how `.env` becomes validated, typed config
-- [Dependencies][ref-doc-dependencies]: MongoDB, Redis, object storage and AWS SES, the token providers, and the optional adapters, and how each answers when down or unset
+- [Dependencies][ref-doc-dependencies]: MongoDB, Redis, object storage, AWS SES, the token providers, and the optional adapters, and how each answers when down or unset
 - [Database][ref-doc-concept-database]: the Prisma client, transactions, audit stamping, soft delete, and unique-value retries
 - [Cache][ref-doc-concept-cache]: the cache Redis, read-through entries, invalidation through the outbox, and the session login entry
 - [Queue][ref-doc-concept-queue]: the outbox, enqueue after commit, queue classes, processors, job ids, retries, and the outbox scrub
@@ -113,7 +113,7 @@ This page lists the pages under `docs/` outside `docs/adr/` and `docs/agents/` b
 
 ## Contributors
 
-- [Contributors][ref-doc-contributors]: each contributor with a link and the feature contributed
+- [Contributors][ref-doc-contributors]: each contributor with the feature contributed, and a profile link where there is one
 
 <!-- REFERENCES -->
 

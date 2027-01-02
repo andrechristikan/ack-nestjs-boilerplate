@@ -1,11 +1,11 @@
 ---
 title: Contributors
-description: Each project contributor with a profile link, the module, and the feature contributed.
+description: Each project contributor with the module and the feature contributed, and a profile link where there is one.
 ---
 
 # Contributors
 
-This page lists the people who contributed to the project, for a developer who looks up who built a feature: each row gives the profile link, the module, and the feature contributed.
+Here are the people who contributed to the project, each with the module and the feature they worked on. Follow a linked name to see that person's profile.
 
 ## Table of Contents
 
@@ -29,7 +29,7 @@ This page lists the people who contributed to the project, for a developer who l
 | ![aallithioo][avatar-aallithioo] | [aallithioo][ref-contributor-aallithioo] | `user` | The user name field |
 | ![admondtamang][avatar-admondtamang] | [admondtamang][ref-contributor-admondtamang] | `user` | The user blocked and inactive status |
 | ![bipinparajuli][avatar-bipinparajuli] | [bipinparajuli][ref-contributor-bipinparajuli] | `message` | The message service unit spec |
-| ![Shengcun-Scanner][avatar-shengcun-scanner] | [Shengcun-Scanner][ref-contributor-shengcun-scanner] | `database` | The `directConnection` replica set URI and the Compose service name as the replica set member host |
+|  | Shengcun-Scanner | `database` | The `directConnection` replica set URI and the Compose service name as the replica set member host |
 
 <!-- cspell:words Shengcun Sheon -->
 
@@ -49,7 +49,6 @@ This page lists the people who contributed to the project, for a developer who l
 [avatar-aallithioo]: https://github.com/aallithioo.png?size=48
 [avatar-admondtamang]: https://github.com/admondtamang.png?size=48
 [avatar-bipinparajuli]: https://github.com/bipinparajuli.png?size=48
-[avatar-shengcun-scanner]: https://github.com/Shengcun-Scanner.png?size=48
 [ref-contributor-andrechristikan]: https://github.com/andrechristikan
 [ref-contributor-gzerox]: https://github.com/Gzerox
 [ref-contributor-ak2g]: https://github.com/ak2g
@@ -64,4 +63,3 @@ This page lists the people who contributed to the project, for a developer who l
 [ref-contributor-aallithioo]: https://github.com/aallithioo
 [ref-contributor-admondtamang]: https://github.com/admondtamang
 [ref-contributor-bipinparajuli]: https://github.com/bipinparajuli
-[ref-contributor-shengcun-scanner]: https://github.com/Shengcun-Scanner

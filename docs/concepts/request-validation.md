@@ -5,7 +5,7 @@ description: How the global validation pipe checks every request body, path para
 
 # Request Validation
 
-This page explains how a request is validated and how a validation failure becomes an error response, for a developer who writes routes or reads a 422.
+Request validation runs on zod schemas, and a failed check comes back as a 422 error response. Start here when you write a route or need to make sense of a 422.
 
 ## Table of Contents
 
@@ -79,7 +79,7 @@ A request schema is the contract of its route, and the kit holds every schema to
 - `.optional()` marks a field a caller may leave out, and the request DTO types that field as `undefined` when it is absent.
 - An update body is a full replace. Every editable field is required, a nullable field takes `null` to clear it, and a field left out answers 422.
 - A check too detailed for a chained method is a zod schema constant in the `validations/` folder of the module that owns the value it checks, with its regex in that module's `<module>.constant.ts`. `src/common/request/validations/` keeps the shapes no other module owns. A validation file exports schema constants only, and custom logic sits inside the chain (`refine`, `superRefine`, `transform`, `preprocess`, or a `pipe` callback).
-- The kit's validations sit with their owners: `DatabaseMongoIdSchema` (MongoDB ids), `HelperEncryptionSecretSchema` (encryption secrets), `MessageLanguageSchema` (message languages), `StorageObjectKeySchema` (storage object keys), and `AwsSesIdentityArnSchema` (SES identity ARNs). The request kit holds the boolean string, email, required string, URL, and trusted proxy schemas, and the `RequestOptionalEnv*` wrappers. An owner's optional-env schema pipes `RequestOptionalEnvSchema` into its value schema, as `AwsOptionalEnvSesIdentityArnSchema` does.
+- The kit's validations sit with their owners: `DatabaseMongoIdSchema` (MongoDB ids), `HelperEncryptionSecretSchema` (encryption secrets), `MessageLanguageSchema` (message languages), `StorageObjectKeySchema` (storage object keys), and `AwsSesIdentityArnSchema` (AWS SES identity ARNs). The request kit holds the boolean string, email, required string, URL, and trusted proxy schemas, and the `RequestOptionalEnv*` wrappers. An owner's optional-env schema pipes `RequestOptionalEnvSchema` into its value schema, as `AwsOptionalEnvSesIdentityArnSchema` does.
 - `RequestEmailSchema` walks an address part by part and reports the i18n path of the first rule that fails under `request.error.email.*`, so a client learns which rule broke.
 
 This is the update body of a role, a full replace in a strict root object (`src/modules/role/dtos/request/role.update.request.dto.ts`). Both fields are required, `description` takes `null` to clear it, and each carries `.meta()`:

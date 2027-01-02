@@ -5,7 +5,7 @@ description: Run the application in the apis container beside the Compose depend
 
 # Docker Guide
 
-This guide shows how to run the application in the `apis` container, the other way to run it locally, for a developer who finished the first three steps of the installation tutorial.
+Run the application inside the `apis` container, the other way to run it locally. Finish the first three steps of the installation tutorial before you start here.
 
 ## Table of Contents
 
@@ -97,7 +97,7 @@ This guide shows how to run the application in the `apis` container, the other w
 
 ## Related tasks
 
-- [Run the application on the host][ref-doc-installation]: stop `apis` so host port `3000` is free (the dependencies keep running), set the six keys of step 1 back in `.env`, and run `pnpm start:dev`. A developer runs the application one way at a time.
+- [Run the application on the host][ref-doc-installation]: stop `apis` so host port `3000` is free (the dependencies keep running), set the six keys of step 1 back in `.env`, and run `pnpm start:dev`. Run the application one way at a time.
 
     ```bash
     docker compose --env-file .env.docker --profile deps --profile apis stop apis
@@ -105,7 +105,7 @@ This guide shows how to run the application in the `apis` container, the other w
 
     The keys: `APP_HTTP_HOST` as `localhost`; `DATABASE_URL` with `localhost` and `directConnection=true`; `REDIS_CACHE_URL` and `REDIS_QUEUE_URL` on `localhost:6380` and `localhost:6379`; both JWKS URIs on `localhost:3011`.
 
-- [Look up a Compose command][ref-doc-reference-commands]: stop, restart, and follow the logs of the stack.
+- [Look up a Compose command][ref-doc-reference-commands]: stop, restart, and follow the logs of the application and the Compose dependencies.
 - [Deploy the application][ref-doc-production]: the `ci/docker-compose.yml` way, with `migrate` pushing the schema.
 
 <!-- REFERENCES -->

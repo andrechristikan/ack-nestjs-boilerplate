@@ -5,7 +5,7 @@ description: How a thrown error becomes one error response through typed excepti
 
 # Error Handling
 
-This page explains how the application turns a failure into a response or a process exit, for a developer who throws an error or reads one from a client.
+The application turns a failure into a response or a process exit. Read this before you throw an error, or when you are tracing one a client received.
 
 ## Table of Contents
 
@@ -103,7 +103,7 @@ A caught error leaves its `catch` as a typed exception, and the original error r
 
 - A foreign error is wrapped once, at the catch that receives it: `throw new AppUnknownException(error)` on a request path, and a `QueueException` that carries the error as its `rawError` on a job path. A catch that maps the failure to a subject of its own throws that subject's exception.
 - An error of ours (`AppBaseException`, `QueueException`) passes through: an `instanceof` check rethrows it as it is before the wrap, so a cause chain never holds one wrapper of ours around another. `DatabaseService.onModuleInit` follows the rule: it passes any `AppBaseException` through and wraps any other failure as `AppUnknownException`.
-- A kit maps a provider's errors itself, so a caller never matches an SDK error ([Dependencies][ref-doc-dependencies-aws]).
+- A kit maps a provider's errors itself, so a caller never matches an SDK error ([Required: object storage][ref-doc-dependencies-storage], [Required: AWS SES][ref-doc-dependencies-ses]).
     - The SES service of the AWS kit turns an SDK client fault into `AppUnknownException` and a server or network fault into `AwsUnavailableException` (503).
     - `StorageErrorUtil` maps a storage error: an invalid object key becomes `StorageKeyInvalidException` (400), a body of the wrong length `StorageSizeInvalidException` (422), and a provider error with no HTTP status or a 5xx status, throttling aside, `StorageUnavailableException` (503). Any other error becomes `AppUnknownException` (500).
     - A missing object is the `null` of the `StorageObjectService` method that looks for it. The storage codes are `51800` to `51806`.
@@ -141,7 +141,7 @@ An error with no request to answer ends in a log, a Sentry report, or a process 
 
 - A boot check names its failure in the `description` of an `AppUnknownException`. The text goes to the log and Sentry, and never to a response.
     - The Firebase, storage, and JWT configuration checks throw a subclass: `FirebasePrivateKeyInvalidException`, `FirebaseInitializationFailedException`, `StorageInitializationFailedException`, `AuthJwtConfigMissingException`, and `AuthJwtConfigInvalidException`.
-    - A database or Redis connection that fails at boot throws `AppUnknownException` itself.
+    - A database or Redis connection that fails at boot throws `AppUnknownException` itself. A database ping that times out on server selection passes through as `DatabaseUnavailableException`.
 - A decorator argument error, such as `RequestEnvProtected()` with no environment, throws when the decorator is evaluated, so the boot fails. A missing or misordered guard is the opposite case: that stack boots and fails per request.
 - Both entry points, `src/main.ts` for HTTP and `src/migration.ts` for seeds, end a failed start the same way through `bootstrapFailed` (`src/bootstrap.ts`): it logs one `fatal` line carrying the error, sends the error to Sentry and waits up to `AppBootstrapSentryFlushTimeoutInMs` (2000 ms) for the flush, and exits the process with code 1.
 - The function behind that exit (`src/bootstrap.ts`):
@@ -173,7 +173,8 @@ An error with no request to answer ends in a log, a Sentry report, or a process 
 [ref-doc-request-validation-mapping]: request-validation.md#issue-to-message-mapping
 [ref-doc-i18n]: i18n.md
 [ref-doc-dependencies]: dependencies.md
-[ref-doc-dependencies-aws]: dependencies.md#required-object-storage-and-aws-ses
+[ref-doc-dependencies-storage]: dependencies.md#required-object-storage
+[ref-doc-dependencies-ses]: dependencies.md#required-aws-ses
 [ref-doc-request-pipeline]: request-pipeline.md
 [ref-doc-concept-logging]: logging.md
 [ref-doc-concept-sentry]: sentry.md

@@ -5,7 +5,7 @@ description: How TOTP, passkeys, and backup codes add a second proof to a login 
 
 # MFA
 
-This page explains multi-factor authentication, for a developer who changes a factor, a challenge, or a reauthentication flow.
+Multi-factor authentication (MFA) adds a second proof to a login and to sensitive actions. Keep this at hand while you change a factor, a challenge, or a reauthentication flow.
 
 ## Table of Contents
 
@@ -56,7 +56,7 @@ sequenceDiagram
 - Backup codes recover either factor. Every user has one `Mfa` row, created with the user: the attempt counter, the lock, and the backup codes.
 - The request schemas trim surrounding spaces from a typed TOTP code, email code, or backup code.
 - The `mfa` module owns the factors, the challenge, and the attempt budget. The use cases of the `user` module call it for login, password reset, and reauthentication, and those of the `session` and `device` modules for reauthentication.
-- Enrolling a factor (TOTP setup and enable, passkey registration options and register) needs a password on the account (`UserPasswordNotSetException`, 400, `51033`), so MFA on always means a password is set. A social account sets its first password through change password ([Change password][ref-doc-concept-user-password]) or through forgot and reset ([Forgot and reset][ref-doc-concept-user-forgot]).
+- Enrolling a factor (TOTP setup and enable, passkey registration options and register) needs a password on the account (`UserPasswordNotSetException`, 400, `51033`), so MFA on always means a password is set. A social account sets its first password through change password or through forgot and reset ([Password, reset, and history][ref-doc-concept-user-password]).
 - Each factor change (TOTP enabled or disabled, passkey registered or deleted, backup codes regenerated) adds the mandatory `changeMfa` notification beside its activity entry in the action's transaction. It goes by email and push and is recorded in-app, and the owner cannot mute it. The push reaches the devices that hold a live session when the job resolves the recipient, so after a disable or a delete, which revoke the other sessions in the same transaction, it reaches the caller's device alone.
 - Every `/shared/mfa/*` route carries `@FeatureFlagProtected(EnumFeatureFlagKey.mfa)`, and enrolling a factor also needs its `...Allowed` metadata. The login verify route carries no flag, and with the flag off a pending challenge answers `MfaNotEnabledException` at step 2 of the verify call.
 
@@ -196,7 +196,6 @@ An admin resets the MFA of a user who lost the factors.
 [ref-doc-concept-session]: session.md
 [ref-doc-concept-user]: user.md
 [ref-doc-concept-user-password]: user.md#password-reset-and-history
-[ref-doc-concept-user-forgot]: user.md#password-reset-and-history
 [ref-doc-concept-user-lockout]: user.md#status-and-lockout
 [ref-doc-guide-passkeys]: ../guides/passkeys.md
 [ref-doc-feature-flag]: feature-flag.md

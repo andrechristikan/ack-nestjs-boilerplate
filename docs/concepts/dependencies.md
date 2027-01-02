@@ -1,18 +1,19 @@
 ---
 title: Dependencies
-description: What the application needs from MongoDB, Redis, object storage and AWS SES, and its optional third-party services, and how each one answers when it is down or unset.
+description: What the application needs from MongoDB, Redis, object storage, AWS SES, and its optional third-party services, and how each one answers when it is down or unset.
 ---
 
 # Dependencies
 
-This page explains how the application treats the services it depends on, for a developer who builds on a kit client or operates an instance.
+The application leans on outside services, and each one has its own answer for an outage or an unset credential. Read this before you build on a kit client or run an instance.
 
 ## Table of Contents
 
 - [Related Documents](#related-documents)
 - [Overview](#overview)
 - [Required: MongoDB and Redis](#required-mongodb-and-redis)
-- [Required: object storage and AWS SES](#required-object-storage-and-aws-ses)
+- [Required: object storage](#required-object-storage)
+- [Required: AWS SES](#required-aws-ses)
 - [Token providers](#token-providers)
 - [Optional adapters](#optional-adapters)
 - [Health checks](#health-checks)
@@ -37,8 +38,8 @@ flowchart TB
     SVC --> ADAPT["Optional adapter<br/>firebase"]
     SVC --> QUEUE["Queue class<br/>enqueue after commit"]
     GUARD["Auth guards and JWT strategies"] --> AUTH["Auth module<br/>JWKS, GitHub, Google calls"]
-    KIT -->|reachable| PROVIDER["MongoDB, cache Redis,<br/>buckets, SES, Firebase"]
-    ADAPT -->|reachable| PROVIDER
+    KIT -->|reachable| PROVIDER["MongoDB, cache Redis,<br/>buckets, SES"]
+    ADAPT -->|reachable| FIREBASE["Firebase"]
     KIT -->|unreachable| OUTAGE["Unavailable exception<br/>HTTP 503"]
     ADAPT -->|unreachable| OUTAGE
     AUTH -->|unreachable| OUTAGE
@@ -48,18 +49,21 @@ flowchart TB
 ```
 
 - Boot contacts MongoDB and both Redis instances, and needs the storage and SES keys without contacting those providers. A request needs MongoDB and the cache Redis while the application runs, and a queue Redis outage after boot delays background work only.
-- Object storage and AWS SES are required: `AppEnvSchema` fails the boot while one of their required keys is missing or empty. Four integrations are optional: Firebase, Sentry, GitHub login, and Google login.
-- Each kit owns the client of its provider. A call that cannot reach the provider throws that kit's unavailable exception, and the filter chain answers it with HTTP 503. The auth module owns the JWKS fetch and the GitHub and Google calls and throws its own unavailable exception.
-- A request that needs an optional integration whose credentials are unset answers 501: the deployment never configured it. A configured integration or kit whose provider does not answer answers 503: the deployment configured it and the provider is unreachable.
+- Object storage is required: `AppEnvSchema` fails the boot while one of its required keys is missing or empty.
+- AWS SES is required too, and `AppEnvSchema` holds its required keys to the same check.
+- Four integrations are optional: Firebase, Sentry, GitHub login, and Google login.
+- Each kit owns the client of its provider. A call that cannot reach the provider throws that kit's unavailable exception, which the filter chain answers with HTTP 503, except `FirebaseService.sendPush`, which logs the error and returns `false`. The auth module owns the JWKS fetch and the GitHub and Google calls and throws its own unavailable exception.
+- A caller's `catch` around a kit call passes the kit's exception through unchanged, so a logged chain and an outbox `lastError` show one wrap (`AppUnknownException 50000 > MessageRejected`). [Wrapping a cause][ref-doc-concept-error-handling-wrapping] has the rule.
+- A request that needs an optional integration whose credentials are unset answers 501: the deployment never configured it. A configured integration or kit whose provider does not answer, or answers with a 5xx, answers 503: the deployment configured it and the provider is unavailable.
 
 ## Required: MongoDB and Redis
 
-MongoDB is the source of truth. The cache Redis is a side resource: it never holds the only copy of a value, yet the application needs it to run, so an outage answers 503. Boot connects to MongoDB, the cache Redis, and the queue Redis.
+MongoDB is the source of truth. The cache Redis is a side resource: a cache entry is never the only copy of a value, yet the application needs this Redis to run, so an outage answers 503. Boot connects to MongoDB, the cache Redis, and the queue Redis.
 
 - Boot connects to MongoDB (`$connect()` then a `ping` command) and to the cache, queue, and queue worker Redis clients. A service that is down at boot stops the boot with a fatal log and exit code 1.
 - MongoDB runs as a replica set because transactions need one.
 - An instance reaches MongoDB through `DatabaseService`. A statement or a transaction start that times out selecting a server throws `DatabaseUnavailableException` (HTTP 503). The timeouts are `database.serverSelectionTimeoutInMs` and `database.connectTimeoutInMs`.
-- The cache Redis holds cache entries and the throttle counters. Every Redis error in `CacheService` or `RequestThrottleStorageService` throws `RedisUnavailableException` (HTTP 503). A cache entry always has a TTL and is never the only copy of a value.
+- The cache Redis holds cache entries and the throttle counters. Every Redis error in `CacheService` or `RequestThrottleStorageService` throws `RedisUnavailableException` (HTTP 503). A cache entry always has a TTL.
 - The cache client has no offline queue and a command timeout of `redis.commandTimeoutInMs`, so a command fails fast while Redis is down.
 - The queue Redis holds BullMQ jobs. A side effect is an outbox row written in the transaction of the action that causes it, and the enqueue follows the commit.
     - A queue Redis outage never fails the request. The failed enqueue logs one `warn` and leaves the outbox row `pending`.
@@ -80,27 +84,36 @@ MongoDB is the source of truth. The cache Redis is a side resource: it never hol
     }
 ```
 
-## Required: object storage and AWS SES
+## Required: object storage
 
-Stored files (profile photos, term-policy content, import and export CSVs) live in two S3-compatible buckets, the disks `public` and `private`, and every email (notifications, invites, verification) goes through SES. Both are required kit clients and not optional adapters: `StorageObjectService` in `src/common/storage/` and `AwsSesService` in `src/common/aws/` have no unset mode. The storage credentials, region, base URL, and both bucket names, the SES credentials and region, and the two sender addresses (`EMAIL_NO_REPLY_ADDRESS`, `EMAIL_SUPPORT_ADDRESS`) are required. `STORAGE_ENDPOINT`, `AWS_SES_IDENTITY_ARN`, and `AWS_SES_ENDPOINT` stay optional.
+Your stored files (profile photos, term-policy content, import and export CSVs) live in two S3-compatible buckets, the disks `public` and `private`, on AWS S3, Cloudflare R2, or another S3-compatible provider. Storage is a required kit client and not an optional adapter: `StorageObjectService` in `src/common/storage/` has no unset mode. The storage credentials, region, base URL, and both bucket names are required ([Integration triggers][ref-doc-reference-configuration-triggers]). `STORAGE_ENDPOINT` stays optional.
 
-- Neither kit reaches its provider at boot. `StorageDiskFactory` builds the two disks as the options of the storage module, and `AwsSesService` builds its client in `onModuleInit`. A failure while building the disks stops the boot with `StorageInitializationFailedException`.
-- `AppEnvSchema` checks that each credential key is present, so a random value in each boots the application. `STORAGE_PUBLIC_BASE_URL` must be an absolute URL and each `EMAIL_*_ADDRESS` an email address. A seed that writes to a bucket, an upload, and an email then fail until the keys of a real account are set.
+- Boot does not reach the storage provider. `StorageDiskFactory` builds the two disks as the options of the storage module, and a failure while building them stops the boot with `StorageInitializationFailedException`.
+- `AppEnvSchema` checks that each credential key is present, so a random value in each boots the application. `STORAGE_PUBLIC_BASE_URL` must be an absolute URL. A seed that writes to a bucket and an upload then fail until the keys of a real account are set.
 - A set `STORAGE_ENDPOINT` points the disks at that provider and turns on path-style addressing, for a provider that addresses a bucket in the URL path.
-- Both services return their own shapes and never an SDK output. `StorageObjectService` returns an `IStorage*` shape from `src/common/storage/interfaces/`, a `Buffer`, or nothing. `AwsSesService.send` returns `{ messageId }` and `sendBulk` returns `{ outcomes }`.
-- A missing object that is the method's answer becomes `null` (`stat`, `readBytes`, `copy`), and a missing SES template becomes `null` (`getTemplate`).
+- `StorageObjectService` returns its own shapes and never an SDK output: an `IStorage*` shape from `src/common/storage/interfaces/`, a `Buffer`, or nothing.
+- A missing object that is the method's answer becomes `null` (`stat`, `readBytes`, `copy`).
 - `StorageErrorUtil` maps every other storage error once:
     - An invalid object key throws `StorageKeyInvalidException` (HTTP 400), and a body of the wrong length throws `StorageSizeInvalidException` (HTTP 422).
     - A provider error with no HTTP status, such as a network failure or a timeout, or with a status of 500 or above and no throttling code, throws `StorageUnavailableException` (HTTP 503).
-    - A throttling code is read before the HTTP status, so a throttling answer (`SlowDown`, `Throttling`, `TooManyRequests`) with a 5xx status is `AppUnknownException` (HTTP 500), like any provider answer below 500. The provider answered and refused the call: a credential, a permission, a request it rejects, or a rate the caller exceeded. That is no outage, and 503 is for a configured provider that is unreachable.
-- `AwsSesService` maps its errors the same way: a client fault (`$fault: 'client'`, such as `Throttling` or `AccessDenied`) becomes `AppUnknownException` (HTTP 500), and every other error, a server fault and a network error alike, becomes `AwsUnavailableException` (HTTP 503).
-- A caller's `catch` around a kit call passes the kit's exception through unchanged, so a logged chain and an outbox `lastError` show one wrap (`AppUnknownException 50000 > MessageRejected`). [Wrapping a cause][ref-doc-concept-error-handling-wrapping] has the rule.
+    - A throttling code is read before the HTTP status, so a throttling answer (`SlowDown`, `Throttling`, `TooManyRequests`) with a 5xx status is `AppUnknownException` (HTTP 500), like any provider answer below 500. The provider answered and refused the call: a credential, a permission, a request it rejects, or a rate the caller exceeded. That is no outage: 503 is for a configured provider that does not answer, or answers with a 5xx, throttling aside.
+- The `termPolicy` seed has no skip condition on storage: for each term-policy version with no row yet it stores the content on the private disk, copies it to the public disk, and deletes the private copy, and a version that already has a row uploads nothing. It runs on the runtime storage keys.
+
+## Required: AWS SES
+
+Every email your application sends (notifications, invites, verification) goes through AWS SES. SES is a required kit client and not an optional adapter: `AwsSesService` in `src/common/aws/` has no unset mode. The SES credentials and region and the two sender addresses (`EMAIL_NO_REPLY_ADDRESS`, `EMAIL_SUPPORT_ADDRESS`) are required ([Integration triggers][ref-doc-reference-configuration-triggers]). `AWS_SES_IDENTITY_ARN` and `AWS_SES_ENDPOINT` stay optional.
+
+- Boot does not reach SES. `AwsSesService` builds its client in `onModuleInit`.
+- `AppEnvSchema` checks that each credential key is present, so a random value in each boots the application. Each `EMAIL_*_ADDRESS` must be an email address. An email then fails until the keys of a real account are set.
+- `AwsSesService` returns its own shapes and never an SDK output: `send` returns `{ messageId }` and `sendBulk` returns `{ outcomes }`.
+- A missing SES template becomes `null` (`getTemplate`).
+- `AwsSesService` maps every other SES error: a client fault (`$fault: 'client'`, such as `Throttling` or `AccessDenied`) becomes `AppUnknownException` (HTTP 500), and every other error, a server fault and a network error alike, becomes `AwsUnavailableException` (HTTP 503).
 - SES allows one template API request per second per account and Region, and the limit is not adjustable. `upsertTemplates` and `deleteTemplates` send their requests in turn and wait `aws.ses.templateIntervalInMs` before every request but the first. An `UpdateTemplate` that finds no template is followed by a `CreateTemplate`, which waits its turn too. `upsertTemplate` (an update, then a create when SES reports the template missing) and `deleteTemplate` send their requests with no wait.
-- The `templateEmailNotification` seed always runs against SES, on a setup key pair passed to the one-off seed container: [Setup keys for the seeds][ref-doc-production-setup-keys]. The `termPolicy` seed has no skip condition on storage: for each term-policy version with no row yet it stores the content on the private disk, copies it to the public disk, and deletes the private copy, and a version that already has a row uploads nothing. It runs on the runtime storage keys.
+- The `templateEmailNotification` seed has no skip condition on SES. It runs on a setup key pair passed to the one-off seed container: [Setup keys for the seeds][ref-doc-production-setup-keys].
 
 ## Token providers
 
-The auth module, a feature module and no kit, fetches the keys that verify a token:
+The auth module, a feature module and no kit, calls the JWKS URLs to verify tokens, and GitHub and Google to run the social logins:
 
 - The access and refresh JWKS URIs verify the application's own tokens. The two JWKS endpoints are also in the third-party health check.
 - GitHub login calls GitHub's token, user, and grant endpoints. Google login calls Google's token and revoke endpoints and fetches Google's certificates. Both are optional integrations and answer 501 while unset.
@@ -131,7 +144,7 @@ The auth module, a feature module and no kit, fetches the keys that verify a tok
         // ...
 ```
 
-No optional adapter, no storage client, and no SES client checks that its provider is reachable at boot. MongoDB and Redis are the ones that are ([Required: MongoDB and Redis](#required-mongodb-and-redis)). Firebase is the one adapter that parses its credentials at boot: a private key that cannot be normalized or an SDK initialization error fails boot with `FirebasePrivateKeyInvalidException` or `FirebaseInitializationFailedException`. `sendMulticast` on a configured adapter throws `FirebaseUnavailableException` (HTTP 503) when the send of every chunk rejects, and a partial rejection returns the tokens of the rejected chunks for a retry. `sendPush` logs a send error and returns `false`.
+No optional adapter, no storage client, and no SES client checks that its provider is reachable at boot. Boot checks MongoDB and Redis alone ([Required: MongoDB and Redis](#required-mongodb-and-redis)). Firebase is the one adapter that parses its credentials at boot: a private key that cannot be normalized or an SDK initialization error fails boot with `FirebasePrivateKeyInvalidException` or `FirebaseInitializationFailedException`. `sendMulticast` on a configured adapter throws `FirebaseUnavailableException` (HTTP 503) when the send of every chunk rejects, and a partial rejection returns the tokens of the rejected chunks for a retry. `sendPush` logs a send error and returns `false`.
 
 The variables that turn each integration on: [Integration triggers][ref-doc-reference-configuration-triggers].
 

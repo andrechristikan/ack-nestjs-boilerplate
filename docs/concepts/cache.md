@@ -5,7 +5,7 @@ description: How the cache Redis holds side-resource entries, how a read goes th
 
 # Cache
 
-This page explains how the application caches reads in Redis, for a developer who adds a cached read or a write that changes a cached row.
+Cached reads live in Redis. Adding one, or writing to a row that is already cached? Read this first.
 
 ## Table of Contents
 

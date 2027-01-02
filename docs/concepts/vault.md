@@ -5,7 +5,7 @@ description: How the bundled HashiCorp Vault containers, the key-value layout, a
 
 # Vault
 
-This page explains how the bundled HashiCorp Vault setup works, for a developer who keeps secrets in Vault and renders them into `.env`.
+The bundled HashiCorp Vault setup stores your env files and renders them back into `.env`. If you keep secrets there, this is how its containers and helpers fit together.
 
 ## Table of Contents
 
@@ -37,7 +37,7 @@ flowchart TB
 - Vault is optional. It stores one env file per environment and renders it back to a file on demand.
 - The application never connects to Vault. It reads its `.env`, which `pnpm vault:pull` writes on the bundled host.
 - The `vault` and `vault-bootstrap` services exist in `ci/docker-compose.yml` under the `vault` profile. A command that neither activates that profile nor names one of the two services leaves both stopped.
-- `pnpm vault:push` and `pnpm vault:pull` are helpers that run on the host Vault runs on. Delivering an env file to another host, and Vault in local development, are the developer's or the deployment's.
+- `pnpm vault:push` and `pnpm vault:pull` are helpers that run on the host Vault runs on. Delivering an env file to another host, and Vault in local development, are up to you or your deployment.
 - The helpers run on the Vault host because the Vault container publishes no port, and the root token and the AppRole credential files exist only in `generated/vault/` on that host, which `ci/docker-compose.yml` bind-mounts into the `vault` and `vault-bootstrap` containers at `/vault/init`. Each helper reaches Vault through `docker compose exec` into the container.
 
 ## Containers and bootstrap

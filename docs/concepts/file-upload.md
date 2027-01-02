@@ -5,7 +5,7 @@ description: How a file reaches an S3-compatible bucket through a presigned uplo
 
 # File Upload
 
-This page explains how a file reaches a bucket, how a CSV import and a CSV export use that flow, and how stored objects are read back and cleaned up, for a developer who adds an upload, an import, or an export.
+A file reaches storage through a presigned upload, CSV imports and exports work through the same buckets, and stored objects are read back and cleaned up from there. Come here before you add an upload, an import, or an export.
 
 ## Table of Contents
 
@@ -54,14 +54,14 @@ flowchart TB
 ```
 
 - The storage kit (`src/common/storage/`) owns every bucket call. `StorageObjectService` signs, reads, writes, and deletes objects, and a feature never builds a bucket client of its own.
-- The file kit (`src/common/file/`) holds `FileService`, which reads and writes CSV text, validates import rows, and checks an object's bytes against its extension. Both kits are `@Global()`, so a feature injects them with no import.
-- Storage is two required S3-compatible buckets, the disks `public` and `private` (`EnumStorageDisk`). A bucket the application cannot reach answers 503 with `StorageUnavailableException` ([Dependencies][ref-doc-dependencies-storage]).
+- The file kit (`src/common/file/`) holds `FileService`, which reads and writes CSV text, validates import rows, and checks an object's bytes against its extension. Both kits are `@Global()`, so you inject them in a feature with no import.
+- Storage is two required buckets on AWS S3, Cloudflare R2, or another S3-compatible provider: the disks `public` and `private` (`EnumStorageDisk`). A bucket the application cannot reach answers 503 with `StorageUnavailableException` ([Dependencies][ref-doc-dependencies-storage]).
 - Presign is the only upload path. The API signs a `PUT`, the client sends the bytes to the bucket, and a second request names the object by its key. No upload route takes a multipart body, so the bytes go straight to the bucket and an upload takes no request time or memory of an application instance. The import route reads the CSV from the bucket, and a `@ResponseFile` route returns a file.
 - A CSV import is a presigned upload followed by a route that reads the object. A CSV export is a job the route queues.
 
 ## Presigned upload
 
-A presigned upload runs in four steps, from the presign request to the confirm request. The profile photo is the reference flow, the term-policy content upload uses the same mechanism on the private bucket, and the CSV import uses it for its file.
+A presigned upload runs in four steps, from the presign request to the confirm request. Take the profile photo as your reference flow. The term-policy content upload uses the same mechanism on the private bucket, and the CSV import uses it for its file.
 
 1. The client asks for a signed upload with the size of the file, plus whatever the flow needs: the photo presign takes an image extension, the term-policy presign takes the policy type, version, and language, and the import presign takes the size alone. The flow's service refuses a size above its cap with its own exception, builds the key prefix from the key pattern in its module's config, and calls `StorageObjectService.createSignedUpload`.
 2. The kit builds the key as the prefix, a new 24-character object id, and the extension. It takes the media type from `FileExtensionContract`, signs a `PUT` that locks the content type and the exact content length, and answers `key`, `url`, `method`, `headers`, and `expiresInMs`.
@@ -244,6 +244,6 @@ Deleting a stored object is a side effect, so it is an outbox row of the module 
 [ref-doc-concept-user]: user.md
 [ref-doc-concept-workspace-personal]: workspace.md#personal-workspace
 [ref-doc-concept-user-self-deletion]: user.md#self-deletion-and-purge
-[ref-doc-dependencies-storage]: dependencies.md#required-object-storage-and-aws-ses
+[ref-doc-dependencies-storage]: dependencies.md#required-object-storage
 [ref-doc-production-s3]: ../production.md#s3-buckets
 [ref-doc-guide-file-upload]: ../guides/file-upload.md

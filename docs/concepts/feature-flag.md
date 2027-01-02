@@ -5,7 +5,7 @@ description: How a feature flag decides whether a route or a code path is on, fr
 
 # Feature Flag
 
-This page explains how the `feature-flag` module gates routes and code paths, for a developer who gates a feature or changes how a flag is evaluated.
+The `feature-flag` module decides whether a route or a code path is on for a caller. You will want this page when you gate a feature or change how a flag is evaluated.
 
 ## Table of Contents
 

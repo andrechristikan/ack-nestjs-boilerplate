@@ -5,7 +5,7 @@ description: Log a new action with its contract row, message, metadata, and acto
 
 # Activity Log Guide
 
-This guide shows how to record a new audited action, for a developer who adds an action that must appear in the audit trail.
+Record a new audited action so it shows up in the audit trail. It pays to know first how an entry becomes a row, which [Activity Log][ref-doc-concept-activity-log] walks through.
 
 ## Table of Contents
 

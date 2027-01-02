@@ -5,7 +5,7 @@ description: How versioned legal documents move from draft to published to archi
 
 # Term Policy
 
-This page explains the term-policy module, for a developer who publishes a legal document or protects a route with the acceptance gate.
+The term-policy module versions your legal documents and records who accepted each one. Turn here to publish a document or to put the acceptance gate on a route.
 
 ## Table of Contents
 
@@ -24,7 +24,8 @@ This page explains the term-policy module, for a developer who publishes a legal
 - [File Upload][ref-doc-concept-file-upload-presign]: the presigned upload that carries the policy content to the private disk
 - [Queue][ref-doc-concept-queue]: the outbox, the job ids, and the retries behind the `termPolicy` queue
 - [Notification][ref-doc-notification]: the email channel that sends the publication email
-- [Dependencies][ref-doc-concept-dependencies]: the required object storage and SES kits and the 503 an unreachable one answers
+- [Required: object storage][ref-doc-dependencies-storage]: the required storage kit behind the policy content and the 503 an unreachable provider answers
+- [Required: AWS SES][ref-doc-dependencies-ses]: the required email kit behind the publication email and the 503 an unreachable service answers
 - [Route Protection Guide][ref-doc-guide-route-protection]: how to put the acceptance gate on a route
 - [Configuration Reference][ref-doc-reference-configuration-term-policy]: the `termPolicy` keys this page names
 - [Status Codes Reference][ref-doc-reference-status-codes-term-policy]: the code and message of each exception named here
@@ -81,7 +82,7 @@ The content goes through the presigned upload ([Presigned upload][ref-doc-concep
 
 Adding a language that exists answers `TermPolicyContentExistException` (409, `51506`). Updating or removing a language the draft lacks answers `TermPolicyContentNotFoundException` (404, `51505`). The `deleteContent` row holds the `disk` and `key` of each object to delete, and its job on the `termPolicy` queue deletes each one. Four cases add the row: a replaced or removed content object, the objects of a deleted draft, a refused object, and a publish. At publish the row holds the draft's private objects (`draftContents`), so the public copies stay.
 
-A route that confirms an object (create, update-content, add-content) or copies one (publish) calls the object storage, which the deployment requires. A storage call that fails answers `StorageUnavailableException` (503, `51800`) for a server or network fault. Removing content and deleting a draft write database rows only, and the `deleteContent` job deletes the objects after the commit.
+A route that confirms an object (create, update-content, add-content) or copies one (publish) calls the object storage, which the deployment requires. A storage call that fails answers `StorageUnavailableException` (503, `51800`) for a server or network fault, a throttling answer aside. Removing content and deleting a draft write database rows only, and the `deleteContent` job deletes the objects after the commit.
 
 ## Status lifecycle
 
@@ -124,7 +125,7 @@ Publish (`TermPolicyPublishByAdminUseCase`, `src/modules/term-policy/use-cases/t
 1. `preparePublishByAdmin` runs before the transaction. It checks that the policy exists (`TermPolicyNotFoundException`, 404, `51500`), is a draft (`TermPolicyStatusInvalidException`, 400, `51504`), holds valid contents (`TermPolicyContentInvalidException`, 500, `51508`) and at least one content entry (`TermPolicyContentEmptyException`, 400, `51507`, the exception an object of zero bytes answers at confirm), and that no higher version of the type is published. It then copies each content to the public disk under the same key, and a content with no object on the private disk answers `TermPolicyContentNotFoundException` (404, `51505`). The copy is storage work kept out of the database transaction, and a failed copy leaves the draft a draft. A transaction that fails after the copy leaves the policy a draft with its private objects and the public objects at those keys, and the next publish writes them again.
 2. One transaction runs a guarded update that matches the policy only while it is a draft. It sets `status` to `published`, stamps `publishedAt`, and rewrites `contents` to the public items. It archives the lower published versions of the type, and adds the `publish` job row, the `deleteContent` row for the draft's private objects, and the `adminTermPolicyPublished` entry.
 
-The publication email is a notice beside the status change, queued as an outbox row in the publish transaction ([Dependencies][ref-doc-concept-dependencies]). The guarded update lets one of two concurrent publishes commit. After the commit the outbox enqueues the job with the id `publish-{termPolicyId}`. The id keys the outbox row, so a publication has one job, and a resend adds its own job under a fresh nonce ([Job ids and dedupe][ref-doc-concept-queue-dedupe]).
+The publication email is a notice beside the status change, queued as an outbox row in the publish transaction ([Required: AWS SES][ref-doc-dependencies-ses]). The guarded update lets one of two concurrent publishes commit. After the commit the outbox enqueues the job with the id `publish-{termPolicyId}`. The id keys the outbox row, so a publication has one job, and a resend adds its own job under a fresh nonce ([Job ids and dedupe][ref-doc-concept-queue-dedupe]).
 
 The `publish` job (`TermPolicyProcessPublishUseCase`) fans out the email:
 
@@ -190,7 +191,8 @@ Every logged-in route carries the acceptance guard except four, so a user with p
 [ref-doc-concept-file-upload-assets]: file-upload.md#stored-assets
 [ref-doc-concept-queue]: queue.md
 [ref-doc-concept-queue-dedupe]: queue.md#job-ids-and-dedupe
-[ref-doc-concept-dependencies]: dependencies.md#required-object-storage-and-aws-ses
+[ref-doc-dependencies-storage]: dependencies.md#required-object-storage
+[ref-doc-dependencies-ses]: dependencies.md#required-aws-ses
 [ref-doc-notification]: notification.md
 [ref-doc-notification-publication]: notification.md#term-policy-publication
 [ref-doc-guide-route-protection]: ../guides/route-protection.md

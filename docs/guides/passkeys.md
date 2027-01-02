@@ -5,7 +5,7 @@ description: Set the relying party and the allowed origins locally, register a p
 
 # Passkeys Guide
 
-This guide shows how to register a passkey and log in with it against a local API, for a developer who builds a browser client.
+Register a passkey from your browser client and log in with it, all against a local API. A passkey is also an MFA factor, which is worth knowing before you start.
 
 ## Table of Contents
 
@@ -35,14 +35,14 @@ This guide shows how to register a passkey and log in with it against a local AP
 - A running local API with a seeded database. The seed enables the `mfa` flag with `passkeyAllowed` set to `true` and `passkeyMaxPerUser` set to `10`, and the `loginWithPasskey` flag.
 - A browser client served from a secure context. `localhost` counts as one.
 - The default API key, sent as `<key>:<secret>` ([Seeded rows][ref-doc-reference-database-apikey]).
-- A verified account with a password, whose mailbox you read and SES can send to. The reauthentication email code goes to the logged-in account's own address, and nobody reads the mailbox of a seeded account such as `user@mail.com`. Sign up with your own address through `POST /api/v1/public/user/sign-up`, then verify it: the verification email links a token, which `PATCH /api/v1/public/user/email/verify` takes as `token`. In the SES sandbox the address must be a verified SES identity. The sign-up fields and the verification flow are in [User][ref-doc-concept-user-signup].
+- A verified account with a password, whose mailbox you read and AWS SES can send to. The reauthentication email code goes to the logged-in account's own address, and nobody reads the mailbox of a seeded account such as `user@mail.com`. Sign up with your own address through `POST /api/v1/public/user/sign-up`, then verify it: the verification email links a token, which `PATCH /api/v1/public/user/email/verify` takes as `token`. In the SES sandbox the address must be a verified SES identity. The sign-up fields and the verification flow are in [User][ref-doc-concept-user-signup].
 - An access token for that account, from `POST /api/v1/public/user/login/credential`.
-- AWS SES configured, because a passkey that is the account's first factor is registered with MFA off, and the reauthentication email code of that case goes through SES ([Dependencies][ref-doc-concept-dependencies]).
+- SES configured, because a passkey that is the account's first factor is registered with MFA off, and the reauthentication email code of that case goes through SES ([Required: AWS SES][ref-doc-concept-dependencies]).
 - The client's origin: its scheme, host, and port, with no path and no trailing slash.
 
 ## Steps
 
-The three tasks run in order: each one needs the result of the one before it.
+Take the three tasks in order, since each one needs the result of the one before it.
 
 ### Set the relying party and origins
 
@@ -242,7 +242,7 @@ A mobile client also needs `/.well-known/apple-app-site-association` for iOS and
 [ref-doc-reference-status-codes-mfa]: ../reference/status-codes.md#mfa
 [ref-doc-production-variables]: ../production.md#variables-set-by-hand
 [ref-doc-guide-social-login]: social-login.md
-[ref-doc-concept-dependencies]: ../concepts/dependencies.md
+[ref-doc-concept-dependencies]: ../concepts/dependencies.md#required-aws-ses
 [ref-doc-concept-user-signup]: ../concepts/user.md#sign-up-and-personal-workspace
 [ref-doc-guide-route-protection]: route-protection.md
 [ref-doc-reference-http-contract]: ../reference/http-contract.md

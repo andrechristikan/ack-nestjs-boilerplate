@@ -5,7 +5,7 @@ description: How a project belongs to a workspace, how the project guard and the
 
 # Project
 
-This page explains the `project` module, for a developer who changes project access, project membership, or what happens when a project is deleted.
+Each project lives inside one workspace and keeps its own members and roles, all in the `project` module. Come here to change project access, project membership, or what happens when a project is deleted.
 
 ## Table of Contents
 
@@ -85,7 +85,7 @@ if (projectMember === null) {
 return { project, projectMember };
 ```
 
-This request reads one project with the seeded default API key. The workspace comes from the header and the project from the path, and the guards answer `WorkspaceNotFoundException` or `ProjectNotFoundException` when either id is unknown:
+To see both guards at work, read one project with the seeded default API key. The workspace comes from the header and the project from the path, and the guards answer `WorkspaceNotFoundException` or `ProjectNotFoundException` when either id is unknown:
 
 ```bash
 curl -s 'http://localhost:3000/api/v1/user/project/get/<projectId>' \

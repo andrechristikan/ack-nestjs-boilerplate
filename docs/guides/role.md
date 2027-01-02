@@ -5,7 +5,7 @@ description: Create a role, attach its policies one subject at a time, assign it
 
 # Role Guide
 
-This guide shows how to add a role with its own permissions, for a developer who needs an account type with narrower permissions than the seeded `admin`.
+Add a role with its own permissions, for an account type that should reach less than the seeded `admin`. Knowing how role types and rank work helps before you begin.
 
 ## Table of Contents
 
@@ -31,7 +31,7 @@ This guide shows how to add a role with its own permissions, for a developer who
 - A running API, seeded ([Seed Guide][ref-doc-guide-seed]), and the seeded default API key, sent as `<key>:<secret>` ([Seeded rows][ref-doc-reference-database-apikey]).
 - An access token of an actor that outranks the role you create. Log in as `superadmin@mail.com` with `POST /api/v1/public/user/login/credential`; its local password is in [Seeded rows][ref-doc-reference-database-user]. The seeded `superadmin` role (type `superAdmin`) outranks every type. An `admin` outranks only the `user` type, and a `user`-type role holds no policies.
 - The actor's role holds the abilities the routes check. Every role and policy route checks the `role` subject: `read` and `create` to create a role or a policy, `read` and `update` to change one, and `read` and `delete` to delete one. Step 3 also needs `user: [read, create]`. The seeded `admin` role holds them, and a `superAdmin` passes every check with no policy rows.
-- SES keys of a real AWS account, because creating a user sends the account its temporary password. With a random value in each required SES key the application boots and the email fails ([Dependencies][ref-doc-concept-dependencies]).
+- AWS SES keys from a real AWS account, because creating a user sends the account its temporary password. With a random value in each required SES key the application boots and the email fails ([Dependencies][ref-doc-concept-dependencies]).
 - The subjects and actions the new role needs, named as in [Policies and CASL abilities][ref-doc-concept-authorization-policies].
 
 ## Steps
@@ -180,7 +180,7 @@ The rank rule applies to every write on the role, its policies, and the user cre
 [ref-doc-concept-authorization]: ../concepts/authorization.md
 [ref-doc-concept-authorization-policies]: ../concepts/authorization.md#policies-and-casl-abilities
 [ref-doc-concept-user]: ../concepts/user.md
-[ref-doc-concept-dependencies]: ../concepts/dependencies.md#required-object-storage-and-aws-ses
+[ref-doc-concept-dependencies]: ../concepts/dependencies.md#required-aws-ses
 [ref-doc-guide-route-protection]: route-protection.md
 [ref-doc-guide-seed]: seed.md
 [ref-doc-reference-database-apikey]: ../reference/database.md#apikey

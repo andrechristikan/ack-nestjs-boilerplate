@@ -5,7 +5,7 @@ description: The success envelope, the error envelope, the base metadata fields,
 
 # HTTP Contract Reference
 
-This page lists the shapes and headers a client sees on every response, for a developer who looks up a field or a header of a response.
+The success and error envelopes, the metadata fields, and the request and response headers of the API, field by field.
 
 ## Table of Contents
 

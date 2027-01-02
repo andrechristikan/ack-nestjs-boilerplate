@@ -5,7 +5,7 @@ description: How a caller proves who they are, from the login methods and the pa
 
 # Authentication
 
-This page explains how the application identifies a logged-in caller, for a developer who changes a login flow or debugs a rejected token.
+The application identifies every logged-in caller by a token it issued at login. Turn to this page when you are changing a login flow or finding out why a token is rejected.
 
 ## Table of Contents
 

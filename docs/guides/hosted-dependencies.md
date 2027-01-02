@@ -5,7 +5,7 @@ description: Run the application on the host against a hosted MongoDB replica se
 
 # Hosted Dependencies Guide
 
-This guide shows how to run the application locally without Docker, against hosted services, for a developer who knows the Compose dependencies and cannot run them.
+Run the application locally against hosted services, with no Docker. This path is for you if you know the Compose dependencies but cannot run them.
 
 ## Table of Contents
 
@@ -18,7 +18,7 @@ This guide shows how to run the application locally without Docker, against host
 ## Related Documents
 
 - [Installation][ref-doc-installation]: the Compose path, the alternative to this guide
-- [Dependencies][ref-doc-dependencies]: what the application needs from MongoDB and Redis, which the Prerequisites list, and from object storage and SES, which step 2 sets
+- [Dependencies][ref-doc-dependencies]: what the application needs from MongoDB and Redis (listed in the Prerequisites), from object storage, and from AWS SES (both set in step 2)
 - [Configuration Reference][ref-doc-reference-configuration]: every variable `.env` takes, the connection values of step 4 among them
 - [Production][ref-doc-production]: hosted dependencies on a deployed host
 
@@ -44,7 +44,10 @@ This guide shows how to run the application locally without Docker, against host
     pnpm generate:secret --direct-insert
     ```
 
-    Object storage and SES are required, so set the four required keys the script leaves empty (`STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY`, `AWS_SES_ACCESS_KEY_ID`, and `AWS_SES_SECRET_ACCESS_KEY`), and set `STORAGE_PUBLIC_BASE_URL`, `STORAGE_REGION`, and both bucket names to your own buckets: [Required: object storage and AWS SES][ref-doc-dependencies-aws].
+    Then fill in `.env` for your own accounts:
+
+    - Object storage is required: set `STORAGE_ACCESS_KEY_ID` and `STORAGE_SECRET_ACCESS_KEY`, which the script leaves empty, and set `STORAGE_PUBLIC_BASE_URL`, `STORAGE_REGION`, and both bucket names to your own buckets: [Required: object storage][ref-doc-dependencies-storage].
+    - AWS SES is required: set `AWS_SES_ACCESS_KEY_ID` and `AWS_SES_SECRET_ACCESS_KEY`, which the script leaves empty: [Required: AWS SES][ref-doc-dependencies-ses].
 
 3. Set the eviction policy of each Redis instance in its configuration or parameter group:
     - Queue instance: the `noeviction` policy, because the instance holds BullMQ jobs that must never be evicted. Keep persistence on.
@@ -60,7 +63,7 @@ This guide shows how to run the application locally without Docker, against host
     AUTH_JWT_REFRESH_TOKEN_JWKS_URI=https://<your host>/.well-known/refresh-jwks.json
     ```
 
-6. Push the schema, build the seeds, and seed the database. The `termPolicy` seed writes to the buckets, so set the storage keys and buckets of a real account: [Required: object storage and AWS SES][ref-doc-dependencies-aws].
+6. Push the schema, build the seeds, and seed the database. The `termPolicy` seed writes to the buckets, so set the storage keys and buckets of a real account: [Required: object storage][ref-doc-dependencies-storage].
 
     ```bash
     pnpm db:migrate
@@ -101,7 +104,8 @@ This guide shows how to run the application locally without Docker, against host
 [ref-doc-installation-check]: ../getting-started/installation.md#7-check-it-works
 [ref-doc-dependencies]: ../concepts/dependencies.md
 [ref-doc-dependencies-health]: ../concepts/dependencies.md#health-checks
-[ref-doc-dependencies-aws]: ../concepts/dependencies.md#required-object-storage-and-aws-ses
+[ref-doc-dependencies-storage]: ../concepts/dependencies.md#required-object-storage
+[ref-doc-dependencies-ses]: ../concepts/dependencies.md#required-aws-ses
 [ref-doc-reference-database-api-key]: ../reference/database.md#apikey
 [ref-doc-reference-configuration]: ../reference/configuration.md
 [ref-doc-production]: ../production.md

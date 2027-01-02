@@ -5,7 +5,7 @@ description: The log levels, output targets, fields of a log record, redacted ke
 
 # Logging Reference
 
-This page lists the facts of the log output, for a developer who looks up a log field, a redacted key, or an access-log exclusion.
+Look up a log field, a redacted key, or an access-log exclusion here.
 
 ## Table of Contents
 

@@ -5,7 +5,7 @@ description: The Prisma models and their collections, the composite types, and t
 
 # Database Reference
 
-This page lists the facts of the database, for a developer who looks up a model, a composite type, or a seeded value.
+Look up models, relations, composite types, enums, and the rows the seeds write and remove.
 
 ## Table of Contents
 
@@ -203,7 +203,7 @@ The table lists the enums of `prisma/schema.prisma` alphabetically with the mode
 | `user` | three users with a published password | three users with a random password |
 | `workspace` | one personal workspace per user | one personal workspace per user |
 | `commonPassword` | the common-password list | the common-password list |
-| `templateEmailNotification` | SES email templates, no database row | the same |
+| `templateEmailNotification` | AWS SES email templates, no database row | the same |
 
 `pnpm migration:seed` runs the first nine seeds in the order `apiKey`, `country`, `featureFlag`, `role`, `policy`, `termPolicy`, `user`, `workspace`, `commonPassword`. `templateEmailNotification` runs by its own command ([Seed Guide][ref-doc-guide-seed]).
 

@@ -5,7 +5,7 @@ description: The query parameters, limits, metadata fields, service methods, fil
 
 # Pagination Reference
 
-This page lists the facts of the pagination kit in `src/common/pagination/`, for a developer who looks up a query parameter, a limit, a metadata field, or a kit method.
+The query parameters, limits, metadata fields, and methods of the pagination kit in `src/common/pagination/`.
 
 ## Table of Contents
 

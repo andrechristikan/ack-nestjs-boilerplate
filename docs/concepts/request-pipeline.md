@@ -5,7 +5,7 @@ description: How an HTTP request travels from the middleware chain through guard
 
 # Request Pipeline
 
-This page explains the path every HTTP request takes and where each kit component sits on it, for a developer who adds a route or a middleware.
+Every HTTP request walks the same stages, and each kit component has its own place among them. Find that place here before you add a route or a middleware.
 
 ## Table of Contents
 
@@ -53,8 +53,8 @@ flowchart TB
 
 - A request passes through six stages in NestJS's fixed order: middleware, guards, interceptors on the way in, pipes, the handler, and interceptors on the way out.
 - A stage that throws hands the error to the exception filters, which build the error envelope.
-- The kit registers its own components once, so a route that adds nothing still gets the request id, the security headers, the per-IP rate limit, the validation, the timeout, and the error envelope.
-- A route opts in to the rest: guards through its `*Protected` decorators, a per-route or per-user limit through `@RequestThrottleProtected`, and the success envelope through `@Response` or `@ResponsePagination`. `@ResponseFile` answers the file bytes with no envelope.
+- The kit registers its own components once, so your route gets the request id, the security headers, the per-IP rate limit, the validation, the timeout, and the error envelope even when it adds nothing.
+- Your route opts in to the rest: guards through its `*Protected` decorators, a per-route or per-user limit through `@RequestThrottleProtected`, and the success envelope through `@Response` or `@ResponsePagination`. `@ResponseFile` answers the file bytes with no envelope.
 
 ## Middleware chain
 
@@ -78,7 +78,7 @@ consumer
 
 - Two middlewares run before the chain and are mounted by global modules: `ClsMiddleware`, which `RequestModule` mounts through `ClsModule.forRoot` and which opens the request store, and then the HTTP middleware of `nestjs-pino`. The store therefore exists for the access log line and when the first chain middleware writes to it.
 - `WorkspaceModule` mounts one more middleware, `WorkspaceIdMiddleware`, on every route from its own `configure`. NestJS registers the middleware of global modules first and then the other modules by distance from the root, so it runs after the whole chain, never inside it. It copies the `x-workspace-id` header into the request store and validates nothing: the workspace guard resolves the id later.
-- A middleware every route needs joins the array in `RequestMiddlewareModule` at the position its reads and writes require. A middleware one feature needs is mounted by that feature's module in its own `configure`, as `WorkspaceIdMiddleware` is.
+- A middleware you need on every route joins the array in `RequestMiddlewareModule` at the position its reads and writes require. A middleware one feature needs is mounted by that feature's module in its own `configure`, as `WorkspaceIdMiddleware` is.
 - The request id comes first, so every log line and error response of the request carries it.
 - The body parser comes last, so the other middlewares of the chain have run when it refuses a body. The refusal (413, 415, or 422) carries the CORS headers, the Helmet headers, `x-response-time`, and the version of its URL, and its message follows `x-custom-lang`.
 - `x-response-time` therefore counts the time spent reading the body. The CORS middleware answers a preflight that passes the origin check with 204 before any body is parsed.
@@ -187,7 +187,7 @@ Four exception filters are registered as `APP_FILTER` providers in `src/app/app.
 
 - The kit's middleware write the request id, the correlation id, the request log (user agent, IP address, and geo-location, resolved once), the resolved language, and the resolved API version.
 - `WorkspaceIdMiddleware` writes the raw `x-workspace-id` header, which the workspace guard reads.
-- The JWT guards write the acting user id, which the per-user limiter, the feature flag guard, the audit stamping of the database client, and the logger read.
+- The JWT guards write the acting user id, which the per-user limiter, the feature-flag guard, the audit stamping of the database client, and the logger read.
 - Each feature module owns its own context: its guard or middleware translates a credential or header into a typed context under a store key the module declares.
 - A parameter decorator such as `@RequestContext()` or `@AuthJwtAccessContext()` reads the store for the handler. The controller passes the contexts down to the use case and its services as typed parameters. A repository receives what it needs as method parameters.
 - A job runs outside any request, so no store is active in a worker. A value a job needs crosses the boundary as data on its payload.

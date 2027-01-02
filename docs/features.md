@@ -5,7 +5,7 @@ description: Every feature of the boilerplate in a few sentences, grouped by dom
 
 # Features
 
-This page explains what ACK NestJs Boilerplate gives a project and where each feature is documented, for a developer who decides whether to start from it or looks for the pages of a feature.
+Here is what ACK NestJs Boilerplate gives your project, and where each feature is documented. Read it while you decide whether to start from the boilerplate, or when you need the pages of a feature.
 
 ## Table of Contents
 
@@ -139,7 +139,7 @@ Notifications and email:
 
 - A notification has a kind, such as `forgotPassword`, and a type: `userActivity`, `securityAlert`, `transactional`, or `marketing`. It goes out over the channels `email`, `push`, `sms`, `inApp`, and `silent`, filtered by each user's settings per type and channel where the contract lets the user switch the pair.
 - The in-app list holds every notification of a type the user has not disabled for `inApp`, a notification with a `silent` delivery included. The `silent` channel delivers nothing outside the application.
-- Email uses SES templates and push uses Firebase. `sms` is a channel whose adapter is a stub with no provider: it logs and sends nothing.
+- Email uses AWS SES templates and push uses Firebase. `sms` is a channel whose adapter is a stub with no provider: it logs and sends nothing.
 - A notification is an outbox row written with the action that causes it, and BullMQ jobs deliver it step by step so a retry skips finished steps.
 - Needed when a user must hear about an event by email, push, or inside the app.
 - Pages: [Notification][ref-doc-concept-notification], [Notification Guide][ref-doc-guide-notification], [Email Template Guide][ref-doc-guide-email-template], [Notification Reference][ref-doc-reference-notification].

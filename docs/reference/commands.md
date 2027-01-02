@@ -5,7 +5,7 @@ description: Every pnpm script in package.json, every seed command, and the Dock
 
 # Commands Reference
 
-This page lists every `pnpm` script, seed command, and Docker Compose command of the repository, for a developer who looks up what a command runs.
+Every `pnpm` script, seed command, and Docker Compose command in the repository, and what each one runs.
 
 ## Table of Contents
 
@@ -94,7 +94,7 @@ The lifecycle scripts run on their own, so each sits in the row of the command t
 ## Seed commands
 
 - `pnpm migration <command> --type seed` runs one seed.
-- `pnpm migration <command> --type remove` empties the collections of that seed, rows the seed did not write included. For `templateEmailNotification` it deletes the email templates from SES.
+- `pnpm migration <command> --type remove` empties the collections of that seed, rows the seed did not write included. For `templateEmailNotification` it deletes the email templates from AWS SES.
 - The commands: `apiKey`, `commonPassword`, `country`, `featureFlag`, `policy`, `role`, `templateEmailNotification`, `termPolicy`, `user`, `workspace`.
 - `templateEmailNotification` sits outside `pnpm migration:seed` and `pnpm migration:remove`. It upserts every Handlebars email template in SES, so `--type seed` alone syncs a changed template. It sends one SES request per second: about 20 seconds when SES holds the 22 templates, about 45 seconds when it holds none. It runs on an SES setup key pair passed to the one-off seed container: [Setup keys for the seeds][ref-doc-production-setup-keys].
 - The `termPolicy` seed writes to both storage buckets with the runtime storage keys.

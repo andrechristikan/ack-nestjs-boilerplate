@@ -5,7 +5,7 @@ description: How to deploy interchangeable apis instances in Docker with your ow
 
 # Production
 
-This page shows how to deploy the application and lists the values a deployed environment sets, for a developer who runs it on one or several hosts.
+Deploy the application on one host or several, and set the values each deployed environment needs. It helps to be comfortable with Docker first.
 
 ## Table of Contents
 
@@ -68,7 +68,7 @@ The two ways differ as follows:
 | Failure domain | Each dependency fails apart from the `apis` hosts | One host holds `apis`, MongoDB, both Redis instances, the JWKS server, BullBoard, and the optional `vault` profile |
 | Scaling `apis` | Instances on any number of hosts behind a load balancer | Containers of the same image on that host, joined to `app-network` |
 | MongoDB and Redis backups and upgrades | The provider's, or yours on the hosts you run | The `mongo_data` and `redis_queue_data` volumes are yours to back up, and an upgrade changes the pinned image tags |
-| What is exposed | What the dependencies publish, reached from the application hosts over the network, with the TLS that the [TLS Guide][ref-doc-guide-tls] gives | `127.0.0.1:3000` and `127.0.0.1:3010`, which the operator's TLS proxy serves over HTTPS |
+| What is exposed | What the dependencies publish, reached from the application hosts over the network, with the TLS that the [TLS Guide][ref-doc-guide-tls] gives | `127.0.0.1:3000` and `127.0.0.1:3010`, which your TLS proxy serves over HTTPS |
 | Setup effort | Provision and secure the dependencies, publish the JWKS files, then start the application | Write the Compose variable file, then one Compose command starts the dependencies and the application |
 
 Run your own dependencies on separate hosts; the single host fits a first or small deployment that has none yet.
@@ -130,7 +130,7 @@ One script writes the first three. Run it once per environment before the first 
 
 ## Variables set by hand
 
-The script leaves these for the operator. The list holds the variables every deployment sets. The integration variables are in [Cloud setup](#cloud-setup) (the storage and SES settings, buckets, and the sender addresses) and [Observability](#observability) (`SENTRY_*` and `LOGGER_*`), and every other key is in the [Configuration Reference][ref-doc-reference-configuration].
+The script leaves these for you to set. The list holds the variables every deployment sets. The integration variables are in [Cloud setup](#cloud-setup) (the storage and AWS SES settings, buckets, and the sender addresses) and [Observability](#observability) (`SENTRY_*` and `LOGGER_*`), and every other key is in the [Configuration Reference][ref-doc-reference-configuration].
 
 - `APP_ENV`: `production`, `staging`, or `development`.
 - `APP_HTTP_HOST`: `0.0.0.0` in a container. With `localhost` the application listens on the container's loopback and the published port resets connections.
@@ -180,7 +180,7 @@ docker build -f ci/dockerfile -t ack-nestjs-boilerplate-api .
 
 `ci/dockerfile` has four stages:
 
-- `base` starts from the Node.js 26.13.x+ alpine image and enables corepack, so pnpm comes from `packageManager`.
+- `base` starts from the Node.js 26 alpine image and enables corepack, so pnpm comes from `packageManager`.
 - `builder` installs dependencies with `--frozen-lockfile`, runs `pnpm generate`, then `pnpm build`, whose closing `pnpm typecheck` is the only type check. It then runs `chmod -R a+rX dist prisma package.json`, so `apis` and `migrate`, which run as the host owner of `.env`, read every file whatever mode the checkout gave it.
 - `migrate` extends `builder` and runs `prisma db push --skip-generate` through `node`, with no data-loss flag. Build it with `--target migrate`.
 - `main` starts from `base`, sets `NODE_ENV=production`, installs production dependencies only, copies `dist/` and `package.json`, creates the user `ec2-user`, and starts as it.
@@ -190,7 +190,7 @@ Facts about the image:
 - It starts as `ec2-user`, a non-root user, with `node dist/main.js`. No `pnpm` or init wrapper runs.
 - `/app` is root-owned, and what the application reads there (`dist/`, `package.json`, `node_modules/`) is world-readable. `ci/docker-compose.yml` and `release.yml` start the container as the host owner of `.env`, which replaces the `ec2-user` default.
 - Both `pnpm install` steps keep the pnpm store and cache in BuildKit cache mounts, out of the image.
-- The workflows run Node.js `lts/*`, the root `dockerfile` floats on `node:lts-alpine`, and `ci/dockerfile` names one exact Node.js alpine tag from the 26.13.x+ line, which Dependabot bumps within the major. CI follows the LTS line, so CI reaches the next LTS before the `ci/` image does.
+- The workflows run Node.js `lts/*`, the root `dockerfile` floats on `node:lts-alpine`, and `ci/dockerfile` names one exact Node.js 26 alpine tag, which Dependabot bumps within the major. CI follows the LTS line, so CI reaches the next LTS before the `ci/` image does.
 - It exposes port 3000, and its health check calls `http://127.0.0.1:3000/api/public/hello`.
 - It carries no `keys/`. The build creates an empty `.env`.
 - It lacks the Prisma CLI and the Nest CLI, so the schema push runs from the `migrate` image.
@@ -236,7 +236,7 @@ The application runs in Docker in both ways below. They differ in where MongoDB,
 
 ### Docker
 
-MongoDB, two Redis instances, and a JWKS host run on their own hosts, managed or self-run. This way states what the application needs from them and starts the application container on one or several hosts. It covers neither how to run nor how to size those services.
+MongoDB, two Redis instances, and a JWKS host run on their own hosts, managed or self-run. Here you find what the application needs from them, and how to start the application container on one or several hosts. How to run and size those services is up to you and not covered here.
 
 | Service | Variable | Expected form |
 | --- | --- | --- |
@@ -340,9 +340,9 @@ Steps:
 - Passwords from `.env.docker` for the MongoDB root and application accounts, both Redis instances, and the BullBoard login, which Compose refuses to start without.
 - MongoDB with `--keyFile` (`keys/mongo-keyfile`) and `--auth`.
 
-The operator adds what [Production recommendations](#production-recommendations) lists: the TLS proxy with its certificates and the firewall with HTTPS and SSH to the host, HTTP only for an ACME HTTP-01 challenge or a redirect when the proxy uses one, and the published dependency ports for the allowed client addresses only ([TLS Guide][ref-doc-guide-tls]), backups of the volumes `mongo_data` and `redis_queue_data`, and OS and Docker updates.
+You add what [Production recommendations](#production-recommendations) lists: the TLS proxy with its certificates and the firewall with HTTPS and SSH to the host, HTTP only for an ACME HTTP-01 challenge or a redirect when the proxy uses one, and the published dependency ports for the allowed client addresses only ([TLS Guide][ref-doc-guide-tls]), backups of the volumes `mongo_data` and `redis_queue_data`, and OS and Docker updates.
 
-The traffic inside `app-network` is plain and never leaves the host. The Compose files ship static service credentials, an optional Vault profile, and logs on standard output. Short-lived credentials, a mandatory secret manager, log shipping, and log rotation are the deployment's.
+The traffic inside `app-network` is plain and never leaves the host. The Compose files ship static service credentials, an optional Vault profile, and logs on standard output. Short-lived credentials, a mandatory secret manager, log shipping, and log rotation are yours to add.
 
 ## CI/CD
 
@@ -376,7 +376,7 @@ flowchart TB
     6. Prune unused images older than 24 hours.
 - The job waits for the SSM invocation and fails unless it ends in `Success`.
 - A release that fails before the old container is removed, at an image pull or at `migrate`, leaves that container in place. A release that fails after the removal leaves no new container or one that does not answer, and reverting the change in the repository and running the release again restores a working one.
-- The workflow deploys to one instance per environment: `EC2_INSTANCE_ID` names it, and the job polls that one invocation. Releasing a second instance is the deployment's change to the `deploy` job, which sends the same command list to each instance. Each instance holds its own `.env` and `app-network`. Several instances of one environment share one set of dependencies, so every instance's `.env` points at the same MongoDB and Redis.
+- The workflow deploys to one instance per environment: `EC2_INSTANCE_ID` names it, and the job polls that one invocation. To release a second instance, change the `deploy` job so it sends the same command list to each instance. Each instance holds its own `.env` and `app-network`. Several instances of one environment share one set of dependencies, so every instance's `.env` points at the same MongoDB and Redis.
 
 ### GitHub variables and secret
 
@@ -438,7 +438,7 @@ Another CI system needs these steps:
 
 ## Production recommendations
 
-A production deployment applies these:
+Apply these to your production deployment:
 
 - TLS on client traffic at a proxy and on every dependency connection that crosses a network (your own dependencies, and a local client to the Compose dependencies), while `apis` and the Compose dependencies stay plain on `app-network`: [TLS Guide][ref-doc-guide-tls].
 - Vault as a network service when env files are kept in Vault: [Vault as a network service][ref-doc-vault-network].
@@ -726,7 +726,7 @@ The identity behind `STORAGE_ACCESS_KEY_ID` holds the S3 actions below, and the 
 - Sentry starts only when `SENTRY_DSN` is set. `SENTRY_TRACES_SAMPLE_RATE` and `SENTRY_PROFILE_SESSION_SAMPLE_RATE` set the sampling, from 0 to 1.
 - In production Sentry Logs receive `warn`, `error`, and `fatal` only. Every other environment sends every level.
 - Set `LOGGER_PRETTY_ENABLED` and `LOGGER_FILE_ENABLED` to `false` for JSON logs on standard output.
-- The containers log to standard output through Docker's log driver, and log shipping and log rotation are the deployment's.
+- The containers log to standard output through Docker's log driver, and log shipping and log rotation are yours to set up.
 - Swagger is off in production.
 - With `LOGGER_ACCESS_LOG_ENABLED=true`, the access log records the client IP and user agent of each request, so the log sink restricts who reads the logs and how long it keeps them ([Personal][ref-doc-reference-sensitive-data-personal]).
 - A failure while the application starts, such as an invalid `.env` value or an unreachable MongoDB, logs one `FATAL [Bootstrap]` line, reports to Sentry when `SENTRY_DSN` is set, and ends the process with exit code 1.

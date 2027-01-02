@@ -5,7 +5,7 @@ description: Add a presigned upload, a CSV import through it, a CSV export job, 
 
 # File Upload Guide
 
-This guide shows how to accept a file through a presigned upload, import a CSV through it, export a CSV as a job, and remove a stored object, for a developer who adds one of these flows to a feature module.
+Accept a file through a presigned upload, import a CSV through it, export a CSV as a job, or remove a stored object in your feature module. Before you begin, it pays to know how a presigned upload and its confirm fit together.
 
 ## Table of Contents
 
@@ -33,8 +33,8 @@ This guide shows how to accept a file through a presigned upload, import a CSV t
 ## Prerequisites
 
 - The feature module exists ([Module Guide][ref-doc-guide-module]).
-- The reference implementations are `UserProfileService` for a presigned upload, `UserImportService` for a CSV import, `UserExportByAdminUseCase` and `UserProcessExportByAdminUseCase` for a CSV export, and `UserDeletePhotoProfileUseCase` for a removal, all in `src/modules/user/`.
-- For a presigned upload, an import, or an export, the storage environment variables hold the values of two real S3-compatible buckets: the application answers 503 on a storage call until the buckets are reachable ([Dependencies][ref-doc-dependencies-storage]).
+- Keep the reference implementations open: `UserProfileService` for a presigned upload, `UserImportService` for a CSV import, `UserExportByAdminUseCase` and `UserProcessExportByAdminUseCase` for a CSV export, and `UserDeletePhotoProfileUseCase` for a removal, all in `src/modules/user/`.
+- For a presigned upload, an import, or an export, set the storage environment variables to two real buckets on AWS S3, Cloudflare R2, or another S3-compatible provider: the application answers 503 on a storage call until the buckets are reachable ([Dependencies][ref-doc-dependencies-storage]).
 - For a stored object, the module's queue class builds the delete effect and its processor deletes the object: `UserQueue.deletePhotoEffect` and the `deletePhoto` job ([Queue Guide][ref-doc-guide-queue]).
 - The uploadable extension is a member of a per-kind enum that `EnumFileExtension` spreads (`src/common/file/enums/file.enum.ts`), such as `EnumFileExtensionImage` or `EnumFileExtensionDocument`. A new extension adds its member there, its media type to `EnumFileMediaType`, and its row to `FileExtensionContract` (`src/common/file/contracts/file.extension.contract.ts`). The row lists the signatures `file-type` reports for it, with `isText` true for a text type. A text extension's `signatures` is an empty list, because a text body is checked as UTF-8 and sniffs no type.
 
@@ -487,7 +487,7 @@ A small export a route answers inline returns an `IResponseFileReturn` under `@R
 [ref-doc-concept-file-upload]: ../concepts/file-upload.md
 [ref-doc-reference-file-upload]: ../reference/file-upload.md
 [ref-doc-reference-activity-log]: ../reference/activity-log.md
-[ref-doc-dependencies-storage]: ../concepts/dependencies.md#required-object-storage-and-aws-ses
+[ref-doc-dependencies-storage]: ../concepts/dependencies.md#required-object-storage
 [ref-doc-concept-notification]: ../concepts/notification.md
 [ref-doc-production-s3]: ../production.md#s3-buckets
 [ref-doc-reference-database-user]: ../reference/database.md#user

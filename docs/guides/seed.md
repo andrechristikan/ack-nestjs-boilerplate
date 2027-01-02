@@ -5,7 +5,7 @@ description: Push the schema, run the seeds, reset a local database, add a seed,
 
 # Seed Guide
 
-This guide shows how to push the Prisma schema to MongoDB and manage the seeds that write the reference rows, for a developer who works against a local database.
+Push the Prisma schema to MongoDB and manage the seeds that write the reference rows. The steps here are written for your local database.
 
 ## Table of Contents
 
@@ -37,7 +37,7 @@ This guide shows how to push the Prisma schema to MongoDB and manage the seeds t
 
 ## Steps
 
-Each task below is its own numbered list. Run the first task once on a fresh database, then any other task on its own.
+Run the first task once on a fresh database. After that, pick whichever other task you need and run it on its own.
 
 ### Seed a database
 
@@ -73,7 +73,7 @@ Each task below is its own numbered list. Run the first task once on a fresh dat
 
     The commands are `apiKey`, `commonPassword`, `country`, `featureFlag`, `policy`, `role`, `templateEmailNotification`, `termPolicy`, `user`, and `workspace`.
 
-2. For `templateEmailNotification`, use SES setup keys passed to the one-off container with `--env-file` ([Setup keys for the seeds][ref-doc-production-setup-keys]).
+2. For `templateEmailNotification`, use AWS SES setup keys passed to the one-off container with `--env-file` ([Setup keys for the seeds][ref-doc-production-setup-keys]).
     - The `termPolicy` seed writes each body to the private bucket, copies it to the public bucket, and deletes the private copy, so it needs the runtime storage permissions on both buckets and no setup key.
     - `templateEmailNotification` always runs against SES. The setup file holds `AWS_SES_ACCESS_KEY_ID` and `AWS_SES_SECRET_ACCESS_KEY`. A random value in each required SES key boots the application and fails the seed.
 

@@ -5,7 +5,7 @@ description: How the source tree, layers, import levels, modules, and entry poin
 
 # Architecture
 
-This page explains how the application is organized, for a developer who reads the code or adds a module.
+The application is organized as layers inside feature modules, with import levels between them. Get to know this shape before you read the code or add a module.
 
 ## Table of Contents
 
@@ -24,7 +24,7 @@ This page explains how the application is organized, for a developer who reads t
 
 - [Features][ref-doc-features]: the feature summary behind the modules listed here
 - [Configuration][ref-doc-concept-configuration]: how `src/configs/` and `AppEnvSchema` work
-- [Dependencies][ref-doc-dependencies]: MongoDB, Redis, object storage, SES, and the optional adapters
+- [Dependencies][ref-doc-dependencies]: MongoDB, Redis, object storage, AWS SES, and the optional adapters
 - [Production][ref-doc-production]: running several instances of the application
 - [AI Harness][ref-doc-ai-harness]: the rules that keep the layers and levels
 

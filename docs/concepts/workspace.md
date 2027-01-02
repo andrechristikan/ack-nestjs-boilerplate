@@ -5,7 +5,7 @@ description: How a workspace scopes a request, who may do what inside it, and ho
 
 # Workspace
 
-This page explains the `workspace` module, for a developer who changes how a request is scoped to a workspace, how members join and leave, or how a workspace is deleted.
+The `workspace` module decides how a request is scoped to a workspace, how members join and leave, and how a workspace is deleted. Read on before you change any of the three.
 
 ## Table of Contents
 
@@ -99,7 +99,7 @@ if (isRoleChecked && !hasRole) {
 return { workspaceId, workspace, workspaceMember };
 ```
 
-This request reads the current workspace of the seeded account with the seeded default API key ([apiKey][ref-doc-reference-database-api-key]). The access token comes from the credential login, and the workspace id from the workspace list:
+To try it, read the current workspace of the seeded account with the seeded default API key ([apiKey][ref-doc-reference-database-api-key]). Take the access token from the credential login, and the workspace id from the workspace list:
 
 ```bash
 curl -s 'http://localhost:3000/api/v1/user/workspace/get' \
@@ -259,7 +259,7 @@ Member rows stay. A deleted workspace answers `WorkspaceNotFoundException` to th
 [ref-doc-concept-notification-email]: notification.md#email-channel
 [ref-doc-concept-database]: database.md
 [ref-doc-concept-database-generated]: database.md#generated-unique-values
-[ref-doc-concept-dependencies]: dependencies.md#required-object-storage-and-aws-ses
+[ref-doc-concept-dependencies]: dependencies.md#required-aws-ses
 [ref-doc-guide-route-protection]: ../guides/route-protection.md
 [ref-doc-reference-decorators-and-guards]: ../reference/decorators-and-guards.md
 [ref-doc-reference-decorators-and-guards-workspace]: ../reference/decorators-and-guards.md#workspaceprotectedroles

@@ -5,7 +5,7 @@ description: Every queue with its jobs, job id patterns, job options, processors
 
 # Queue Reference
 
-This page lists the facts of the queues, for a developer who looks up a job, its id, or its options.
+Every queue with its jobs, ids, and options, in one place.
 
 ## Table of Contents
 

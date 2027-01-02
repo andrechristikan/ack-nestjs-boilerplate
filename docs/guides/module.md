@@ -5,7 +5,7 @@ description: Create a feature module from its status-code block and model to its
 
 # Module Guide
 
-This guide shows how to add a feature module under `src/modules/`, for a developer who builds a new domain. It uses `src/modules/device/` as the reference.
+Add a feature module under `src/modules/` for a new domain, with `src/modules/device/` as your reference. It helps to know the layers and the import levels before you start.
 
 ## Table of Contents
 
@@ -29,8 +29,8 @@ This guide shows how to add a feature module under `src/modules/`, for a develop
 ## Prerequisites
 
 - The application and the Compose dependencies run ([Installation][ref-doc-installation]).
-- The module is one domain. What it does together with another module is a use case's sequence, never a call from one module's service to another's.
-- The scopes it serves are known: `admin`, `public`, `shared`, `system`, `user`.
+- Your module is one domain. What it does together with another module is a use case's sequence, never a call from one module's service to another's.
+- You know which scopes it serves: `admin`, `public`, `shared`, `system`, `user`.
 - Every file name is the module name, an optional noun or action, and the role, such as `device.service.ts` and `device.refresh.request.dto.ts`, with at most four dot-separated parts. Every class is prefixed with the module name.
 
 ## Steps
@@ -70,6 +70,7 @@ This guide shows how to add a feature module under `src/modules/`, for a develop
 
       @@unique(fields: [fingerprint])
       @@index(fields: [createdAt(sort: Desc)])
+      @@index(fields: [platform])
       @@map("Devices")
     }
     ```

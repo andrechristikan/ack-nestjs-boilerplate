@@ -39,9 +39,13 @@ Prose writes one term per concept, the Write column. A code name in backticks ke
 | the work a write causes outside its transaction | side effect, written as an outbox row | outbox entry, outbox record |
 | MongoDB, the two Redis instances, the JWKS server, and BullBoard in the `deps` profile | the Compose dependencies | the Docker dependencies |
 | the root Compose file, which runs the dependencies and the application on a developer's machine | the file: `docker-compose.yml`, "the root `docker-compose.yml`" where the text also covers `ci/docker-compose.yml`; what it runs: a service by name, "the Compose dependencies", or "the application and the Compose dependencies" | local Compose, local Compose file, local stack |
+| the two S3-compatible buckets, on any provider | object storage, storage | a provider's name (AWS S3, Cloudflare R2), unless the sentence is about the provider, such as one naming which providers work |
+| the email service | AWS SES where a page introduces it, SES after | SES alone, at a page's first mention |
 | the UI at `/docs`; the JSON it renders | Swagger; the OpenAPI document | Swagger document; the spec, for the OpenAPI document |
 | multi-factor authentication | MFA | 2FA, two-factor |
 
 A two-word term is open as a noun (term policy, feature flag, activity log, use case, join request, side effect) and hyphenated as a modifier before a noun (the term-policy gate, the feature-flag guard, an activity-log entry, the use-case module, a join-request status).
+
+Storage and SES are two dependencies, each introduced in its own bullet and section. A sentence true of both, such as one on their credential keys, may name both.
 
 A link names a page by its title (`Status Codes Reference`) and a section by its heading; `docs/readme.md` names each page by its topic alone under its folder heading.

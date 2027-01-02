@@ -5,7 +5,7 @@ description: Document a route with @Doc, publish the errors a decorator raises, 
 
 # API Documentation Guide
 
-This guide shows how to document a route, publish the errors of a decorator, describe a schema field, and read the generated OpenAPI document, for a developer who adds a route or a decorator.
+Document your new route or decorator: publish its errors, describe its schema fields, and read the generated OpenAPI document. A route with its zod schemas already bound is the easiest place to begin.
 
 ## Table of Contents
 
@@ -118,7 +118,7 @@ This guide shows how to document a route, publish the errors of a decorator, des
 
 ## Check the result
 
-1. Start the API outside production, where `APP_ENV` is not `production`:
+1. Start the application outside production, where `APP_ENV` is not `production`:
 
     ```bash
     pnpm start:dev
@@ -132,7 +132,7 @@ This guide shows how to document a route, publish the errors of a decorator, des
     curl http://localhost:3000/docs/json
     ```
 
-5. Read the file the boot wrote, `generated/swagger.json`. Each start outside production rewrites it, so a tool that needs the document boots the API once and reads the file.
+5. Read the file the boot wrote, `generated/swagger.json`. Each start outside production rewrites it, so a tool that needs the document boots the application once and reads the file.
 
 With `APP_ENV` set to `production`, Swagger and `/docs/json` are not served and the boot writes no `generated/swagger.json`, while a file from an earlier boot stays.
 

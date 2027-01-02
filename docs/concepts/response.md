@@ -5,7 +5,7 @@ description: How the response interceptors validate a handler's result against i
 
 # Response
 
-This page explains how a handler's return value becomes the response, for a developer who adds a route or reads what a client receives.
+A response interceptor turns what your handler returns into an envelope or a file download. Open this page when you add a route or trace what a client receives.
 
 ## Table of Contents
 
@@ -27,11 +27,11 @@ This page explains how a handler's return value becomes the response, for a deve
 
 ## Overview
 
-The diagram shows how an interceptor turns a use case result into an envelope or a file.
+The diagram shows how an interceptor turns a use-case result into an envelope or a file.
 
 ```mermaid
 flowchart TB
-    UC["Use case result<br/>IResponseReturn,<br/>IResponsePaginationReturn,<br/>IResponseFileReturn"] --> INT["ResponseInterceptor<br/>ResponsePaginationInterceptor"]
+    UC["Use-case result<br/>IResponseReturn,<br/>IResponsePaginationReturn,<br/>IResponseFileReturn"] --> INT["ResponseInterceptor<br/>ResponsePaginationInterceptor"]
     UC --> FileNode["ResponseFileInterceptor"]
     INT --> SCHEMA["Route response schema<br/>validate and strip"]
     SCHEMA -->|issues| ERR["ResponseSerializationException<br/>500"]
@@ -50,7 +50,7 @@ flowchart TB
 
 ## Response schemas and fail-closed strip
 
-A route declares the shape of its payload on the decorator, and the interceptor validates the payload against it before the response leaves.
+You declare the shape of a route's payload on its decorator, and the interceptor validates the payload against it before the response leaves.
 
 - Every response schema is a `z.object`, so a key the schema does not declare is stripped. A column added to a database model stays out of the response until a schema declares it. The request schema is the strict mirror: a caller is told about a key it sends in error, while a response strips because the caller sent nothing to correct.
 - A field is hidden by leaving it out. A schema that shows a field on one route builds from the shared one with `.extend()`, and one that drops a field derives with `.omit()`. There is no exclusion decorator.

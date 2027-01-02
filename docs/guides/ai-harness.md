@@ -5,7 +5,7 @@ description: Adapting the AI harness in .claude/ after a fork.
 
 # AI Harness Guide
 
-This guide shows how to adapt the AI harness after a fork, for a contributor who maintains it in a project built from this boilerplate.
+Make the AI harness your own after a fork. It helps to know the flow from design to pull request first.
 
 ## Table of Contents
 

@@ -5,7 +5,7 @@ description: Build an offset or cursor list route end to end, from the sort pres
 
 # Pagination Guide
 
-This guide shows how to add a list route that pages by offset or by cursor, for a developer who adds a list to a feature module.
+Add a list route to your feature module, paged by cursor or by offset. Check which scope the route lives under first, because the scope picks the strategy.
 
 ## Table of Contents
 
@@ -34,7 +34,7 @@ This guide shows how to add a list route that pages by offset or by cursor, for 
 
 ## Steps
 
-The first task builds a cursor route end to end, the cursor list of roles for the system scope. The second lists the changes for an offset route.
+Start with the first task, which builds a cursor route end to end: the cursor list of roles for the system scope. The second shows what you change for an offset route.
 
 ### Add a cursor list route
 
@@ -224,7 +224,7 @@ The first task builds a cursor route end to end, the cursor list of roles for th
 
 ### Add an offset list route
 
-An offset route under `/admin` follows the ten steps of the cursor route with these changes, each named by the step it edits:
+For an offset route under `/admin`, follow the ten steps of the cursor route with these changes, each named by the step it edits:
 
 1. Step 2: leave the cursor scope out of the constants file. The presets may sort a mutable field.
 2. Step 3: extend `PaginationOffsetQuerySchema` in the list schema. It carries `page`, `perPage`, and `search` and has no `cursor` (`src/modules/role/dtos/request/role.admin-list.request.dto.ts`).

@@ -5,7 +5,7 @@ description: Gate a route behind a feature flag, read a sub-key in a service, an
 
 # Feature Flag Guide
 
-This guide shows how to gate a route or a sub-feature behind a flag and how to add a flag, for a developer who knows how a flag is evaluated.
+Put a route or a sub-feature behind a flag, or add a flag of your own. The steps assume you already know how a flag is evaluated.
 
 ## Table of Contents
 

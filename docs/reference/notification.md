@@ -5,7 +5,7 @@ description: The notification types, priorities, channels, and kinds, the email 
 
 # Notification Reference
 
-This page lists the facts of the notification module, for a developer who looks up a kind, a template placeholder, a setting, a job step, a push result code, or a job payload.
+The notification module's kinds, template placeholders, user settings, job steps, push result codes, and job payloads.
 
 ## Table of Contents
 
@@ -26,7 +26,7 @@ This page lists the facts of the notification module, for a developer who looks 
 
 - [Notification][ref-doc-concept-notification]: how a kind listed here becomes a recipient, a row, and a send
 - [Notification Guide][ref-doc-guide-notification]: the steps that add a row to Kinds
-- [Email Template Guide][ref-doc-guide-email-template]: the steps that edit a template listed under Email templates and sync it to SES
+- [Email Template Guide][ref-doc-guide-email-template]: the steps that edit a template listed under Email templates and sync it to AWS SES
 - [Queue Reference][ref-doc-reference-queue]: the queues, jobs, job ids, and priorities that carry each kind
 - [Configuration Reference][ref-doc-reference-configuration-notification]: the `notification` and `email` keys behind the settings named here
 - [Pagination][ref-doc-concept-pagination]: the cursor paging that the settings list follows

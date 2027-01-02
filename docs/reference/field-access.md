@@ -5,7 +5,7 @@ description: Per resource, which fields each audience reads and writes, the resp
 
 # Field Access Reference
 
-This page lists, for each resource whose read or write differs by audience, the fields each audience gets, for a developer who looks up what a caller sees and what a caller may change.
+What each audience sees and may change, for every resource where reading or writing differs by audience.
 
 ## Table of Contents
 

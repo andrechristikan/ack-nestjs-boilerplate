@@ -5,7 +5,7 @@ description: Clone the repository, start the Compose dependencies, seed the data
 
 # Installation
 
-This tutorial takes a newcomer from a fresh clone to a running application on a local machine, with the Compose dependencies in Docker.
+Take a fresh clone all the way to a running application on your own machine, with Docker looking after the Compose dependencies.
 
 ## Table of Contents
 
@@ -35,7 +35,8 @@ This tutorial takes a newcomer from a fresh clone to a running application on a 
 - [Git][ref-git] 2.39.x+.
 - [Docker][ref-docker] 28.5.x+ with Docker Compose 2.40.x+.
 - [curl][ref-curl] and a POSIX shell (macOS, Linux, or WSL): the steps use `touch` and `curl`.
-- Two S3-compatible buckets and an AWS account for SES, because the `termPolicy` seed of step 5 writes to the buckets and email goes through SES. A bucket name is global on AWS S3, so the names in `.env.example` are taken: name your own. Also an SES identity for the two sender addresses, and IAM keys with the policies of [Cloud setup][ref-doc-production-cloud-setup]: [Object storage][ref-doc-production-object-storage], [S3 buckets][ref-doc-production-s3], [SES identity and templates][ref-doc-production-ses], and [Runtime IAM policies][ref-doc-production-iam].
+- Object storage: two S3-compatible buckets on AWS S3, Cloudflare R2, or another S3-compatible provider, because the `termPolicy` seed of step 5 writes to them. A bucket name is global on AWS S3, so the names in `.env.example` are taken: name your own. Also IAM keys with the storage policies of [Cloud setup][ref-doc-production-cloud-setup]: [Object storage][ref-doc-production-object-storage], [S3 buckets][ref-doc-production-s3], and [Runtime IAM policies][ref-doc-production-iam].
+- AWS SES: an AWS account, because email goes through SES. Also an SES identity for the two sender addresses, and IAM keys with the SES policies of [Cloud setup][ref-doc-production-cloud-setup]: [SES identity and templates][ref-doc-production-ses] and [Runtime IAM policies][ref-doc-production-iam].
 - Free ports on the host: `27017` (MongoDB), `6379` and `6380` (the queue and cache Redis), `3010` (BullBoard), `3011` (the JWKS server), and `3000` (the application).
 
 ## 1. Clone and install
@@ -77,8 +78,9 @@ pnpm generate:secret --direct-insert
 ```
 
 - `.env.example` already points at the ports `docker-compose.yml` publishes on `localhost`: MongoDB on `27017`, the cache Redis on `6380`, the queue Redis on `6379`, and the JWKS server on `3011`. `DATABASE_URL` carries `directConnection=true`, which keeps the driver on `localhost` and off the member host MongoDB advertises.
-- Object storage and SES are required, and four required keys come out empty: `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY`, `AWS_SES_ACCESS_KEY_ID`, and `AWS_SES_SECRET_ACCESS_KEY`. Set each one in `.env` before step 5, or the application fails its boot.
+- Object storage is required, and its keys `STORAGE_ACCESS_KEY_ID` and `STORAGE_SECRET_ACCESS_KEY` come out empty. Set both in `.env` before step 5, or the application fails its boot.
 - `STORAGE_PUBLIC_BUCKET` and `STORAGE_PRIVATE_BUCKET` hold the names of your two buckets, `STORAGE_REGION` their region, and `STORAGE_PUBLIC_BASE_URL` the base URL of the public bucket, with no trailing slash, such as `https://<public bucket>.s3.<region>.amazonaws.com`. `STORAGE_ENDPOINT` stays empty for AWS S3 and holds the provider's URL for another S3-compatible provider.
+- AWS SES is required, and its keys `AWS_SES_ACCESS_KEY_ID` and `AWS_SES_SECRET_ACCESS_KEY` come out empty. Set both in `.env` before step 5, or the application fails its boot.
 - `AWS_SES_REGION` is the SES region. `AWS_SES_IDENTITY_ARN` is optional: when set, every send passes it as `SourceArn`.
 - `EMAIL_NO_REPLY_ADDRESS` and `EMAIL_SUPPORT_ADDRESS` hold addresses your SES identity verifies. `.env.example` holds `example.com` addresses.
 - A random value in each credential key boots the application, because the boot reaches neither provider. The `termPolicy` seed of step 5 then fails. `pnpm migration:seed` chains its seeds with `&&`, so the `user`, `workspace`, and `commonPassword` seeds after it never run. An upload and an email fail too, until the keys of your development account replace the random values and the buckets named in `.env` exist at the provider.

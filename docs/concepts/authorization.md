@@ -5,7 +5,7 @@ description: How the guard pipeline decides what a logged-in caller may reach, f
 
 # Authorization
 
-This page explains how a route decides whether the caller may use it, for a developer who protects a route or changes what a role may do.
+Every protected route decides whether its caller may use it. Read on before you protect a route or change what a role may do.
 
 ## Table of Contents
 

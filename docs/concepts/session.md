@@ -5,7 +5,7 @@ description: How a login becomes a session row in MongoDB and a login entry in t
 
 # Session
 
-This page explains what a session is and how the application ends one, for a developer who revokes sessions from a new flow or debugs a token that is still accepted.
+Every login opens a session, which stays usable until something ends it. Read how that works before you revoke sessions from a new flow, or while you debug a token that is still accepted.
 
 ## Table of Contents
 

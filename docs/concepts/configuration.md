@@ -5,7 +5,7 @@ description: How an .env value is validated at boot, grouped into typed config n
 
 # Configuration
 
-This page explains how configuration works, for a developer who adds a setting or reads one in application code.
+A value in `.env` is validated at boot and reaches your code as typed config. Come here before you add a setting or read one in application code.
 
 ## Table of Contents
 
@@ -143,7 +143,9 @@ private buildFeatureFlagLeaseKey(key: string): string {
 
 ## Optional integrations
 
-- Object storage (`STORAGE_*`) and AWS SES (`AWS_SES_*`, with the two sender addresses) are required: the application boots only with their keys set, `STORAGE_ENDPOINT`, `AWS_SES_IDENTITY_ARN`, and `AWS_SES_ENDPOINT` aside. Firebase, GitHub login, Google login, and Sentry are optional, and a blank or absent line leaves one unset.
+- Object storage is required: the application boots only with the `STORAGE_*` keys set, `STORAGE_ENDPOINT` aside.
+- AWS SES is required: the application boots only with the `AWS_SES_*` keys and the two sender addresses set, `AWS_SES_IDENTITY_ARN` and `AWS_SES_ENDPOINT` aside.
+- Firebase, GitHub login, Google login, and Sentry are optional, and a blank or absent line leaves one unset.
 - The trigger table, and the keys a triggered integration then requires, is in [Integration triggers][ref-doc-reference-configuration-triggers].
 - What an unset integration does at runtime is in [Optional adapters][ref-doc-dependencies-optional-adapters].
 

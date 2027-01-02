@@ -5,7 +5,7 @@ description: Write the zod request and response schemas of a route, bind them on
 
 # Schema Guide
 
-This guide shows how to write the request and response schemas of a route and bind them, for a developer who adds a route to a feature module.
+Give a new route its request and response schemas, and bind them on the controller. It helps to know what the route accepts and what it returns before you begin.
 
 ## Table of Contents
 
@@ -250,7 +250,7 @@ This guide shows how to write the request and response schemas of a route and bi
     pnpm test <module>
     ```
 
-2. Start the API with `pnpm start:dev`, open the Swagger UI at `/docs`, and read the route. Every field of both schemas shows its description and example, and the `data` of the success response lists only the response fields.
+2. Start the application with `pnpm start:dev`, open the Swagger UI at `/docs`, and read the route. Every field of both schemas shows its description and example, and the `data` of the success response lists only the response fields.
 3. Send a body with an extra key. The route answers HTTP 422. The unknown key is one entry with the key `unrecognizedKeys` and the property `body`, because a root issue on a whole-body binding takes the argument kind as its property ([Request Validation][ref-doc-concept-request-validation]):
 
     ```json

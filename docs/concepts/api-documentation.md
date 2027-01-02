@@ -5,7 +5,7 @@ description: How the OpenAPI document is built from the route decorators and the
 
 # API Documentation
 
-This page explains how the OpenAPI document is assembled, for a developer who documents a route or consumes the document.
+The OpenAPI document is assembled from the route decorators and zod schemas you already write. Give this a read before you document a route or consume the document.
 
 ## Table of Contents
 

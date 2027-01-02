@@ -5,7 +5,7 @@ description: The transport-level protections of the API, from security headers a
 
 # Security
 
-This page explains the protections the request kit applies to every route and the cryptography the application uses, for a developer who configures or audits them.
+The request kit protects every API route, from security headers to rate limits, and the application signs, hashes, and encrypts with a fixed set of algorithms. Come here to configure a protection or to audit one.
 
 ## Table of Contents
 
@@ -53,10 +53,10 @@ flowchart TB
     RG -.->|limit breached| BLOCK
 ```
 
-- Every API response carries the security headers, and every route sits behind the per-IP rate limit. The Swagger documentation routes carry two headers and no rate limit. A route adds a stricter tier or a per-user limit by decorator.
+- Every API response carries the security headers, and every route sits behind the per-IP rate limit. The Swagger documentation routes carry two headers and no rate limit. You add a stricter tier or a per-user limit to a route by decorator.
 - The allowed origins are an explicit list. The boot refuses a wildcard origin and an unset trusted proxy list in production.
 - A route can be limited to a list of environments, and every handler has a time limit.
-- Secrets, tokens, and one-time codes are hashed or encrypted before they are stored, and the algorithms are fixed in the helper kit.
+- Passwords, and the secrets, tokens, and codes the application itself issues, are hashed or encrypted before they are stored, and the algorithms are fixed in the helper kit.
 - Controls in the authentication area follow the OWASP Application Security Verification Standard 5.0, level 2.
 
 ## Headers
@@ -164,7 +164,7 @@ sequenceKeyPattern: 'Request:Throttle:Seq:{name}:{tracker}',
 - The allowed methods, allowed request headers, exposed response headers, and the preflight `max-age` (one day) come from `request.cors`. A preflight that passes the origin check answers 204.
 - The allowed request headers include `sentry-trace` and `baggage`, which a browser client that traces with Sentry sends.
 - The exposed response headers include `content-disposition` and `x-response-time`, so a browser client reads the file name of a download and the handling time.
-- A new header that a cross-origin browser client sends or reads is a member of `EnumRequestHeader` or `EnumResponseHeader` and is listed in the allowed or exposed list in `src/configs/request.config.ts`.
+- A new header that your cross-origin browser client sends or reads is a member of `EnumRequestHeader` or `EnumResponseHeader` and is listed in the allowed or exposed list in `src/configs/request.config.ts`.
 
 ## Environment protection
 

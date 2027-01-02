@@ -5,7 +5,7 @@ description: How a side effect goes from an outbox row written in a transaction 
 
 # Queue
 
-This page explains how the application runs background work through the outbox and BullMQ, for a developer who causes a side effect or reads a failed job.
+Background work runs through the outbox and BullMQ. Start here when you add a side effect or a job fails.
 
 ## Table of Contents
 
@@ -141,7 +141,7 @@ The module that owns a job owns its queue and its queue class.
     - It then removes every undeclared scheduler of the queue, one log line per removal.
     - A rejection fails the boot.
 - Each module purges its own expired rows with a daily `purgeExpired` job on its own queue (`<namespace>.purgeExpiredCron`): the `activityLog`, `session`, `mfa`, and `passwordHistory` queues, and the `userAuth` queue for verification and forgot-password rows. The `outbox` queue declares `scrubExpired` beside its sweep: it scrubs its rows and never purges them ([Scrubbing outbox rows](#scrubbing-outbox-rows)).
-- The BullMQ producer client is `RedisQueueClient` with `enableOfflineQueue: false`, so an enqueue against a down Redis rejects fast. Workers run on `RedisQueueWorkerClient`, which keeps the offline queue and sets `maxRetriesPerRequest: null`: during a queue Redis outage a worker command waits in memory and runs when the connection returns. The sweep is itself a scheduler on that Redis, so it resumes only after Redis returns, and a row left `pending` waits until then. BullBoard shows every queue ([7. Check it works][ref-doc-installation]).
+- The BullMQ producer client is `RedisQueueClient` with `enableOfflineQueue: false`, so an enqueue against a down Redis rejects fast. Workers run on `RedisQueueWorkerClient`, which keeps the offline queue and sets `maxRetriesPerRequest: null`: during a queue Redis outage a worker command waits in memory and runs when the connection returns. The sweep is itself a scheduler on that Redis, so it resumes only after Redis returns, and a row left `pending` waits until then. You can see every queue in BullBoard ([7. Check it works][ref-doc-installation]).
 
 ## Processor to use case
 

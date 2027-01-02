@@ -5,7 +5,7 @@ description: How an audited action becomes an activity-log row through an outbox
 
 # Activity Log
 
-This page explains the `activity-log` module, for a developer who records an action, reads the audit trail, or changes what an entry holds.
+The `activity-log` module keeps the audit trail of the application. Start here when you record an action, read the trail, or change what an entry holds.
 
 ## Table of Contents
 
@@ -32,7 +32,7 @@ This page explains the `activity-log` module, for a developer who records an act
 
 ## Overview
 
-The diagram shows how an entry travels from the audited write to the stored row.
+Follow an entry from the audited write to its stored row:
 
 ```mermaid
 sequenceDiagram
@@ -109,7 +109,7 @@ An action one user takes on another writes two rows:
 - A login on a device that other users hold writes target rows only. Each user whose live sessions the login revoked gets one `userSessionRevokedByDeviceLogin` row, and a user with no live session gets none ([Session][ref-doc-concept-session]).
 - An admin ownership transfer writes three entries: one for the admin, one for the previous owner, and one for the new owner.
 
-The pair of every action is in [Activity Log Reference][ref-doc-reference-activity-log-pairs]. The workspace volume metrics leave out the target actions that `ActivityLogWorkspaceVolumeContract` lists ([Analytic][ref-doc-concept-analytic-activity]).
+Look up the pair of any action in [Activity Log Reference][ref-doc-reference-activity-log-pairs]. The workspace volume metrics leave out the target actions that `ActivityLogWorkspaceVolumeContract` lists ([Analytic][ref-doc-concept-analytic-activity]).
 
 ## Failed logins
 
@@ -207,7 +207,7 @@ An entry stores the actor's request log (IP address, user agent, location), pers
 
 - The `activityLog` queue declares a daily `purgeExpired` job (cron `activityLog.purgeExpiredCron`, `0 3 * * *`, in the `app.timezone` zone). `ActivityLogProcessPurgeExpiredUseCase` calls `ActivityLogService.purgeExpired`, which deletes with one `deleteMany` every row whose `createdAt` is older than `activityLog.retentionInMs` (365 days) and returns the count as `activityLogs` beside the job's message. Until then an entry stays listable, a deleted key's included.
 - The retention is no shorter than `analytic.maxWindowInMs` (90 days), so no metric window reads a purged row.
-- The keys are in the [Configuration Reference][ref-doc-reference-configuration-activity-log].
+- Find the keys in the [Configuration Reference][ref-doc-reference-configuration-activity-log].
 
 <!-- REFERENCES -->
 

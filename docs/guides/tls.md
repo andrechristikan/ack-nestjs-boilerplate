@@ -5,7 +5,7 @@ description: Put TLS in front of the application and BullBoard, on the connectio
 
 # TLS Guide
 
-This guide shows how to add TLS to a production deployment, for a developer who runs the application in Docker or Docker Compose.
+Add TLS to your production deployment, whether the application runs in Docker or Docker Compose. It helps to know first whether your dependencies are your own or run under Docker Compose.
 
 ## Table of Contents
 
@@ -25,8 +25,8 @@ This guide shows how to add TLS to a production deployment, for a developer who 
 ## Prerequisites
 
 - The application runs in Docker or Docker Compose: [Production][ref-doc-production].
-- A domain name for client traffic and a certificate for it. The deployment adds the proxy and the certificates, and the boilerplate ships neither.
-- For step 3, MongoDB, both Redis instances, and the JWKS host of your own dependencies, each with a certificate the provider or the deployment issues.
+- A domain name for client traffic and a certificate for it. You add the proxy and the certificates, because the boilerplate ships neither.
+- For step 3, MongoDB, both Redis instances, and the JWKS host of your own dependencies, each with a certificate that you or your provider issue.
 - For step 4, a Docker Compose host and the addresses of the local machines that connect.
 
 ## Steps
@@ -52,7 +52,7 @@ This guide shows how to add TLS to a production deployment, for a developer who 
     - Use `rediss://` in `REDIS_CACHE_URL` and `REDIS_QUEUE_URL`.
     - Add `tls=true` to the query string of `DATABASE_URL`, for example `...&replicaSet=<name>&tls=true`. A `mongodb+srv://` URL turns TLS on by default.
     - Use `https://` in `AUTH_JWT_ACCESS_TOKEN_JWKS_URI` and `AUTH_JWT_REFRESH_TOKEN_JWKS_URI`.
-    - Issue the certificates from the provider or the deployment's authority.
+    - Issue the certificates from your provider or your own authority.
     - For a private authority, mount its certificate read-only into every container that connects, the `migrate` and seed containers included.
     - For the private authority on MongoDB, add `tlsCAFile=<path of the certificate in the container>` to the query string of `DATABASE_URL`. Prisma connects through its own engine, which does not read `NODE_EXTRA_CA_CERTS`.
     - For the private authority on Redis and the JWKS host, set `NODE_EXTRA_CA_CERTS` to the same path in the container environment. Node.js reads the variable at start, before `.env` loads.
@@ -70,7 +70,7 @@ This guide shows how to add TLS to a production deployment, for a developer who 
 
     Then restart the application container with `docker restart <container>`. A new mount or container environment variable takes a new container: remove it and run it again with both.
 
-4. To open the Docker Compose dependencies to a client on a local machine, publish them over TLS. `ci/docker-compose.yml` publishes no MongoDB or Redis port, so the deployment adds the publication:
+4. To open the Docker Compose dependencies to a client on a local machine, publish them over TLS. `ci/docker-compose.yml` publishes no MongoDB or Redis port, so you add the publication:
     - Add a TCP TLS proxy (for example nginx `stream`) that joins `app-network` in a Compose override and publishes its ports on the host address the local machine reaches. MongoDB and Redis stay unpublished and keep their plain connections to `apis` on `app-network`.
     - Admit only that client's addresses in the firewall. Docker publishes ports past host firewall front-ends such as ufw, so a rule for a published port goes in the `DOCKER-USER` iptables chain or in the cloud security group.
     - Connect the MongoDB client with `directConnection=true&tls=true`. The replica set keeps advertising `mongo:27017` (`ci/docker-compose.yml`), the name `apis` connects to, and a driver reconnects to the advertised member name, so `directConnection=true` keeps the client on the proxy address.

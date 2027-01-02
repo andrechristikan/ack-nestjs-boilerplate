@@ -5,7 +5,7 @@ description: How a user account is created, verified, edited, locked, blocked, a
 
 # User
 
-This page explains the account lifecycle of the `user` module, for a developer who changes a sign-up, password, status, or deletion flow.
+The `user` module runs the whole life of an account. Read this before you change a sign-up, password, status, or deletion flow.
 
 ## Table of Contents
 
@@ -105,14 +105,14 @@ The other ways to create an account write a personal workspace too:
 - An admin create and an import write the personal workspace in the transaction that creates the user, and the user is verified at create.
 - The `workspace` seed gives each seeded user one.
 
-The commands show a sign-up with a free email on a local application with the seeded default API key ([apiKey][ref-doc-reference-database-apikey]). The first reads a country id from the list route, whose `data` array holds one object per country with its `id`. The second posts the body: `email`, `username` (3 to 50 letters, digits, `-`, and `_`), `password` (8 to 64 characters), `countryId`, `cookies`, `marketing`, and `from` (`website` or `mobile`). The optional `name` and `inviteToken` are left out. It answers 201 with no data.
+Try a sign-up with a free email on a local application, using the seeded default API key ([apiKey][ref-doc-reference-database-apikey]). The first command reads a country id from the list route, whose `data` array holds one object per country with its `id`. The second posts the body: `email`, `username` (3 to 50 letters, digits, `-`, and `_`), `password` (8 to 64 characters), `countryId`, `cookies`, `marketing`, and `from` (`website` or `mobile`). The optional `name` and `inviteToken` are left out. It answers 201 with no data.
 
 ```bash
 curl -s -H 'x-api-key: local_fyFGb7ywyM37TqDY8nuhAmGW5:qbp7LmCxYUTHFwKvHnxGW1aTyjSNU6ytN21etK89MaP2Dj2KZP' http://localhost:3000/api/v1/public/country/list
 curl -i -X POST -H 'x-api-key: local_fyFGb7ywyM37TqDY8nuhAmGW5:qbp7LmCxYUTHFwKvHnxGW1aTyjSNU6ytN21etK89MaP2Dj2KZP' -H 'content-type: application/json' -d '{"email":"jane.doe@example.com","username":"jane_doe","password":"Orbit-Lantern-4821!","countryId":"<country id>","cookies":true,"marketing":false,"from":"website"}' http://localhost:3000/api/v1/public/user/sign-up
 ```
 
-The verification email carries a link whose `token` query parameter is the token. The next command sends that token to the verify route and answers 200 with no data:
+The verification email carries a link whose `token` query parameter is the token. Send that token to the verify route with the next command, which answers 200 with no data:
 
 ```bash
 curl -i -X PATCH -H 'x-api-key: local_fyFGb7ywyM37TqDY8nuhAmGW5:qbp7LmCxYUTHFwKvHnxGW1aTyjSNU6ytN21etK89MaP2Dj2KZP' -H 'content-type: application/json' -d '{"token":"<token from the email>"}' http://localhost:3000/api/v1/public/user/email/verify

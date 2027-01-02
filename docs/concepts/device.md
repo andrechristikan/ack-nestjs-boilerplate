@@ -5,7 +5,7 @@ description: How a client becomes a device owned by a user, why a device holds o
 
 # Device
 
-This page explains devices and device ownership, for a developer who changes a login, a push token, or the removal of a device.
+A login turns a client into a device that a user owns. Keep this page at hand when you change a login, a push token, or the removal of a device.
 
 ## Table of Contents
 

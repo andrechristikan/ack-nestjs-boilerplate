@@ -5,7 +5,7 @@ description: Start the bundled Vault, push an env file into it, pull it back, an
 
 # Vault Guide
 
-This guide shows how to run the bundled HashiCorp Vault, and move an env file through it, for a developer who keeps env files in Vault.
+Run the bundled HashiCorp Vault and move an env file into it and back out. You need this only if you keep env files in Vault.
 
 ## Table of Contents
 

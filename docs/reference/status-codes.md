@@ -5,7 +5,7 @@ description: The application status code, HTTP status, and message of every type
 
 # Status Codes Reference
 
-This page lists the `statusCode` of every typed exception with its HTTP status and message, for a developer who looks up the code of an error a client receives or the block a new code joins.
+The `statusCode` of every typed exception, with its HTTP status and message. Look up the code behind an error a client received, or find the block your new code joins.
 
 ## Table of Contents
 
