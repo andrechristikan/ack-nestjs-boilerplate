@@ -229,7 +229,7 @@ docs: update docker setup instructions
 ### Code owners
 
 - `.github/CODEOWNERS` assigns every path below to the maintainer (`@andrechristikan`).
-    - The harness: `.claude/`, `.mcp.json`, `AGENTS.md`, `skills-lock.json`, `.github/copilot-instructions.md`, `.github/CODEOWNERS`, `docs/*/ai-harness.md`, `docs/adr/`, and `docs/agents/`.
+    - The harness: `.claude/`, `.mcp.json`, `AGENTS.md`, `skills-lock.json`, `.github/copilot-instructions.md`, `.github/CODEOWNERS`, `docs/*/ai-harness.md`, and `docs/adr/`.
     - The build and tooling files: `.github/workflows/`, `ci/`, `.husky/`, `.commitlintrc`, `eslint.config.mjs`, `package.json`, and `pnpm-lock.yaml`.
 - `main` and `development` require code owner review, so a PR touching one of these paths waits for the maintainer's approval. Any other PR needs no approving review.
 - Every ecosystem Dependabot updates is a code owner path, so a Dependabot PR waits for the maintainer.

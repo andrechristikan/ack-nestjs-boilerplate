@@ -1,11 +1,11 @@
 ---
 title: Documentation
-description: The index of the pages under docs outside docs/adr and docs/agents, by folder and at the root.
+description: The index of the pages under docs outside docs/adr, by folder and at the root.
 ---
 
 # Documentation
 
-Every page under `docs/` outside `docs/adr/` and `docs/agents/`, listed by folder so you can find the one that covers your topic. Four folders group the pages by type, and the features page, the production page, and the contributors page sit at the root of `docs/`. The `docs/adr/` folder holds the decision records. The `docs/agents/` folder tells the engineering skills where specs, plans, and tickets live and how to read the decision records.
+Every page under `docs/` outside `docs/adr/`, listed by folder so you can find the one that covers your topic. Four folders group the pages by type, and the features page, the production page, and the contributors page sit at the root of `docs/`. The `docs/adr/` folder holds the decision records.
 
 ## Table of Contents
 
