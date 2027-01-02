@@ -56,7 +56,6 @@ describe('RequestContextService', () => {
             const userAgent: UserAgent = {
                 ua: 'ua',
                 browser: null,
-                cpu: null,
                 device: { type: null, vendor: 'Apple', model: 'iPhone' },
                 engine: null,
                 os: null,
@@ -69,7 +68,6 @@ describe('RequestContextService', () => {
             const userAgent: UserAgent = {
                 ua: 'ua',
                 browser: null,
-                cpu: null,
                 device: { type: null, vendor: 'Apple', model: null },
                 engine: null,
                 os: { name: 'macOS', version: null },
@@ -84,10 +82,7 @@ describe('RequestContextService', () => {
                 browser: {
                     name: 'Chrome',
                     version: null,
-                    major: null,
-                    type: null,
                 },
-                cpu: null,
                 device: null,
                 engine: null,
                 os: null,
@@ -100,7 +95,6 @@ describe('RequestContextService', () => {
             const userAgent: UserAgent = {
                 ua: null,
                 browser: null,
-                cpu: null,
                 device: null,
                 engine: null,
                 os: null,

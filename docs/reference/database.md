@@ -102,16 +102,15 @@ The location derived from a client's IP address with `geoip-lite`. Used by `Sess
 
 ### UserAgent
 
-The client description parsed from the `User-Agent` header with `ua-parser-js`. Used by `Session.userAgent` and `ActivityLog.userAgent`, both required. `RequestUtil.parseUserAgent` builds it, falls back to `null` for each field, and stores a sub-type whose fields are all `null` as `null`. A request with no `User-Agent` header stores every sub-type as `null`.
+The client description parsed from the `User-Agent` header with `bowser`. Used by `Session.userAgent` and `ActivityLog.userAgent`, both required. `RequestUtil.parseUserAgent` builds it, stores `null` for each field it cannot fill, and stores a sub-type whose fields are all `null` as `null`. A request with a missing or empty `User-Agent` header stores `ua` and every sub-type as `null`.
 
 | Field | Type | Holds |
 | --- | --- | --- |
 | `ua` | `String?` | The raw user-agent string |
-| `browser` | `UserAgentBrowser?` | `name`, `version`, `major`, `type`, all `String?` |
-| `cpu` | `UserAgentCpu?` | `architecture` as `String?` |
+| `browser` | `UserAgentBrowser?` | `name`, `version`, both `String?` |
 | `device` | `UserAgentDevice?` | `type`, `vendor`, `model`, all `String?` |
-| `engine` | `UserAgentEngine?` | `name`, `version`, both `String?` |
-| `os` | `UserAgentOs?` | `name`, `version`, both `String?` |
+| `engine` | `UserAgentEngine?` | `name` as `String?` |
+| `os` | `UserAgentOs?` | `name`, `version`, both `String?`. For a Windows client, `version` holds the release name, such as `10` |
 
 ### UserPhoto
 

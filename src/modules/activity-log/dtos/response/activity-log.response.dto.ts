@@ -71,11 +71,6 @@ export const ActivityLogResponseSchema = DatabaseResponseSchema.omit({
             browser: {
                 name: 'Chrome',
                 version: '112.0.5615.49',
-                major: '112',
-                type: 'mobile',
-            },
-            cpu: {
-                architecture: 'amd64',
             },
             device: {
                 type: 'mobile',
@@ -84,7 +79,6 @@ export const ActivityLogResponseSchema = DatabaseResponseSchema.omit({
             },
             engine: {
                 name: 'WebKit',
-                version: '537.36',
             },
             os: {
                 name: 'iOS',

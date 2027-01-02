@@ -1,12 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import type { Request } from 'express';
 import geoIp from 'geoip-lite';
-import { UAParser } from 'ua-parser-js';
+import Bowser from 'bowser';
 import type {
     GeoLocation,
     UserAgent,
     UserAgentBrowser,
-    UserAgentCpu,
     UserAgentDevice,
     UserAgentEngine,
     UserAgentOs,
@@ -20,58 +19,76 @@ export class RequestUtil {
         return values.some(value => value !== null) ? group : null;
     }
 
+    private textOrNull(value: string): string | null {
+        return value === '' ? null : value;
+    }
+
+    private nameOrNull(group: Bowser.Parser.Details): string | null {
+        return this.textOrNull(group.name ?? '');
+    }
+
     getClientIp(req: Request): string {
         return req.ip ?? req.socket.remoteAddress ?? '';
     }
 
     parseUserAgent(raw: string | null): UserAgent {
-        const result = UAParser(raw ?? '');
+        if (raw === null || raw === '') {
+            return {
+                ua: null,
+                browser: null,
+                device: null,
+                engine: null,
+                os: null,
+            };
+        }
+
+        const result = Bowser.parse(raw);
+        const version =
+            result.os.name === Bowser.OS_MAP.Windows
+                ? result.os.versionName
+                : result.os.version;
+
+        const browserName = this.nameOrNull(result.browser);
+        const browserVersion = this.textOrNull(result.browser.version ?? '');
+        const deviceType = this.textOrNull(result.platform.type ?? '');
+        const deviceVendor = this.textOrNull(result.platform.vendor ?? '');
+        const deviceModel = this.textOrNull(result.platform.model ?? '');
+        const engineName = this.nameOrNull(result.engine);
+        const osName = this.nameOrNull(result.os);
+        const osVersion = this.textOrNull(version ?? '');
 
         const browser: UserAgentBrowser = {
-            name: result.browser.name ?? null,
-            version: result.browser.version ?? null,
-            major: result.browser.major ?? null,
-            type: result.browser.type ?? null,
-        };
-        const cpu: UserAgentCpu = {
-            architecture: result.cpu.architecture ?? null,
+            name: browserName,
+            version: browserVersion,
         };
         const device: UserAgentDevice = {
-            type: result.device.type ?? null,
-            vendor: result.device.vendor ?? null,
-            model: result.device.model ?? null,
+            type: deviceType,
+            vendor: deviceVendor,
+            model: deviceModel,
         };
         const engine: UserAgentEngine = {
-            name: result.engine.name ?? null,
-            version: result.engine.version ?? null,
+            name: engineName,
         };
         const os: UserAgentOs = {
-            name: result.os.name ?? null,
-            version: result.os.version ?? null,
+            name: osName,
+            version: osVersion,
         };
 
         const browserGroup = this.groupOrNull(browser, [
             browser.name,
             browser.version,
-            browser.major,
-            browser.type,
         ]);
-        const cpuGroup = this.groupOrNull(cpu, [cpu.architecture]);
         const deviceGroup = this.groupOrNull(device, [
             device.type,
             device.vendor,
             device.model,
         ]);
-        const engineGroup = this.groupOrNull(engine, [
-            engine.name,
-            engine.version,
-        ]);
+        const engineGroup = this.groupOrNull(engine, [engine.name]);
         const osGroup = this.groupOrNull(os, [os.name, os.version]);
 
         return {
-            ua: result.ua ?? null,
+            ua: raw,
             browser: browserGroup,
-            cpu: cpuGroup,
             device: deviceGroup,
             engine: engineGroup,
             os: osGroup,

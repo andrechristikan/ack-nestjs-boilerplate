@@ -2,41 +2,23 @@ import { Test } from '@nestjs/testing';
 import type { TestingModule } from '@nestjs/testing';
 import type { Request } from 'express';
 import geoIp from 'geoip-lite';
-import { UAParser } from 'ua-parser-js';
 import { RequestUtil } from '@common/request/utils/request.util';
 import type { UserAgent } from '@generated/prisma-client/client';
 
-vi.mock('ua-parser-js', () => ({
-    UAParser: vi.fn(),
-}));
 vi.mock('geoip-lite', () => ({
     default: { lookup: vi.fn() },
 }));
 
-interface IUAParserResult {
-    ua?: string;
-    browser: {
-        name?: string;
-        version?: string;
-        major?: string;
-        type?: string;
-    };
-    cpu: { architecture?: string };
-    device: { type?: string; vendor?: string; model?: string };
-    engine: { name?: string; version?: string };
-    os: { name?: string; version?: string };
-}
-
-const emptyResult: IUAParserResult = {
-    browser: {},
-    cpu: {},
-    device: {},
-    engine: {},
-    os: {},
-};
-
 describe('RequestUtil', () => {
     let util: RequestUtil;
+
+    const emptyUserAgent: UserAgent = {
+        ua: null,
+        browser: null,
+        device: null,
+        engine: null,
+        os: null,
+    };
 
     beforeEach(async () => {
         const module: TestingModule = await Test.createTestingModule({
@@ -47,85 +29,69 @@ describe('RequestUtil', () => {
     });
 
     describe('parseUserAgent', () => {
-        it('groups every populated field when the user agent is fully resolved', () => {
-            const result: IUAParserResult = {
-                ua: 'Mozilla/5.0',
-                browser: {
-                    name: 'Chrome',
-                    version: '120.0',
-                    major: '120',
-                },
-                cpu: { architecture: 'amd64' },
-                device: {
-                    type: 'mobile',
-                    vendor: 'Apple',
-                    model: 'iPhone',
-                },
-                engine: { name: 'Blink', version: '120' },
-                os: { name: 'iOS', version: '17' },
-            };
-            (UAParser as unknown as ReturnType<typeof vi.fn>).mockReturnValue(
-                result
-            );
+        it('names the Windows version of an Edge header', () => {
+            const ua =
+                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0';
 
-            const parsed = util.parseUserAgent('Mozilla/5.0');
+            const parsed = util.parseUserAgent(ua);
 
             expect(parsed).toEqual({
-                ua: 'Mozilla/5.0',
-                browser: {
-                    name: 'Chrome',
-                    version: '120.0',
-                    major: '120',
-                    type: null,
-                },
-                cpu: { architecture: 'amd64' },
+                ua,
+                browser: { name: 'Microsoft Edge', version: '143.0.0.0' },
+                device: { type: 'desktop', vendor: null, model: null },
+                engine: { name: 'Blink' },
+                os: { name: 'Windows', version: '10' },
+            });
+        });
+
+        it('names the device of a Safari on iPhone header', () => {
+            const ua =
+                'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1';
+
+            const parsed = util.parseUserAgent(ua);
+
+            expect(parsed).toEqual({
+                ua,
+                browser: { name: 'Safari', version: '18.2' },
                 device: { type: 'mobile', vendor: 'Apple', model: 'iPhone' },
-                engine: { name: 'Blink', version: '120' },
-                os: { name: 'iOS', version: '17' },
+                engine: { name: 'WebKit' },
+                os: { name: 'iOS', version: '18.2' },
             });
         });
 
-        it('nulls out every group and the ua when nothing is resolved', () => {
-            (UAParser as unknown as ReturnType<typeof vi.fn>).mockReturnValue(
-                emptyResult
-            );
+        it('keeps a browser with no version of an Instagram header', () => {
+            const ua =
+                'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 330.0.0.0';
 
-            const parsed = util.parseUserAgent(null);
+            const parsed = util.parseUserAgent(ua);
 
             expect(parsed).toEqual({
-                ua: null,
-                browser: null,
-                cpu: null,
-                device: null,
-                engine: null,
-                os: null,
+                ua,
+                browser: { name: 'Safari', version: null },
+                device: { type: 'mobile', vendor: 'Apple', model: 'iPhone' },
+                engine: { name: 'WebKit' },
+                os: { name: 'iOS', version: '17.5' },
             });
         });
 
-        it('keeps a group when only one of its fields resolves', () => {
-            const result: IUAParserResult = {
-                ...emptyResult,
-                device: { vendor: 'Apple' },
-            };
-            (UAParser as unknown as ReturnType<typeof vi.fn>).mockReturnValue(
-                result
-            );
+        it('keeps the header and nulls every group of an unknown client', () => {
+            const parsed = util.parseUserAgent('PostmanRuntime/7.43.0');
 
-            const parsed = util.parseUserAgent('ua');
-
-            expect(parsed.device).toEqual({
-                type: null,
-                vendor: 'Apple',
-                model: null,
+            expect(parsed).toEqual({
+                ...emptyUserAgent,
+                ua: 'PostmanRuntime/7.43.0',
             });
+        });
+
+        it.each([null, ''])('nulls every field of the header %j', raw => {
+            const parsed = util.parseUserAgent(raw);
+
+            expect(parsed).toEqual(emptyUserAgent);
         });
     });
 
     describe('buildRequestLog', () => {
         it('resolves geo-location when the client IP is found and geoip has a match', () => {
-            (UAParser as unknown as ReturnType<typeof vi.fn>).mockReturnValue(
-                emptyResult
-            );
             (geoIp.lookup as ReturnType<typeof vi.fn>).mockReturnValue({
                 ll: [37.77, -122.41],
                 country: 'US',
@@ -149,21 +115,10 @@ describe('RequestUtil', () => {
                 region: 'CA',
                 city: 'San Francisco',
             });
-            const userAgent: UserAgent = {
-                ua: null,
-                browser: null,
-                cpu: null,
-                device: null,
-                engine: null,
-                os: null,
-            };
-            expect(log.userAgent).toEqual(userAgent);
+            expect(log.userAgent).toEqual({ ...emptyUserAgent, ua: 'ua' });
         });
 
         it('leaves geo-location null when geoip has no match for the resolved IP', () => {
-            (UAParser as unknown as ReturnType<typeof vi.fn>).mockReturnValue(
-                emptyResult
-            );
             (geoIp.lookup as ReturnType<typeof vi.fn>).mockReturnValue(null);
             const req = {
                 headers: {},
@@ -177,9 +132,6 @@ describe('RequestUtil', () => {
         });
 
         it('leaves geo-location null and skips the lookup when no client IP resolves', () => {
-            (UAParser as unknown as ReturnType<typeof vi.fn>).mockReturnValue(
-                emptyResult
-            );
             const req = {
                 headers: {},
                 socket: {},
@@ -231,6 +183,26 @@ describe('RequestUtil', () => {
             const group = { a: null, b: null };
 
             expect(util['groupOrNull'](group, [null, null])).toBeNull();
+        });
+    });
+
+    describe('textOrNull', () => {
+        it('returns a non-empty value', () => {
+            expect(util['textOrNull']('18.2')).toBe('18.2');
+        });
+
+        it('returns null for an empty string', () => {
+            expect(util['textOrNull']('')).toBeNull();
+        });
+    });
+
+    describe('nameOrNull', () => {
+        it('returns the name of a group', () => {
+            expect(util['nameOrNull']({ name: 'Blink' })).toBe('Blink');
+        });
+
+        it('returns null for a group with no name', () => {
+            expect(util['nameOrNull']({})).toBeNull();
         });
     });
 });

@@ -18,9 +18,8 @@ export function buildActivityLog(
         userAgent: {
             ua: 'test-agent',
             browser: null,
-            cpu: { architecture: null },
             device: { type: null, vendor: null, model: null },
-            engine: { name: null, version: null },
+            engine: { name: null },
             os: { name: null, version: null },
         },
         geoLocation: null,

@@ -493,10 +493,7 @@ describe('UserAuthService', () => {
                 browser: {
                     name: 'Chrome',
                     version: '126.0',
-                    major: '126',
-                    type: null,
                 },
-                cpu: null,
                 device: { type: 'mobile', vendor: 'Samsung', model: 'Galaxy' },
                 engine: null,
                 os: { name: 'iOS', version: '17.5' },
@@ -747,8 +744,6 @@ describe('UserAuthService', () => {
                             browser: {
                                 name: null,
                                 version: null,
-                                major: null,
-                                type: null,
                             },
                             device: { type: null, vendor: null, model: null },
                             os: { name: null, version: null },

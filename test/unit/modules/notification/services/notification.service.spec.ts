@@ -875,7 +875,6 @@ describe('NotificationService', () => {
                 userAgent: {
                     ua: null,
                     browser: null,
-                    cpu: null,
                     device: null,
                     engine: null,
                     os: null,

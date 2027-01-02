@@ -24,9 +24,8 @@ describe('ActivityLogProcessCreateManyUseCase', () => {
     const userAgent: UserAgent = {
         ua: null,
         browser: null,
-        cpu: { architecture: null },
         device: { type: null, vendor: null, model: null },
-        engine: { name: null, version: null },
+        engine: { name: null },
         os: { name: null, version: null },
     };
     const requestLog: IRequestLog = {

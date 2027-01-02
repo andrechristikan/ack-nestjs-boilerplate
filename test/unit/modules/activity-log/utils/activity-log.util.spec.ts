@@ -74,9 +74,8 @@ describe('ActivityLogUtil', () => {
             const userAgent: UserAgent = {
                 ua: 'test-agent',
                 browser: null,
-                cpu: { architecture: null },
                 device: { type: null, vendor: null, model: null },
-                engine: { name: null, version: null },
+                engine: { name: null },
                 os: { name: null, version: null },
             };
             const geoLocation: GeoLocation = {
@@ -119,9 +118,8 @@ describe('ActivityLogUtil', () => {
             const userAgent: UserAgent = {
                 ua: null,
                 browser: null,
-                cpu: { architecture: null },
                 device: { type: null, vendor: null, model: null },
-                engine: { name: null, version: null },
+                engine: { name: null },
                 os: { name: null, version: null },
             };
             const requestLog: IRequestLog = {

@@ -6,9 +6,8 @@ describe('ActivityLogResponseSchema', () => {
     const userAgent = {
         ua: 'test-agent',
         browser: null,
-        cpu: { architecture: null },
         device: { type: null, vendor: null, model: null },
-        engine: { name: null, version: null },
+        engine: { name: null },
         os: { name: null, version: null },
     };
     const row = {
@@ -179,12 +178,9 @@ describe('ActivityLogResponseSchema', () => {
                 browser: {
                     name: 'Chrome',
                     version: '112.0.5615.49',
-                    major: '112',
-                    type: 'mobile',
                 },
-                cpu: { architecture: 'amd64' },
                 device: { type: 'mobile', vendor: 'Apple', model: 'iPhone' },
-                engine: { name: 'WebKit', version: '537.36' },
+                engine: { name: 'WebKit' },
                 os: { name: 'iOS', version: '16.3.1' },
             },
         });

@@ -58,10 +58,9 @@ describe('SessionGetListCursorUseCase', () => {
         ipAddress: null,
         userAgent: {
             ua: 'Mozilla/5.0',
-            browser: { name: null, version: null, major: null, type: null },
-            cpu: { architecture: null },
+            browser: { name: null, version: null },
             device: { type: null, vendor: null, model: null },
-            engine: { name: null, version: null },
+            engine: { name: null },
             os: { name: null, version: null },
         },
         geoLocation: null,

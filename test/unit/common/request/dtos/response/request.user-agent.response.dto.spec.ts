@@ -6,11 +6,6 @@ describe('RequestUserAgentResponseSchema', () => {
         browser: {
             name: 'Chrome',
             version: '112.0.5615.49',
-            major: '112',
-            type: 'mobile',
-        },
-        cpu: {
-            architecture: 'amd64',
         },
         device: {
             type: 'mobile',
@@ -19,7 +14,6 @@ describe('RequestUserAgentResponseSchema', () => {
         },
         engine: {
             name: 'WebKit',
-            version: '537.36',
         },
         os: {
             name: 'iOS',
@@ -31,6 +25,17 @@ describe('RequestUserAgentResponseSchema', () => {
         const result = RequestUserAgentResponseSchema.parse(payload);
 
         expect(result).toEqual(payload);
+    });
+
+    it('strips cpu, browser.major, browser.type, and engine.version', () => {
+        const result = RequestUserAgentResponseSchema.parse({
+            ...payload,
+            browser: { ...payload.browser, major: '112', type: 'mobile' },
+            cpu: { architecture: 'amd64' },
+            engine: { ...payload.engine, version: '537.36' },
+        });
+
+        expect(result).toStrictEqual(payload);
     });
 
     it('strips an undeclared key', () => {
@@ -46,7 +51,6 @@ describe('RequestUserAgentResponseSchema', () => {
         const nulledPayload = {
             ua: null,
             browser: null,
-            cpu: null,
             device: null,
             engine: null,
             os: null,
@@ -63,8 +67,6 @@ describe('RequestUserAgentResponseSchema', () => {
             browser: {
                 name: null,
                 version: null,
-                major: null,
-                type: null,
             },
         };
 
@@ -94,12 +96,7 @@ describe('RequestUserAgentResponseSchema', () => {
         });
         expect(RequestUserAgentResponseSchema.shape.browser.meta()).toEqual({
             description: 'Browser details parsed from the user agent',
-            example: {
-                name: 'Chrome',
-                version: '112.0.5615.49',
-                major: '112',
-                type: 'mobile',
-            },
+            example: { name: 'Chrome', version: '112.0.5615.49' },
         });
         expect(
             RequestUserAgentResponseSchema.shape.browser
@@ -116,34 +113,6 @@ describe('RequestUserAgentResponseSchema', () => {
         ).toEqual({
             description: 'Full browser version parsed from the user agent',
             example: '112.0.5615.49',
-        });
-        expect(
-            RequestUserAgentResponseSchema.shape.browser
-                .unwrap()
-                .shape.major.meta()
-        ).toEqual({
-            description: 'Major browser version parsed from the user agent',
-            example: '112',
-        });
-        expect(
-            RequestUserAgentResponseSchema.shape.browser
-                .unwrap()
-                .shape.type.meta()
-        ).toEqual({
-            description: 'Browser type parsed from the user agent',
-            example: 'mobile',
-        });
-        expect(RequestUserAgentResponseSchema.shape.cpu.meta()).toEqual({
-            description: 'CPU details parsed from the user agent',
-            example: { architecture: 'amd64' },
-        });
-        expect(
-            RequestUserAgentResponseSchema.shape.cpu
-                .unwrap()
-                .shape.architecture.meta()
-        ).toEqual({
-            description: 'CPU architecture parsed from the user agent',
-            example: 'amd64',
         });
         expect(RequestUserAgentResponseSchema.shape.device.meta()).toEqual({
             description: 'Device details parsed from the user agent',
@@ -175,7 +144,7 @@ describe('RequestUserAgentResponseSchema', () => {
         });
         expect(RequestUserAgentResponseSchema.shape.engine.meta()).toEqual({
             description: 'Rendering engine details parsed from the user agent',
-            example: { name: 'WebKit', version: '537.36' },
+            example: { name: 'WebKit' },
         });
         expect(
             RequestUserAgentResponseSchema.shape.engine
@@ -184,14 +153,6 @@ describe('RequestUserAgentResponseSchema', () => {
         ).toEqual({
             description: 'Rendering engine name parsed from the user agent',
             example: 'WebKit',
-        });
-        expect(
-            RequestUserAgentResponseSchema.shape.engine
-                .unwrap()
-                .shape.version.meta()
-        ).toEqual({
-            description: 'Rendering engine version parsed from the user agent',
-            example: '537.36',
         });
         expect(RequestUserAgentResponseSchema.shape.os.meta()).toEqual({
             description: 'Operating system details parsed from the user agent',

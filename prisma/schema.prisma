@@ -1304,12 +1304,6 @@ type TermPolicyContent {
 type UserAgentBrowser {
   name    String?
   version String?
-  major   String?
-  type    String?
-}
-
-type UserAgentCpu {
-  architecture String?
 }
 
 type UserAgentDevice {
@@ -1319,8 +1313,7 @@ type UserAgentDevice {
 }
 
 type UserAgentEngine {
-  name    String?
-  version String?
+  name String?
 }
 
 type UserAgentOs {
@@ -1331,7 +1324,6 @@ type UserAgentOs {
 type UserAgent {
   ua      String?
   browser UserAgentBrowser?
-  cpu     UserAgentCpu?
   device  UserAgentDevice?
   engine  UserAgentEngine?
   os      UserAgentOs?

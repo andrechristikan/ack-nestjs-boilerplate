@@ -17,14 +17,6 @@ export const RequestUserAgentResponseSchema = z.object({
                 description: 'Full browser version parsed from the user agent',
                 example: '112.0.5615.49',
             }),
-            major: z.string().nullable().meta({
-                description: 'Major browser version parsed from the user agent',
-                example: '112',
-            }),
-            type: z.string().nullable().meta({
-                description: 'Browser type parsed from the user agent',
-                example: 'mobile',
-            }),
         })
         .nullable()
         .meta({
@@ -32,22 +24,6 @@ export const RequestUserAgentResponseSchema = z.object({
             example: {
                 name: 'Chrome',
                 version: '112.0.5615.49',
-                major: '112',
-                type: 'mobile',
-            },
-        }),
-    cpu: z
-        .object({
-            architecture: z.string().nullable().meta({
-                description: 'CPU architecture parsed from the user agent',
-                example: 'amd64',
-            }),
-        })
-        .nullable()
-        .meta({
-            description: 'CPU details parsed from the user agent',
-            example: {
-                architecture: 'amd64',
             },
         }),
     device: z
@@ -80,18 +56,12 @@ export const RequestUserAgentResponseSchema = z.object({
                 description: 'Rendering engine name parsed from the user agent',
                 example: 'WebKit',
             }),
-            version: z.string().nullable().meta({
-                description:
-                    'Rendering engine version parsed from the user agent',
-                example: '537.36',
-            }),
         })
         .nullable()
         .meta({
             description: 'Rendering engine details parsed from the user agent',
             example: {
                 name: 'WebKit',
-                version: '537.36',
             },
         }),
     os: z
