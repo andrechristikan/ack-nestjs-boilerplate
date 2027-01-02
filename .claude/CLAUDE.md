@@ -16,7 +16,7 @@ The owner types every `/ack-*` skill (`disable-model-invocation: true`), and no 
 
 ### Copied skills
 
-The other folders under `.claude/skills/` are third-party, installed by `pnpm skills:install` from `skills-lock.json` and gitignored: never edited, never committed (`.claude/rules/harness.md`).
+Every `.claude/skills/` folder but `ack-*` is third-party, installed by `pnpm skills:install` from `skills-lock.json` and gitignored: never edited, never committed (`.claude/rules/harness.md`).
 
 - Where a copied skill and a rule, an `ack-*` skill, or an agent file differ, the copied skill loses.
 - The session speaks caveman lite: only rule 1 (Answer first) and rule 2 (Kill ceremony) of `.claude/skills/caveman/SKILL.md`, in full sentences. An agent's hand-back whose reasons someone weighs takes the same voice; a mechanical one is terse: `caveman` from `coder`, `researcher`, and `tester`, `ultracave` from `explore`. `ponytail` is `ultra`, which questions the request, only where the owner answers (`.claude/references/context-read.md`). A dispatch keeps its skill's template. Every file stays in full prose.

@@ -5,7 +5,7 @@ description: How the Claude Code and Copilot configuration in .claude/ takes a f
 
 # AI Harness
 
-This page explains how the AI harness works, for a contributor who runs Claude Code or another AI tool on this repository.
+The AI harness takes a feature from design to pull request with Claude Code, and gives other AI tools the same instructions. Start here before you run your first `/ack-*` command, or when a hook stops you.
 
 ## Table of Contents
 
@@ -138,6 +138,11 @@ flowchart TB
 - `coder` applies each kept finding as written, a defect outside the feature that a pinned fix repairs included. A finding about the spec goes to `/ack-design`, one about a rule to `/ack-harness`, and a defect outside the feature that needs a design, an owner-only command, or held work to the sweep log.
 - Another new `reviewer` runs the gates again, reads the fixed findings, and calls again each route whose flow passes a fixed file. A finding still open goes to the owner.
 - `/ack-doc` follows: it brings the docs in line with the code and ends by proposing the commit subject. A scope one `writer` cannot verify whole runs parallel `writer` dispatches, one per topic group. Each code bug and each thing noticed outside its scope goes to the owner with a recommended fix, and the doc keeps a claim a code bug breaks until `/ack-quick` fixes the code and `/ack-doc` runs on the page again, before the next phase starts.
+- `/ack-doc` also takes the owner's feedback on a page:
+    - It splits the feedback into points and asks the reach of each one. For a `docs/` page that is this page, the pages of its type, or every page. For a root people file it is this file, the root people files, or every page. Every page includes the root people files.
+    - A point only its page can hold, or one a `doc-<slug>.md` requirement already settled, needs no question.
+    - A settled point, or one that stays on its page, goes to `writer`, which applies it to the files the point names and reports any other place it fits.
+    - A new point that reaches further, or that a rule contradicts, becomes two requirements, and the run goes on with the other points. `/ack-harness` changes the rule from the first, then another `/ack-doc` run applies the point to its pages from the second.
 
 ## Work Artifacts
 
@@ -151,7 +156,7 @@ flowchart TB
 - `.scratch/quick/<slug>.md`: a `/ack-quick` pin.
 - `.scratch/requirements/harness-<slug>.md` and `doc-<slug>.md`: a requirement settled for a later `/ack-harness` or `/ack-doc` run.
 - `.scratch/pr/pr-<slug>.md`, `pr-comment-<slug>.md`, and `version-<slug>.md`: a pull request description, a pull request comment or review reply, and release notes.
-- `.scratch/trace.jsonl`: one JSON line per record `trace.sh` has shown ([Rules and Hooks](#rules-and-hooks)).
+- `.scratch/trace.jsonl`: one JSON line per block the `ack-trace` mod shows ([Rules and Hooks](#rules-and-hooks)).
 
 The first line of a spec, a plan, and a ticket is `Status: ready-for-agent`, then `Status: approved` on the owner's yes; a built ticket's is `Status: done`. A platform issue is created only when the owner asks for one.
 
@@ -177,14 +182,17 @@ The first line of a spec, a plan, and a ticket is `Status: ready-for-agent`, the
 
 - `.claude/rules/*.md` state what the code must do. Each loads by file path; five bind every file.
 - `bash .claude/hooks/rules.sh <path>...` prints the rules that bind a path.
-- Each hook, when it runs, and what it does is in [Hooks][ref-doc-ai-harness-reference-hooks].
-- `trace.sh` shows the owner which rules, ADRs, and skills each agent, and the session itself, had whole in context:
-    - It builds the record from the transcript, not from the agent's own report.
-    - The block of an agent the session waits for shows when the agent ends. The block of a background agent shows at the next `Agent` call or when the session next stops.
+- Each hook and mod, when it runs, and what it does is in [Hooks][ref-doc-ai-harness-reference-hooks].
+- The `ack-trace` mod, the project's own plugin in `.claude/skills/ack-trace/`, shows the owner which rules, ADRs, and skills each agent, and the session itself, had whole in context:
+    - It runs `.claude/hooks/trace.sh` when an agent stops and when the session stops, and shows the block the script prints as a row of its own.
+    - `trace.sh` builds the record from the transcript, not from the agent's own report.
+    - The block shows once the other hooks of that stop have passed, for a background agent too. A stop that a hook blocks shows nothing, and the next stop that passes shows the block.
+    - A terminal draws the block whole. Another surface shows it as a plain notice.
+    - Claude Code loads the mod at session start, once the person has trusted the repository folder.
     - A rule the dispatch pasted that the agent did not read whole is listed as `not read`. It blocks nothing.
     - The record proves that a text was read, not that it was followed: `reviewer` judges that.
 - `harness` alone writes `.claude/`, `.mcp.json`, `AGENTS.md`, the Copilot digest, `.github/CODEOWNERS`, `docs/agents/`, and `docs/adr/`, and `harness` and `writer` alone write the harness pages: `guard-write.sh` denies an Edit or Write from every other caller.
-- `.claude/settings.json` turns off the user-level plugins, `caveman` included: the project depends on none, and the `/ack-*` flow is the only workflow.
+- `.claude/settings.json` turns off the user-level plugins, `caveman` included: the project depends on none of them, its one mod is its own `ack-trace`, and the `/ack-*` flow is the only workflow.
 - `.claude/settings.json` also denies `npm`, `yarn`, `git stash`, `gh auth token`, the `Monitor` and `Workflow` tools, and the built-in `Explore` agent, whose place the project's `explore` takes.
 - Its `ask` list holds what other people see (`git push`, creating, merging, or commenting on a pull request, creating an issue, a `gh release` command, and a `gh api` call that writes) and every edit of `.claude/rules/discipline.md`.
 

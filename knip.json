@@ -6,6 +6,7 @@
         "src/instrument.ts",
         "scripts/*.ts"
     ],
+    "ignore": [".claude/**"],
     "ignoreExportsUsedInFile": true,
     "ignoreFiles": [],
     "rules": {

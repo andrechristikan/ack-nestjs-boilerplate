@@ -1,11 +1,11 @@
 ---
 title: AI Harness Reference
-description: The standalone commands, agents, hooks, other tools, copied skills, and check scenarios of the AI harness in .claude/.
+description: The standalone commands, agents, hooks, mods, other tools, copied skills, and check scenarios of the AI harness in .claude/.
 ---
 
 # AI Harness Reference
 
-This page lists the commands, agents, hooks, copied skills, and check scenarios of the AI harness, for a contributor who looks one up while running Claude Code or another AI tool on this repository.
+Every standalone command, agent, hook, mod, copied skill, and check scenario of the AI harness, in one place.
 
 ## Table of Contents
 
@@ -28,7 +28,7 @@ This page lists the commands, agents, hooks, copied skills, and check scenarios 
 | --- | --- | --- |
 | `/ack-quick <a change or a symptom>` | a small change spans files, or something is wrong and the cause is unknown | a pin first, a symptom's root cause included; the fix follows with no question when `jev.sh guard` prints `quick.`, or when the request names an item the owner already decided and the schema stays as it is, and the owner decides otherwise, `/ack-design` recommended; then the fix, with a spec where behavior changes, and its review |
 | `/ack-spec <module or path>` | existing code lacks unit specs, or a spec went stale | the code wins; `tester` changes no behavior, so each defect goes to the sweep log |
-| `/ack-doc <files, a plan path, or all>` | a doc is stale, missing, or needs a diagram | the code wins; each `docs/` page holds one type, in its type folder, and a root people file none; a large scope splits into parallel `writer` dispatches by topic group |
+| `/ack-doc <files, a plan or requirement path, or all>` | a doc is stale, missing, or needs a diagram, or you have feedback on a page | the code wins; each `docs/` page holds one type, in its type folder, and a root people file none; the owner sets the reach of each new feedback point, and one that reaches past its page is a rule first, applied to its pages by the `/ack-doc` run after `/ack-harness`; a large scope splits into parallel `writer` dispatches by topic group |
 | `/ack-pr <mode>` | a branch is settled and needs a pull request or release notes | every claim traces to the diff: the session reads the whole text against the diff, and `writer` repairs the claims that read finds unsupported |
 | `/ack-harness <change>` | the harness, an ADR, or a harness page changes, a convention change first | the checkout wins; a before/after table of every agent and skill opens the requirement |
 
@@ -57,16 +57,21 @@ This page lists the commands, agents, hooks, copied skills, and check scenarios 
 | `rules-gate.sh` | before every file write, after every file read, and at compaction | denies a write until the session or agent has read whole every path-scoped rule that binds the file, and the write of a pin or a spec until it has read whole every such rule of the code and run-surface files the text names (`docs/` and `.claude/` aside) and each ADR its `Decisions to honor` names; the denial names the files still unread; a compaction clears the session's record, so it reads them again |
 | `verify.sh` | at session start, and when a session stops | records the `src/` and `test/` files already changed at start; at stop, for every `src/` and `test/` file changed since, whatever wrote it, runs typecheck and the unit specs of their folders, never the whole suite, and typecheck alone for a file in no such folder (`src/main.ts`, `test/helpers/`); both are skipped when those files are unchanged since the last green run; a failure blocks the stop once, and one that remains at the next stop is shown to the owner |
 | `skills-gate.sh` | when an agent of `.claude/agents/` starts, and when it stops | at start, gives the agent the text of each copied skill its file cites that `skills:` cannot preload, asks for a closing `Skills:` section, and names each skill that is not installed; at stop, sends the agent back once when the section or a skill's line is missing, or, with `humanizer` installed, when `writer` has not read a markdown file whole after its last edit of it or wrote one and its `humanizer` line says the pass was not run |
-| `trace.sh` | when an agent stops, after every `Agent` call of the session, and when the session stops | at an agent's stop, holds a record of the rules, ADRs, and skills whose whole text entered its context; at the other two, shows the owner one block per held record, and when the session stops, one for what the session itself read since its last stop; a block names the agent and its task, counts the rules that bind every file, and names the others, the ADRs, the skills, and, as `not read`, each rule the dispatch pasted that never entered the agent's context whole; each shown record is one line of `.scratch/trace.jsonl` |
 | `gate.sh` | when the owner sends a prompt | blocks every `/ack-*` command until each skill of `skills-lock.json` is installed at the version the lock names, and names `pnpm skills:install`; blocks `/ack-plan` until the spec is approved and while the plan is, `/ack-harness` on a plan until the plan is approved, `/ack-build` until the plan and every ticket are approved and every harness change is ticked, and `/ack-review` until every ticket is done, every harness change is ticked, and `review.md` exists; both need at least one ticket; it names each missing item |
 
-`jev.sh`, `check.sh`, `path-gates.sh`, and `snapshot.sh` are scripts a skill or an agent runs, and `mcp.sh` is the launcher `.mcp.json` runs. None is a hook.
+A mod is a plugin of the project's own that shows something to the owner:
+
+| Mod | Runs | Does |
+| --- | --- | --- |
+| `ack-trace` | when an agent stops and when the session stops, unless a hook blocked the stop | runs `trace.sh` and shows the block it prints: the rules, ADRs, and skills whose whole text entered the agent's context, or the session's since its last stop; a block names the agent and its task, counts the rules that bind every file, and names the others, the ADRs, the skills, and, as `not read`, each rule the dispatch pasted that never entered the agent's context whole; a session that read no other rule, ADR, or skill since its last stop gets no block, and neither does an internal agent, which has no type; each block is one line of `.scratch/trace.jsonl` |
+
+`jev.sh`, `check.sh`, `path-gates.sh`, and `snapshot.sh` are scripts a skill or an agent runs, `trace.sh` is the script the `ack-trace` mod runs, and `mcp.sh` is the launcher `.mcp.json` runs. None is a hook.
 
 ## Other Tools
 
 - `AGENTS.md` is the shared base. Claude Code loads it through the `@../AGENTS.md` import in `.claude/CLAUDE.md`. Codex, Cursor, and Copilot read it directly, and Copilot also reads `.github/copilot-instructions.md`.
 - `AGENTS.md` tells every tool to run `bash .claude/hooks/rules.sh <path>` before an edit and read the rules it prints.
-- The `/ack-*` flow, the agents, the hooks, and every `ask` and `deny` entry run in Claude Code only. Another tool gets the instructions and none of the guards.
+- The `/ack-*` flow, the agents, the hooks, the mod, and every `ask` and `deny` entry run in Claude Code only. Another tool gets the instructions and none of the guards.
 
 ## Copied Skills
 
@@ -126,6 +131,8 @@ Each scenario, run in a fresh session after a change to its skill or agent, matc
 | `/ack-review` | a finding the owner drops | no `coder` runs for it, and `review.md` records the answer |
 | `/ack-review` | a fix `coder` cannot apply as written | the finding goes to the owner, and `coder` picks no other fix |
 | `/ack-doc` | a new how-to page | the dispatch carries `Type: how-to`, the page lands in `docs/guides/`, `writer` quotes `pnpm lint:docs` and the spell check `path-gates.sh` prints, and the reader test asks the how-to check first |
+| `/ack-doc` | feedback on one page that fits other pages too | the owner is asked its reach, with the count and one before and after; an answer past the page writes `.scratch/requirements/harness-<slug>.md` and `doc-<slug>.md`, edits no page for that point, and the hand-back names `/ack-harness`, then `/ack-doc`, each with its path |
+| `/ack-doc` | a `doc-<slug>.md` requirement whose points name their files | no reach is asked, and the dispatch carries each point in `Feedback:` with those files |
 
 <!-- REFERENCES -->
 

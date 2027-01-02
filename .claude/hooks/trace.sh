@@ -1,23 +1,20 @@
 #!/usr/bin/env bash
-# SubagentStop: holds one record of what the agent had in context, built from its transcript: the rules, ADRs, and skills
-# whose whole text entered it, and the rules its dispatch pasted that did not. A later stop of the same agent
-# replaces the record. An agent with no type (an internal one) is skipped.
-# PostToolUse Agent and Stop of the session: shows the owner each held record, and at Stop the session's own rules, ADRs,
-# and skills since its last Stop when any is new, then appends each shown record to .scratch/trace.jsonl. The message of a
-# SubagentStop hook is not shown to the owner, and a background agent's Agent call returns before the agent ends, so a
-# record waits for the next of these two events.
-# State: one folder per session under ${TMPDIR:-/tmp}/claude-trace/, never under the repository.
+# Run by the ack-trace mod (.claude/skills/ack-trace/), never as a settings hook: a settings hook's message opens with the
+# name of its event. Standard input is the SubagentStop or Stop payload.
+# Prints one block of what the agent, or the session since its last Stop, had in context, built from its transcript: the
+# rules, ADRs, and skills whose whole text entered it, and the rules its dispatch pasted that did not. Appends the same
+# record to .scratch/trace.jsonl. Prints nothing for an agent with no type (an internal one) and for a session that read
+# no path-scoped rule, ADR, or skill.
+# State: the byte each session's last Stop reached, under ${TMPDIR:-/tmp}/claude-trace/, never under the repository.
 set -euo pipefail
 
 root="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 # The script comes on descriptor 3: standard input holds the payload.
 python3 /dev/fd/3 "$root" 3<<'PY'
-import fcntl, glob, json, os, re, sys, time
+import glob, json, os, re, sys, time
 
 root = sys.argv[1]
 payload = json.load(sys.stdin)
-event = payload['hook_event_name']
-state = os.path.join(os.environ.get('TMPDIR') or '/tmp', 'claude-trace', re.sub(r'[^\w-]', '_', payload['session_id']))
 general = {'layering', 'cross-module', 'null-safety', 'naming', 'discipline'}
 
 
@@ -91,52 +88,35 @@ def record(agent, task, found, prompt=''):
 
 def block(r):
     scoped = [name for name in r['rules'] if name not in general]
-    lines = [f"{r['agent']} ({r['task']})" if r['task'] else r['agent']]
+    reader = 'session' if r['agent'] == 'session' else f"agent {r['agent']}"
+    lines = [f"read by {reader} ({r['task']})" if r['task'] else f'read by {reader}']
     lines.append(f"rules: {len(r['rules']) - len(scoped)} general + {len(scoped)}" + (f": {', '.join(scoped)}" if scoped else ''))
     lines += [f"{label}: {', '.join(r[key])}" for label, key in (('ADRs', 'adrs'), ('skills', 'skills'), ('not read', 'not_read')) if r[key]]
     return '\n  '.join(lines)
 
 
-# Parallel Agent calls run this side by side: the lock gives each held record to one of them.
-os.makedirs(state, exist_ok=True)
-lock = open(os.path.join(state, 'lock'), 'w')
-fcntl.flock(lock, fcntl.LOCK_EX)
-
-if event == 'SubagentStop':
+if payload['hook_event_name'] == 'SubagentStop':
     transcript = payload.get('agent_transcript_path') or ''
     if not payload.get('agent_type') or not os.path.exists(transcript):
         sys.exit(0)
     meta = re.sub(r'\.jsonl$', '.meta.json', transcript)
     task = json.load(open(meta, encoding='utf-8')).get('description', '') if os.path.exists(meta) else ''
     found, prompt, _ = scan(transcript)
-    with open(os.path.join(state, f"{payload['agent_id']}.json"), 'w', encoding='utf-8') as f:
-        json.dump(record(payload['agent_type'], task, found, prompt), f)
-    sys.exit(0)
-
-# An agent's own Agent call: its message would not reach the owner.
-if payload.get('agent_id'):
-    sys.exit(0)
-
-records = []
-for path in sorted(glob.glob(os.path.join(state, '*.json')), key=os.path.getmtime):
-    with open(path, encoding='utf-8') as f:
-        records.append(json.load(f))
-    os.remove(path)
-
-if event == 'Stop':
-    seen = os.path.join(state, 'seen')
+    shown = record(payload['agent_type'], task, found, prompt)
+else:
+    seen = os.path.join(os.environ.get('TMPDIR') or '/tmp', 'claude-trace', re.sub(r'[^\w-]', '_', payload['session_id']) + '.seen')
+    os.makedirs(os.path.dirname(seen), exist_ok=True)
     start = int(open(seen).read()) if os.path.exists(seen) else 0
     found, _, end = scan(payload['transcript_path'], start)
     with open(seen, 'w') as f:
         f.write(str(end))
-    own = record('session', '', found)
-    if set(own['rules']) - general or own['adrs'] or own['skills']:
-        records.append(own)
+    shown = record('session', '', found)
+    if not (set(shown['rules']) - general or shown['adrs'] or shown['skills']):
+        sys.exit(0)
 
-if records:
-    log = os.path.join(root, '.scratch', 'trace.jsonl')
-    os.makedirs(os.path.dirname(log), exist_ok=True)
-    with open(log, 'a', encoding='utf-8') as f:
-        f.writelines(json.dumps(r) + '\n' for r in records)
-    print(json.dumps({'systemMessage': '\n' + '\n'.join(map(block, records))}))
+log = os.path.join(root, '.scratch', 'trace.jsonl')
+os.makedirs(os.path.dirname(log), exist_ok=True)
+with open(log, 'a', encoding='utf-8') as f:
+    f.write(json.dumps(shown) + '\n')
+print(block(shown))
 PY
