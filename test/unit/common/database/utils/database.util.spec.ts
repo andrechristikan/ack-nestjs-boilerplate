@@ -1,0 +1,263 @@
+import { ConfigService } from '@nestjs/config';
+import { Test } from '@nestjs/testing';
+import type { TestingModule } from '@nestjs/testing';
+import { Prisma } from '@generated/prisma-client/client';
+import { ObjectId } from 'bson';
+import { DatabaseUtil } from '@common/database/utils/database.util';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+
+describe('DatabaseUtil', () => {
+    let util: DatabaseUtil;
+
+    beforeEach(async () => {
+        const module: TestingModule = await Test.createTestingModule({
+            providers: [
+                DatabaseUtil,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService({
+                        'database.serverSelectionTimeoutInMs': 5000,
+                        'database.connectTimeoutInMs': 5000,
+                    }),
+                },
+            ],
+        }).compile();
+
+        util = module.get(DatabaseUtil);
+    });
+
+    describe('buildClientUrl', () => {
+        it('appends both timeouts with a question mark to a url with no query', () => {
+            expect(util.buildClientUrl('mongodb://h:27017/db')).toBe(
+                'mongodb://h:27017/db?serverSelectionTimeoutMS=5000&connectTimeoutMS=5000'
+            );
+        });
+
+        it('appends both timeouts with an ampersand to a url with a query', () => {
+            expect(
+                util.buildClientUrl('mongodb://h:27017/db?replicaSet=rs0')
+            ).toBe(
+                'mongodb://h:27017/db?replicaSet=rs0&serverSelectionTimeoutMS=5000&connectTimeoutMS=5000'
+            );
+        });
+
+        it('carries the configured server selection and connect timeouts', async () => {
+            const module: TestingModule = await Test.createTestingModule({
+                providers: [
+                    DatabaseUtil,
+                    {
+                        provide: ConfigService,
+                        useValue: buildConfigService({
+                            'database.serverSelectionTimeoutInMs': 1000,
+                            'database.connectTimeoutInMs': 2000,
+                        }),
+                    },
+                ],
+            }).compile();
+
+            expect(
+                module.get(DatabaseUtil).buildClientUrl('mongodb://h:27017/db')
+            ).toBe(
+                'mongodb://h:27017/db?serverSelectionTimeoutMS=1000&connectTimeoutMS=2000'
+            );
+        });
+    });
+
+    describe('checkIdIsValid', () => {
+        it('returns true for a valid ObjectId string', () => {
+            const id = new ObjectId().toHexString();
+
+            expect(util.checkIdIsValid(id)).toBe(true);
+        });
+
+        it('returns false for an invalid ObjectId string', () => {
+            expect(util.checkIdIsValid('not-an-object-id')).toBe(false);
+        });
+    });
+
+    describe('censorUrl', () => {
+        it('masks the password and keeps the first letter of the username', () => {
+            expect(
+                util.censorUrl('mongodb://admin:hunter2@localhost:27017/ack')
+            ).toBe('mongodb://a***@localhost:27017/ack');
+        });
+
+        it('keeps every host of a replica-set url and drops the query', () => {
+            expect(
+                util.censorUrl(
+                    'mongodb://admin:hunter2@h1:27017,h2:27017,h3:27017/ack?replicaSet=rs0&authSource=admin'
+                )
+            ).toBe('mongodb://a***@h1:27017,h2:27017,h3:27017/ack');
+        });
+
+        it('keeps a url without credentials as is, minus the query', () => {
+            expect(
+                util.censorUrl('mongodb://localhost:27017/ack?tls=true')
+            ).toBe('mongodb://localhost:27017/ack');
+        });
+
+        it('masks the password of a url that has no path', () => {
+            expect(
+                util.censorUrl('mongodb://admin:hunter2@localhost:27017')
+            ).toBe('mongodb://a***@localhost:27017');
+        });
+
+        it('keeps a url without credentials and without a path as is', () => {
+            expect(util.censorUrl('mongodb://localhost:27017')).toBe(
+                'mongodb://localhost:27017'
+            );
+        });
+
+        it('drops an empty username together with the password', () => {
+            expect(
+                util.censorUrl('mongodb://:hunter2@localhost:27017/ack')
+            ).toBe('mongodb://localhost:27017/ack');
+        });
+
+        it('handles the srv scheme', () => {
+            expect(
+                util.censorUrl(
+                    'mongodb+srv://admin:hunter2@cluster0.example.com/ack'
+                )
+            ).toBe('mongodb+srv://a***@cluster0.example.com/ack');
+        });
+
+        it('returns the censored value for a string that is not a url', () => {
+            expect(util.censorUrl('not a url')).toBe('***');
+        });
+    });
+
+    describe('createId', () => {
+        it('returns a fresh, valid ObjectId hex string every call', () => {
+            const first = util.createId();
+            const second = util.createId();
+
+            expect(ObjectId.isValid(first)).toBe(true);
+            expect(ObjectId.isValid(second)).toBe(true);
+            expect(first).not.toBe(second);
+        });
+    });
+
+    describe('isUniqueCollision', () => {
+        it('returns false when the error is not a Prisma known-request error', () => {
+            const result = util.isUniqueCollision(new Error('boom'), 'email');
+
+            expect(result).toBe(false);
+        });
+
+        it('returns false when the error code is not P2002', () => {
+            const error = new Prisma.PrismaClientKnownRequestError('boom', {
+                code: 'P2025',
+                clientVersion: '6.19.0',
+                meta: { target: ['email'] },
+            });
+
+            expect(util.isUniqueCollision(error, 'email')).toBe(false);
+        });
+
+        it('returns true when a P2002 array target names the field, case-insensitively', () => {
+            const error = new Prisma.PrismaClientKnownRequestError('boom', {
+                code: 'P2002',
+                clientVersion: '6.19.0',
+                meta: { target: ['User_Email_key'] },
+            });
+
+            expect(util.isUniqueCollision(error, 'email')).toBe(true);
+        });
+
+        it('returns true when a P2002 string target names the field', () => {
+            const error = new Prisma.PrismaClientKnownRequestError('boom', {
+                code: 'P2002',
+                clientVersion: '6.19.0',
+                meta: { target: 'email' },
+            });
+
+            expect(util.isUniqueCollision(error, 'email')).toBe(true);
+        });
+
+        it('returns false when the P2002 target names a different field', () => {
+            const error = new Prisma.PrismaClientKnownRequestError('boom', {
+                code: 'P2002',
+                clientVersion: '6.19.0',
+                meta: { target: ['username'] },
+            });
+
+            expect(util.isUniqueCollision(error, 'email')).toBe(false);
+        });
+
+        it('returns false when the P2002 error carries no meta target', () => {
+            const error = new Prisma.PrismaClientKnownRequestError('boom', {
+                code: 'P2002',
+                clientVersion: '6.19.0',
+            });
+
+            expect(util.isUniqueCollision(error, 'email')).toBe(false);
+        });
+    });
+
+    describe('isUnavailableError', () => {
+        it('returns true for a P2010 error with the server selection timeout text', () => {
+            const error = new Prisma.PrismaClientKnownRequestError(
+                'Raw query failed. Server selection timeout: No available servers.',
+                { code: 'P2010', clientVersion: '6.19.0' }
+            );
+
+            expect(util.isUnavailableError(error)).toBe(true);
+        });
+
+        it('returns false for a P2010 error with another message', () => {
+            const error = new Prisma.PrismaClientKnownRequestError(
+                'Raw query failed. Code: 40324, Message: Unrecognized pipeline stage name',
+                { code: 'P2010', clientVersion: '6.19.0' }
+            );
+
+            expect(util.isUnavailableError(error)).toBe(false);
+        });
+
+        it('returns false for a P2002 error', () => {
+            const error = new Prisma.PrismaClientKnownRequestError(
+                'Server selection timeout',
+                { code: 'P2002', clientVersion: '6.19.0' }
+            );
+
+            expect(util.isUnavailableError(error)).toBe(false);
+        });
+
+        it('returns false for a Prisma validation error', () => {
+            const error = new Prisma.PrismaClientValidationError(
+                'Server selection timeout',
+                { clientVersion: '6.19.0' }
+            );
+
+            expect(util.isUnavailableError(error)).toBe(false);
+        });
+
+        it('returns false for a plain error', () => {
+            const error = new Error('Server selection timeout');
+
+            expect(util.isUnavailableError(error)).toBe(false);
+        });
+    });
+
+    describe('toPlainObject', () => {
+        it('deep-clones the object into a distinct, structurally equal instance', () => {
+            const data = { a: 1, nested: { b: 2 } };
+
+            const result = util.toPlainObject(data);
+
+            expect(result).toEqual(data);
+            expect(result).not.toBe(data);
+        });
+    });
+
+    describe('toPlainArray', () => {
+        it('deep-clones the array into a distinct, structurally equal instance', () => {
+            const data = [{ a: 1 }, { b: 2 }];
+
+            const result = util.toPlainArray(data);
+
+            expect(result).toEqual(data);
+            expect(result).not.toBe(data);
+        });
+    });
+});

@@ -1,22 +1,19 @@
+import { StorageSignedUploadCompleteRequestSchema } from '@common/storage/dtos/request/storage.signed-upload-complete.request.dto';
+import { StorageObjectKeySchema } from '@common/storage/validations/storage.object-key.validation';
 import { z } from 'zod';
-import { AwsS3PresignRequestSchema } from '@common/aws/dtos/request/aws.s3-presign.request.dto';
 
-/**
- * Validates the body for saving an uploaded profile photo.
- * @public
- */
+/** @public */
 export const UserUpdateProfilePhotoRequestSchema =
-    AwsS3PresignRequestSchema.pick({ size: true }).extend({
-        key: AwsS3PresignRequestSchema.shape.key.meta({
+    StorageSignedUploadCompleteRequestSchema.extend({
+        key: StorageObjectKeySchema.meta({
             description:
                 'Key of the uploaded profile photo, as returned by the presign step',
+            example:
+                'users/507f1f77bcf86cd799439011/profile/aB3xY9zQ1mN7pR2sT4vW.jpg',
         }),
     });
 
-/**
- * Body for saving an uploaded profile photo.
- * @public
- */
+/** @public */
 export type UserUpdateProfilePhotoRequestDto = z.infer<
     typeof UserUpdateProfilePhotoRequestSchema
 >;

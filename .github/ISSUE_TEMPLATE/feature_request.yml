@@ -7,8 +7,7 @@ body:
     - type: markdown
       attributes:
           value: |
-              Thanks for suggesting an improvement.
-              Large features should be discussed here **before** any implementation starts.
+              Discuss a large feature here before any implementation starts.
               Usage questions belong in [Discussions](https://github.com/andrechristikan/ack-nestjs-boilerplate/discussions), not issues.
     - type: checkboxes
       id: preflight
@@ -22,15 +21,15 @@ body:
     - type: textarea
       id: problem
       attributes:
-          label: Problem Statement
+          label: Problem statement
           description: What problem does this feature solve? Why is it needed?
       validations:
           required: true
     - type: textarea
       id: solution
       attributes:
-          label: Proposed Solution
-          description: Describe the feature you'd like.
+          label: Proposed solution
+          description: Describe the feature you want.
       validations:
           required: true
     - type: input
@@ -46,7 +45,7 @@ body:
       attributes:
           label: Entry point
           options:
-              - HTTP / endpoint
+              - HTTP / route
               - Queue / job
               - CLI
               - Other / unknown
@@ -55,7 +54,7 @@ body:
     - type: textarea
       id: acceptance
       attributes:
-          label: Acceptance Criteria
+          label: Acceptance criteria
           description: What must be true for this feature to be considered complete?
           placeholder: |
               - [ ] ...
@@ -66,18 +65,18 @@ body:
       id: technical
       attributes:
           label: Technical notes (optional)
-          description: API shape, Prisma/seed impact, `.env` keys, alternatives, or other design notes.
+          description: API shape, Prisma/seed impact, environment variables, alternatives, or other design notes.
           placeholder: |
               API: METHOD /api/v1/path …
               Schema / seed: …
-              Env: FOO_BAR=… (and `.env.example`)
+              Environment variables: FOO_BAR=… (and `.env.example`)
               Alternatives: …
       validations:
           required: false
     - type: textarea
       id: context
       attributes:
-          label: Additional Context
+          label: Additional context
           description: Other modules touched, screenshots, references, related issues, or anything else relevant.
       validations:
           required: false

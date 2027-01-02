@@ -1,5 +1,5 @@
 {
     "error": {
-        "uniqueValueGenerationFailed": "We couldn't complete this action. Please try again."
+        "unavailable": "Something went wrong. Please try again later."
     }
 }

@@ -1,276 +1,205 @@
 {
-    "includeCoAuthoredBy": false,
+    "$schema": "https://json.schemastore.org/claude-code-settings.json",
+    "attribution": { "commit": "", "pr": "", "sessionUrl": false },
+    "plansDirectory": ".scratch/plans",
+    "fallbackModel": ["opus"],
+    "enabledPlugins": {
+        "caveman@caveman": false,
+        "humanizer@humanizer": false,
+        "diagram-design@diagram-design": false,
+        "impeccable@impeccable": false,
+        "ui-ux-pro-max@ui-ux-pro-max-skill": false,
+        "frontend-design@claude-plugins-official": false,
+        "taste-skill@taste-skill": false,
+        "example-skills@anthropic-agent-skills": false,
+        "document-skills@anthropic-agent-skills": false,
+        "andrej-karpathy-skills@karpathy-skills": false,
+        "skill-creator@claude-plugins-official": false,
+        "typesafe@typesafe-ai": false
+    },
+    "statusLine": {
+        "type": "command",
+        "command": "npx -y ccstatusline@2.2.34",
+        "padding": 0
+    },
     "permissions": {
-        "defaultMode": "bypassPermissions",
+        "defaultMode": "default",
         "allow": [
-            "Read",
-            "Edit",
-            "Write",
-            "Grep",
-            "Glob",
-            "WebFetch",
+            "Edit(/src/**)",
+            "Edit(/test/**)",
+            "Edit(/docs/**)",
+            "Edit(/.scratch/**)",
+            "Edit(/prisma/schema.prisma)",
+            "Edit(/generated/report-src-sweep.md)",
             "WebSearch",
-            "Agent(general-purpose)",
-            "Edit(docs/**)",
-            "Edit(prisma/**)",
-            "Bash(cd:*)",
-            "Bash(pwd)",
-            "Bash(ls:*)",
-            "Bash(tree:*)",
-            "Bash(find:*)",
-            "Bash(cat:*)",
-            "Bash(head:*)",
-            "Bash(tail:*)",
-            "Bash(grep:*)",
-            "Bash(rg:*)",
-            "Bash(awk:*)",
-            "Bash(sed:*)",
-            "Bash(jq:*)",
-            "Bash(wc:*)",
-            "Bash(sort:*)",
-            "Bash(uniq:*)",
-            "Bash(cut:*)",
-            "Bash(tr:*)",
-            "Bash(diff:*)",
-            "Bash(comm:*)",
-            "Bash(xargs:*)",
-            "Bash(tee:*)",
-            "Bash(echo:*)",
-            "Bash(printf:*)",
-            "Bash(date:*)",
-            "Bash(env:*)",
-            "Bash(export:*)",
-            "Bash(which:*)",
-            "Bash(file:*)",
-            "Bash(test:*)",
-            "Bash(true)",
-            "Bash(yes:*)",
-            "Bash(sleep:*)",
-            "Bash(ps:*)",
-            "Bash(pgrep:*)",
-            "Bash(pkill:*)",
-            "Bash(kill:*)",
-            "Bash(lsof:*)",
-            "Bash(nc:*)",
-            "Bash(mkdir:*)",
-            "Bash(touch:*)",
-            "Bash(cp:*)",
-            "Bash(mv:*)",
-            "Bash(rm:*)",
-            "Bash(rmdir:*)",
-            "Bash(chmod:*)",
-            "Bash(open:*)",
-            "Bash(pnpm:*)",
-            "Bash(npx:*)",
-            "Bash(node:*)",
-            "Bash(python3:*)",
-            "Bash(tsc:*)",
-            "Bash(nest:*)",
-            "Bash(prisma generate:*)",
-            "Bash(prisma format:*)",
-            "Bash(prisma validate:*)",
-            "Bash(graphify:*)",
-            "Bash(*graphify *)",
-            "Bash(curl:*)",
-            "Bash(docker ps:*)",
-            "Bash(docker logs:*)",
-            "Bash(docker exec:*)",
-            "Bash(docker inspect:*)",
-            "Bash(docker start:*)",
-            "Bash(docker stop:*)",
-            "Bash(docker restart:*)",
-            "Bash(docker-compose:*)",
-            "Bash(docker compose:*)",
-            "Bash(git status:*)",
-            "Bash(git diff:*)",
-            "Bash(git log:*)",
-            "Bash(git show:*)",
-            "Bash(git branch:*)",
-            "Bash(git blame:*)",
-            "Bash(git grep:*)",
-            "Bash(git ls-files:*)",
-            "Bash(git ls-tree:*)",
-            "Bash(git ls-remote:*)",
-            "Bash(git reflog:*)",
-            "Bash(git rev-parse:*)",
-            "Bash(git rev-list:*)",
-            "Bash(git merge-base:*)",
-            "Bash(git fetch:*)",
-            "Bash(git add:*)",
-            "Bash(git commit:*)",
-            "Bash(git checkout:*)",
-            "Bash(git switch:*)",
-            "Bash(git restore:*)",
-            "Bash(git stash:*)",
-            "Bash(git rm:*)",
-            "Bash(git mv:*)",
-            "Bash(git reset:*)",
-            "Bash(git worktree:*)",
-            "Bash(git -C:*)",
-            "Bash(git --no-pager:*)",
-            "Bash"
+            "WebFetch",
+            "Bash(pnpm typecheck)",
+            "Bash(pnpm test *)",
+            "Bash(pnpm test:cov *)",
+            "Bash(pnpm lint)",
+            "Bash(pnpm lint:docs)",
+            "Bash(pnpm deadcode)",
+            "Bash(pnpm spell)",
+            "Bash(pnpm exec cspell lint *)",
+            "Bash(pnpm build)",
+            "Bash(pnpm generate)",
+            "Bash(pnpm db:generate)",
+            "Bash(pnpm db:format)",
+            "Bash(bash .claude/hooks/rules.sh *)",
+            "Bash(bash .claude/hooks/path-gates.sh *)",
+            "Bash(bash .claude/hooks/snapshot.sh)",
+            "Bash(bash .claude/hooks/check.sh)"
         ],
         "ask": [
+            "Edit(/.claude/rules/discipline.md)",
             "Bash(git push:*)",
-            "Bash(git pull:*)",
-            "Bash(git remote add:*)",
-            "Bash(git remote set-url:*)",
-            "Bash(git reset --hard:*)",
-            "Bash(git clean:*)",
-            "Bash(git stash drop:*)",
-            "Bash(git stash clear:*)",
             "Bash(gh pr create:*)",
-            "Bash(gh pr edit:*)",
             "Bash(gh pr merge:*)",
-            "Bash(gh pr close:*)",
             "Bash(gh pr comment:*)",
-            "Bash(gh pr review:*)",
             "Bash(gh issue create:*)",
-            "Bash(gh issue edit:*)",
-            "Bash(gh issue close:*)",
-            "Bash(gh issue comment:*)",
             "Bash(gh release:*)",
-            "Bash(gh repo:*)",
-            "Bash(gh workflow run:*)",
-            "Bash(gh api -X:*)",
-            "Bash(gh api --method:*)",
-            "Bash(pnpm publish:*)",
-            "Bash(pnpm dlx:*)",
-            "Bash(pnpm vault:pull*)",
-            "Bash(pnpm run vault:pull*)",
-            "Bash(sh ci/vault/*)",
-            "Bash(ssh:*)",
-            "Bash(scp:*)",
-            "Bash(rsync:*)",
-            "Bash(curl -X:*)",
-            "Bash(curl -d:*)",
-            "Bash(curl --data:*)",
-            "Bash(curl -T:*)",
-            "Bash(curl -F:*)",
-            "Bash(docker rm:*)",
-            "Bash(docker volume rm:*)",
-            "Bash(docker system prune:*)",
-            "Edit(~/.claude/**)"
+            "Bash(gh api *-X*)",
+            "Bash(gh api *--method*)",
+            "Bash(gh api *-f*)",
+            "Bash(gh api *-F*)",
+            "Bash(gh api *--input*)"
         ],
         "deny": [
             "Bash(pnpm db:migrate*)",
             "Bash(pnpm run db:migrate*)",
             "Bash(pnpm db:studio*)",
             "Bash(pnpm run db:studio*)",
-            "Bash(pnpm migration*)",
-            "Bash(pnpm run migration*)",
-            "Bash(prisma db push*)",
-            "Bash(prisma db execute*)",
-            "Bash(prisma db seed*)",
+            "Bash(pnpm migration *)",
+            "Bash(pnpm migration:seed*)",
+            "Bash(pnpm migration:remove*)",
+            "Bash(pnpm migration:fresh*)",
+            "Bash(pnpm run migration *)",
+            "Bash(pnpm run migration:seed*)",
+            "Bash(pnpm run migration:remove*)",
+            "Bash(pnpm run migration:fresh*)",
+            "Bash(prisma db *)",
             "Bash(prisma migrate*)",
             "Bash(prisma studio*)",
-            "Bash(npx prisma db push*)",
-            "Bash(npx prisma db execute*)",
-            "Bash(npx prisma db seed*)",
+            "Bash(npx prisma db *)",
             "Bash(npx prisma migrate*)",
             "Bash(npx prisma studio*)",
-            "Bash(pnpm exec prisma db*)",
-            "Bash(pnpm exec prisma migrate*)",
-            "Bash(pnpm exec prisma studio*)",
-            "Bash(pnpm dlx prisma db*)",
-            "Bash(pnpm dlx prisma migrate*)",
-            "Bash(pnpm dlx prisma studio*)",
+            "Bash(pnpm *prisma db *)",
+            "Bash(pnpm *prisma migrate*)",
+            "Bash(pnpm *prisma studio*)",
             "Bash(node dist/migration.js*)",
             "Bash(mongosh:*)",
             "Bash(mongo:*)",
             "Bash(redis-cli:*)",
-            "Skill(caveman:caveman-compress)",
-            "Skill(caveman:caveman-compress *)",
-            "Skill(caveman:caveman-init)",
-            "Skill(caveman:caveman-init *)",
-            "Skill(caveman:caveman-setup)",
-            "Skill(caveman:caveman-setup *)",
-            "Skill(caveman:caveman-discover)",
-            "Skill(caveman:caveman-discover *)",
-            "Skill(caveman:caveman-commit)",
-            "Skill(caveman:caveman-commit *)",
-            "Skill(caveman:lean-build)",
-            "Skill(caveman:lean-build *)",
-            "Skill(caveman:safe-refactor)",
-            "Skill(caveman:safe-refactor *)",
-            "Skill(caveman:migration)",
-            "Skill(caveman:migration *)",
-            "Skill(caveman:surgical-patch)",
-            "Skill(caveman:surgical-patch *)",
-            "Skill(caveman:verify-and-stop)",
-            "Skill(caveman:verify-and-stop *)",
-            "Skill(caveman:investigate-first)",
-            "Skill(caveman:investigate-first *)",
-            "Skill(caveman:caveman-explore)",
-            "Skill(caveman:caveman-explore *)",
-            "Skill(caveman:caveman-review)",
-            "Skill(caveman:caveman-review *)",
-            "Skill(caveman:cavecrew)",
-            "Skill(caveman:cavecrew *)",
-            "Skill(caveman:caveman-learn)",
-            "Skill(caveman:caveman-learn *)",
-            "Skill(caveman:caveman-manage)",
-            "Skill(caveman:caveman-manage *)",
-            "Skill(caveman:caveman-optimize)",
-            "Skill(caveman:caveman-optimize *)",
-            "Skill(caveman:caveman-stats)",
-            "Skill(caveman:caveman-stats *)",
-            "Skill(caveman:caveman-evidence-review)",
-            "Skill(caveman:caveman-evidence-review *)",
-            "Agent(caveman:cavecrew-builder)",
-            "Agent(caveman:cavecrew-investigator)",
-            "Agent(caveman:cavecrew-reviewer)",
-            "Agent(caveman:docs:AGENTS)",
-            "Agent(caveman:docs:CLAUDE)"
-        ],
-        "additionalDirectories": ["/tmp", "/private/tmp"]
+            "Bash(npm:*)",
+            "Bash(yarn:*)",
+            "Bash(git stash:*)",
+            "Bash(gh auth token*)",
+            "Read(/.env)",
+            "Read(/keys/**)",
+            "Read(/generated/vault/**)",
+            "Read(/.env.harness)",
+            "Read(/.env.docker)",
+            "Edit(/.claude/settings.local.json)",
+            "Agent(Explore)",
+            "Monitor",
+            "Workflow"
+        ]
     },
-    "enabledPlugins": {
-        "superpowers@claude-plugins-official": true,
-        "caveman@caveman": true,
-        "avoid-ai-writing@conorbronsdon-skills": true
+    "env": {
+        "BASH_DEFAULT_TIMEOUT_MS": "600000"
     },
-    "claudeMdExcludes": ["**/.claude/rules/*.md"],
     "hooks": {
         "PreToolUse": [
             {
-                "matcher": "Write|Edit",
+                "matcher": "Bash",
                 "hooks": [
                     {
                         "type": "command",
-                        "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/deny-docs-superpowers.sh"
+                        "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-bash.sh"
                     }
                 ]
             },
             {
-                "matcher": "Bash",
+                "matcher": "Write|Edit|MultiEdit|NotebookEdit",
                 "hooks": [
                     {
                         "type": "command",
-                        "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/deny-npm-yarn.sh"
+                        "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-write.sh"
+                    },
+                    {
+                        "type": "command",
+                        "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/rules-gate.sh"
                     }
                 ]
             }
         ],
-        "PermissionRequest": [
+        "PostToolUse": [
             {
-                "matcher": "Bash",
+                "matcher": "Read",
                 "hooks": [
                     {
                         "type": "command",
-                        "if": "Bash(*graphify *)",
-                        "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/allow-graphify.sh"
+                        "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/rules-gate.sh"
+                    }
+                ]
+            }
+        ],
+        "UserPromptSubmit": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/gate.sh"
+                    }
+                ]
+            }
+        ],
+        "Stop": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/verify.sh",
+                        "timeout": 600
+                    }
+                ]
+            }
+        ],
+        "SubagentStart": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/skills-gate.sh"
+                    }
+                ]
+            }
+        ],
+        "SubagentStop": [
+            {
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/skills-gate.sh"
                     }
                 ]
             }
         ],
         "SessionStart": [
             {
-                "matcher": "startup|clear",
                 "hooks": [
                     {
                         "type": "command",
-                        "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/session-skills.sh"
+                        "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/verify.sh"
+                    }
+                ]
+            },
+            {
+                "matcher": "compact",
+                "hooks": [
+                    {
+                        "type": "command",
+                        "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/rules-gate.sh"
                     }
                 ]
             }

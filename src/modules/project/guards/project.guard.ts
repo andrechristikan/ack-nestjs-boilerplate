@@ -1,21 +1,24 @@
 import type { IRequestApp } from '@common/request/interfaces/request.interface';
 import { RequestStoreService } from '@common/request/services/request.store.service';
-import type { Workspace } from '@generated/prisma-client/client';
-import { ProjectStoreKey } from '@modules/project/constants/project.constant';
-import { ProjectDomain } from '@modules/project/domains/project.domain';
-import { WorkspaceStoreKey } from '@modules/workspace/constants/workspace.constant';
+import { EnumProjectMemberRole } from '@generated/prisma-client/client';
+import {
+    ProjectContextStoreKey,
+    ProjectRoleMetaKey,
+} from '@modules/project/constants/project.constant';
+import type { IProjectContext } from '@modules/project/interfaces/project.interface';
+import { ProjectMemberService } from '@modules/project/services/project.member.service';
+import { WorkspaceContextStoreKey } from '@modules/workspace/constants/workspace.constant';
+import { WorkspaceGuardMissingException } from '@modules/workspace/exceptions/workspace.guard-missing.exception';
+import type { IWorkspaceContextPatch } from '@modules/workspace/interfaces/workspace.interface';
 import { Injectable } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 
-/**
- * Resolves the active, non-deleted project — scoped to the workspace resolved by `WorkspaceGuard`
- * (which must run before this guard) — from the `projectId` route param, and caches it for the
- * guards stacked above this one.
- */
 @Injectable()
 export class ProjectGuard implements CanActivate {
     constructor(
-        private readonly projectDomain: ProjectDomain,
+        private readonly reflector: Reflector,
+        private readonly projectMemberService: ProjectMemberService,
         private readonly requestStoreService: RequestStoreService
     ) {}
 
@@ -23,15 +26,33 @@ export class ProjectGuard implements CanActivate {
         const request = context.switchToHttp().getRequest<IRequestApp>();
         const projectId = request.params.projectId;
 
-        const workspace =
-            this.requestStoreService.get<Workspace>(WorkspaceStoreKey);
+        const workspaceContext =
+            this.requestStoreService.get<IWorkspaceContextPatch>(
+                WorkspaceContextStoreKey
+            );
+        const workspace = workspaceContext?.workspace ?? null;
+        const workspaceMember = workspaceContext?.workspaceMember ?? null;
+        if (workspace === null || workspaceMember === null) {
+            throw new WorkspaceGuardMissingException();
+        }
 
-        const project = await this.projectDomain.validateProjectGuard(
-            workspace?.id ?? null,
-            projectId ?? null
+        const requiredRoles = this.reflector.get<EnumProjectMemberRole[]>(
+            ProjectRoleMetaKey,
+            context.getHandler()
         );
+        const allowedRoles = requiredRoles ?? [];
 
-        this.requestStoreService.set(ProjectStoreKey, project);
+        const projectContext =
+            await this.projectMemberService.validateProjectGuard(
+                workspaceMember,
+                projectId ?? null,
+                allowedRoles
+            );
+
+        this.requestStoreService.merge<IProjectContext>(
+            ProjectContextStoreKey,
+            projectContext
+        );
 
         return true;
     }

@@ -1,24 +1,18 @@
 import { z } from 'zod';
 
-/**
- * Validates the body for creating a project.
- * @public
- */
+/** @public */
 export const ProjectCreateRequestSchema = z.strictObject({
-    name: z.string().min(1).max(150).meta({
+    name: z.string().trim().toLowerCase().min(1).max(150).meta({
         description: 'Project name',
-        example: 'Website Revamp',
+        example: 'website revamp',
     }),
-    description: z.string().max(500).optional().meta({
+    description: z.string().trim().toLowerCase().max(500).optional().meta({
         description: 'Project description',
-        example: 'Marketing site redesign',
+        example: 'marketing site redesign',
     }),
 });
 
-/**
- * Body for creating a project.
- * @public
- */
+/** @public */
 export type ProjectCreateRequestDto = z.infer<
     typeof ProjectCreateRequestSchema
 >;

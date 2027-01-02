@@ -2,9 +2,9 @@ import { DatabaseService } from '@common/database/services/database.service';
 import type { IPaginationQueryCursorParams } from '@common/pagination/interfaces/pagination.interface';
 import { PaginationService } from '@common/pagination/services/pagination.service';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
+import { CountryRefSelect } from '@modules/country/constants/country.constant';
 import type { ICountryRepository } from '@modules/country/interfaces/country.repository.interface';
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@generated/prisma-client/client';
 import type { Country } from '@generated/prisma-client/client';
 
 @Injectable()
@@ -15,26 +15,18 @@ export class CountryRepository implements ICountryRepository {
     ) {}
 
     async findWithPaginationCursor(
-        pagination: IPaginationQueryCursorParams<Prisma.CountryWhereInput>
+        pagination: IPaginationQueryCursorParams
     ): Promise<IResponsePaginationReturn<Country>> {
-        return this.paginationService.cursor<Country, Prisma.CountryWhereInput>(
+        return this.paginationService.cursor(
             this.databaseService.client.country,
             pagination
         );
     }
 
-    async existsById(id: string): Promise<boolean> {
-        const count = await this.databaseService.client.country.count({
-            where: { id },
-        });
-
-        return count > 0;
-    }
-
     async findIdByAlpha2Code(alpha2Code: string): Promise<string | null> {
         const country = await this.databaseService.client.country.findUnique({
             where: { alpha2Code },
-            select: { id: true },
+            select: CountryRefSelect,
         });
 
         return country?.id ?? null;

@@ -1,5 +1,6 @@
 import { EnumAppEnvironment } from '@app/enums/app.enum';
-import type { CountryRequestDto } from '@modules/country/dtos/request/country.request.dto';
+import type { Prisma } from '@generated/prisma-client/client';
+import type { IMigrationEnvironmentData } from '@migration/interfaces/migration.interface';
 
 const CountryData = [
     {
@@ -12,9 +13,8 @@ const CountryData = [
     },
 ];
 
-export const MigrationCountryData: Record<
-    EnumAppEnvironment,
-    CountryRequestDto[]
+export const MigrationCountryData: IMigrationEnvironmentData<
+    Prisma.CountryCreateInput[]
 > = {
     [EnumAppEnvironment.local]: CountryData,
     [EnumAppEnvironment.development]: CountryData,

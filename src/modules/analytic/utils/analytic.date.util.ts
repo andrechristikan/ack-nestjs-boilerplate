@@ -1,53 +1,19 @@
-import { HelperStringService } from '@common/helper/services/helper.string.service';
+import { HelperDateService } from '@common/helper/services/helper.date.service';
+import type { IAnalyticDateRange } from '@modules/analytic/interfaces/analytic.interface';
 import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { Duration } from 'luxon';
 
 @Injectable()
 export class AnalyticDateUtil {
-    private readonly windowTokenPattern: string;
-    private readonly workspaceWindowTokenPattern: string;
+    constructor(private readonly helperDateService: HelperDateService) {}
 
-    constructor(
-        private readonly configService: ConfigService,
-        private readonly helperStringService: HelperStringService
-    ) {
-        this.windowTokenPattern = this.configService.get<string>(
-            'analytic.cache.windowTokenPattern'
-        )!;
-        this.workspaceWindowTokenPattern = this.configService.get<string>(
-            'analytic.cache.workspaceWindowTokenPattern'
-        )!;
-    }
-
-    cacheToken(date?: Date): string {
-        return date ? date.toISOString() : '_';
-    }
-
-    windowToken(startDate?: Date, endDate?: Date): string {
-        const startToken = this.cacheToken(startDate);
-        const endToken = this.cacheToken(endDate);
-
-        return this.helperStringService.fillPattern(this.windowTokenPattern, {
-            start: startToken,
-            end: endToken,
-        });
-    }
-
-    workspaceWindowToken(
-        workspaceId: string,
-        startDate?: Date,
-        endDate?: Date
-    ): string {
-        const startToken = this.cacheToken(startDate);
-        const endToken = this.cacheToken(endDate);
-
-        return this.helperStringService.fillPattern(
-            this.workspaceWindowTokenPattern,
-            {
-                workspaceId,
-                start: startToken,
-                end: endToken,
-            }
+    windowRange(windowMs: number): IAnalyticDateRange {
+        const endDate = this.helperDateService.now();
+        const startDate = this.helperDateService.backward(
+            endDate,
+            Duration.fromMillis(windowMs)
         );
+
+        return { startDate, endDate };
     }
 }

@@ -1,33 +1,56 @@
+import { EnumWorkspaceMemberRole } from '@generated/prisma-client/client';
+import { UserContextStoreKey } from '@modules/user/constants/user.constant';
+import type { IUserContext } from '@modules/user/interfaces/user.interface';
+import {
+    WorkspaceContextStoreKey,
+    WorkspaceIdStoreKey,
+    WorkspaceRoleMetaKey,
+} from '@modules/workspace/constants/workspace.constant';
+import type { IWorkspaceContext } from '@modules/workspace/interfaces/workspace.interface';
 import { RequestStoreService } from '@common/request/services/request.store.service';
-import { WorkspaceStoreKey } from '@modules/workspace/constants/workspace.constant';
-import { WorkspaceDomain } from '@modules/workspace/domains/workspace.domain';
+import { UserGuardMissingException } from '@modules/user/exceptions/user.guard-missing.exception';
+import { WorkspaceMemberService } from '@modules/workspace/services/workspace.member.service';
 import { Injectable } from '@nestjs/common';
 import type { CanActivate, ExecutionContext } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { Reflector } from '@nestjs/core';
 
-/**
- * Resolves the active, non-deleted workspace from the `x-workspace-id` CLS store (set by
- * `RequestWorkspaceMiddleware`) and caches it for the guards stacked above this one.
- */
 @Injectable()
 export class WorkspaceGuard implements CanActivate {
-    private readonly storeKey: string;
-
     constructor(
-        private readonly configService: ConfigService,
-        private readonly workspaceDomain: WorkspaceDomain,
+        private readonly reflector: Reflector,
+        private readonly workspaceMemberService: WorkspaceMemberService,
         private readonly requestStoreService: RequestStoreService
-    ) {
-        this.storeKey = this.configService.get<string>('workspace.storeKey')!;
-    }
+    ) {}
 
-    async canActivate(_context: ExecutionContext): Promise<boolean> {
-        const workspaceId = this.requestStoreService.get<string>(this.storeKey);
+    async canActivate(context: ExecutionContext): Promise<boolean> {
+        const workspaceId = this.requestStoreService.get<string | null>(
+            WorkspaceIdStoreKey
+        );
 
-        const workspace =
-            await this.workspaceDomain.validateWorkspaceGuard(workspaceId);
+        const userContext =
+            this.requestStoreService.get<IUserContext>(UserContextStoreKey);
+        const user = userContext?.user ?? null;
+        if (user === null) {
+            throw new UserGuardMissingException();
+        }
 
-        this.requestStoreService.set(WorkspaceStoreKey, workspace);
+        const requiredRoles = this.reflector.get<EnumWorkspaceMemberRole[]>(
+            WorkspaceRoleMetaKey,
+            context.getHandler()
+        );
+        const allowedRoles = requiredRoles ?? [];
+
+        const workspaceContext =
+            await this.workspaceMemberService.validateWorkspaceGuard(
+                workspaceId,
+                user.id,
+                allowedRoles
+            );
+
+        this.requestStoreService.merge<IWorkspaceContext>(
+            WorkspaceContextStoreKey,
+            workspaceContext
+        );
 
         return true;
     }

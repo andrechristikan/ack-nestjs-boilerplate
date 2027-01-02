@@ -1,0 +1,5 @@
+{
+    "name": "ack-trace",
+    "version": "0.1.0",
+    "description": "Shows the rules, ADRs, and skills each agent and the session read"
+}

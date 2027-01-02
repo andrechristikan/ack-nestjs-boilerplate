@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import { faker } from '@faker-js/faker';
-import { EnumAwsS3Accessibility } from '@common/aws/enums/aws.enum';
 import { DatabaseResponseSchema } from '@common/database/dtos/response/database.response.dto';
 import {
     EnumTermPolicyStatus,
@@ -9,10 +8,7 @@ import {
 import { TermPolicyResponseSchema } from '@modules/term-policy/dtos/response/term-policy.response.dto';
 import { UserRefResponseSchema } from '@modules/user/dtos/response/user.ref.response.dto';
 
-/**
- * Shapes a term policy acceptance of a user with the accepted policy.
- * @public
- */
+/** @public */
 export const TermPolicyUserAcceptanceResponseSchema =
     DatabaseResponseSchema.omit({
         updatedAt: true,
@@ -38,14 +34,10 @@ export const TermPolicyUserAcceptanceResponseSchema =
                 name: faker.person.fullName(),
                 username: faker.internet.username().toLowerCase(),
                 photo: {
-                    bucket: faker.string.alpha({ length: 10, casing: 'upper' }),
                     key: faker.system.filePath(),
-                    cdnUrl: `${faker.internet.url()}/${faker.system.filePath()}`,
-                    completedUrl: `${faker.internet.url()}/${faker.system.filePath()}`,
-                    mime: 'image/jpeg',
-                    extension: 'jpg',
-                    access: EnumAwsS3Accessibility.public,
-                    size: 1024,
+                    contentType: 'image/jpeg',
+                    size: 48213,
+                    url: `${faker.internet.url()}/${faker.system.filePath()}`,
                 },
             },
         }),
@@ -74,10 +66,7 @@ export const TermPolicyUserAcceptanceResponseSchema =
         }),
     });
 
-/**
- * Term policy acceptance of a user.
- * @public
- */
+/** @public */
 export type TermPolicyUserAcceptanceResponseDto = z.infer<
     typeof TermPolicyUserAcceptanceResponseSchema
 >;

@@ -7,7 +7,6 @@ body:
     - type: markdown
       attributes:
           value: |
-              Thanks for taking the time to file a bug report.
               ⚠️ **Do not report security vulnerabilities here.** Use the private security advisory link on the issue chooser.
     - type: checkboxes
       id: preflight
@@ -30,7 +29,7 @@ body:
     - type: textarea
       id: steps
       attributes:
-          label: Steps to Reproduce
+          label: Steps to reproduce
           placeholder: |
               1. ...
               2. ...
@@ -40,14 +39,14 @@ body:
     - type: textarea
       id: expected
       attributes:
-          label: Expected Behavior
+          label: Expected behavior
           description: What you expected to happen.
       validations:
           required: true
     - type: textarea
       id: actual
       attributes:
-          label: Actual Behavior
+          label: Actual behavior
           description: What actually happened.
       validations:
           required: true
@@ -64,7 +63,7 @@ body:
       attributes:
           label: Entry point
           options:
-              - HTTP / endpoint
+              - HTTP / route
               - Queue / job
               - CLI
               - Other / unknown
@@ -74,37 +73,37 @@ body:
       id: error-identity
       attributes:
           label: Error identity (if applicable)
-          description: From the API error body — `statusCode`, `statusCodeKey`, and/or `messagePath`.
-          placeholder: e.g. 51501 / userNotFound / user.error.notFound
+          description: 'From the API error body: `statusCode`, `statusCodeKey`, and/or `module`.'
+          placeholder: e.g. 51000 / notFound / user
       validations:
           required: false
     - type: textarea
       id: environment
       attributes:
           label: Environment
-          description: Node, pnpm, Mongo setup, how you run the stack, and project version or commit. Engines are Node >= 24.15.0 and pnpm >= 10.25.0 (packageManager pin `pnpm@12.5.1`).
+          description: Node.js, pnpm, MongoDB setup, how you run the application and its dependencies, and the project version or commit. The project requires Node.js 26.13.x+ and pnpm 12.10.x+.
           placeholder: |
               OS: macOS 14
-              Node: v24.15.0
-              pnpm: 12.5.1
-              Project: 9.0.0 / commit hash
-              MongoDB: replica set (Compose) | standalone
+              Node.js: v26.13.0
+              pnpm: 12.10.1
+              Project: 9.1.0 / commit hash
+              MongoDB: replica set (Compose) | replica set (hosted)
               Running via: Docker Compose | manual
-              Redis: (optional)
+              Redis: Compose | hosted
               Notes: e.g. after fresh `pnpm migration:seed`, specific `.env` values
       validations:
           required: true
     - type: textarea
       id: logs
       attributes:
-          label: Relevant Logs / Error Output
+          label: Relevant logs and error output
           render: shell
       validations:
           required: false
     - type: textarea
       id: api
       attributes:
-          label: API Request / Response (if applicable)
+          label: API request and response (if applicable)
           render: shell
           placeholder: |
               # Request
@@ -112,8 +111,8 @@ body:
 
               # Response
               {
-                "statusCode": 51501,
-                "statusCodeKey": "userNotFound",
+                "statusCode": 51000,
+                "statusCodeKey": "notFound",
                 "module": "user",
                 "message": "..."
               }
@@ -122,7 +121,7 @@ body:
     - type: textarea
       id: context
       attributes:
-          label: Additional Context
+          label: Additional context
           description: Screenshots, related issues, or anything else relevant.
       validations:
           required: false

@@ -1,24 +1,37 @@
 {
-    "list": "Terms and policies retrieved successfully.",
-    "listAccepted": "Accepted terms and policies retrieved successfully.",
-    "getContent": "Term policy content retrieved successfully.",
-    "create": "New term policy created successfully.",
-    "updateContent": "Term policy content updated successfully.",
-    "addContent": "Content added to term policy successfully.",
-    "removeContent": "Content removed from term policy successfully.",
-    "delete": "Term policy deleted successfully.",
-    "publish": "Term policy published successfully.",
-    "accept": "Term policy accepted successfully.",
-    "generateContentPresign": "Presigned URL for content upload generated successfully.",
+    "list": "Here are the terms and policies.",
+    "listAccepted": "Here are the terms and policies you accepted.",
+    "listPending": "Here are the terms and policies waiting for you to accept.",
+    "getContent": "Here's the term policy content.",
+    "create": "The term policy is created.",
+    "updateContent": "The term policy content is updated.",
+    "addContent": "The content is added to the term policy.",
+    "removeContent": "The content is removed from the term policy.",
+    "delete": "The term policy is deleted.",
+    "publish": "The term policy is published.",
+    "resendEmail": "The term policy email is being sent again.",
+    "accept": "You accepted the term policy.",
+    "generateContentPresign": "Your upload link is ready.",
+    "queue": {
+        "deleteContent": "Deleted term policy content.",
+        "publish": "Publish term policy notification processed.",
+        "error": {
+            "unknownProcess": "No {process} job handler exists."
+        }
+    },
     "error": {
-        "notFound": "Term policy not found.",
-        "exist": "A term policy with this name already exists.",
-        "alreadyAccepted": "You have already accepted this term policy.",
-        "contentNotFound": "Term policy content not found.",
-        "contentExist": "This content already exists in the term policy.",
-        "contentEmpty": "Term policy content cannot be empty.",
-        "contentsLanguageMustBeUnique": "Each language can only be used once in term policy contents.",
-        "requiredInvalid": "Required field value is invalid.",
-        "statusInvalid": "Term policy status is invalid."
+        "notFound": "That term policy couldn't be found.",
+        "exist": "A term policy with this name already exists. Choose another name.",
+        "alreadyAccepted": "You've already accepted this term policy.",
+        "contentNotFound": "That term policy content couldn't be found.",
+        "contentExist": "This content is already in the term policy.",
+        "contentEmpty": "Add content to the term policy first.",
+        "contentInvalid": "Something went wrong with the term policy. Please try again later.",
+        "requiredInvalid": "Accept the latest terms and policies to continue.",
+        "requiredNotPublished": "A required term policy isn't published yet. Please try again later.",
+        "statusInvalid": "This term policy's status doesn't allow this action.",
+        "contentSizeExceeded": "The term policy content is too large. Upload a smaller file.",
+        "contentKeyInvalid": "The uploaded file isn't in the right place or wasn't uploaded. Upload it again and try once more.",
+        "contentTypeInvalid": "The term policy content must be a text template."
     }
 }

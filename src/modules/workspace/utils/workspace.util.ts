@@ -1,25 +1,24 @@
-import type {
-    Workspace,
-    WorkspaceInvite,
-} from '@generated/prisma-client/client';
-import type {
-    IWorkspaceInviteInviter,
-    IWorkspaceInvitePreviewSummary,
-} from '@modules/workspace/interfaces/workspace.interface';
+import type { IUserCreateWithWorkspaceInput } from '@modules/user/interfaces/user.interface';
+import type { IWorkspaceOwnedUser } from '@modules/workspace/interfaces/workspace.interface';
 import { Injectable } from '@nestjs/common';
 
 @Injectable()
 export class WorkspaceUtil {
-    mapInvitePreview(
-        workspace: Workspace,
-        invite: WorkspaceInvite,
-        inviter: IWorkspaceInviteInviter | null
-    ): IWorkspaceInvitePreviewSummary {
-        return {
-            workspaceName: workspace.name,
-            inviterName: inviter?.name ?? inviter?.username ?? workspace.name,
-            workspaceRole: invite.workspaceRole,
-            expiredAt: invite.expiredAt,
-        };
+    buildOwnedUsers(
+        inputs: IUserCreateWithWorkspaceInput[],
+        slugAttempt: number
+    ): IWorkspaceOwnedUser[] {
+        return inputs.map(({ userId, workspace }) => ({
+            userId,
+            workspaceId: workspace.workspaceId,
+            name: workspace.name,
+            slug: workspace.slugCandidates[slugAttempt]!,
+        }));
+    }
+
+    countSlugAttempts(inputs: IUserCreateWithWorkspaceInput[]): number {
+        return Math.min(
+            ...inputs.map(({ workspace }) => workspace.slugCandidates.length)
+        );
     }
 }

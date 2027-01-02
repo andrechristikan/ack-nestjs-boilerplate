@@ -1,35 +1,37 @@
 import { z } from 'zod';
-import { EnumPaginationOrderDirectionType } from '@common/pagination/enums/pagination.enum';
+import { PaginationMaxFilterLength } from '@common/pagination/constants/pagination.constant';
 import { PaginationOffsetQuerySchema } from '@common/pagination/dtos/pagination.offset-query.dto';
-import { TermPolicyDefaultAvailableOrderBy } from '@modules/term-policy/constants/term-policy.list.constant';
+import { EnumTermPolicyOrderBy } from '@modules/term-policy/enums/term-policy.enum';
 
-/**
- * Term Policy Admin List Request schema for paginated list query.
- * @public
- */
+/** @public */
 export const TermPolicyAdminListRequestSchema =
-    PaginationOffsetQuerySchema.extend({
+    PaginationOffsetQuerySchema.omit({ search: true }).extend({
         orderBy: z
-            .union([z.string(), z.array(z.string())])
+            .union([z.enum(EnumTermPolicyOrderBy), z.literal('')])
             .optional()
             .meta({
-                description: `Order by field in \`field:direction\` format (e.g. \`createdAt:desc\`). Available fields: ${TermPolicyDefaultAvailableOrderBy.join(', ')}. Available directions: ${Object.values(EnumPaginationOrderDirectionType).join(', ')}. Repeat the parameter to sort by multiple fields.`,
-                example: `${TermPolicyDefaultAvailableOrderBy[0]}:${EnumPaginationOrderDirectionType.desc}`,
+                description: `Sort preset name. Available presets: ${Object.values(EnumTermPolicyOrderBy).join(', ')}. An empty or absent value uses \`${EnumTermPolicyOrderBy.latest}\`.`,
+                example: EnumTermPolicyOrderBy.latest,
             }),
-        type: z.string().optional().meta({
-            description: 'Filter by type',
-            example: '',
-        }),
-        status: z.string().optional().meta({
-            description: 'Filter by status',
-            example: '',
-        }),
+        type: z
+            .string()
+            .max(PaginationMaxFilterLength)
+            .optional()
+            .meta({
+                description: `Filter by type, at most ${PaginationMaxFilterLength} characters`,
+                example: '',
+            }),
+        status: z
+            .string()
+            .max(PaginationMaxFilterLength)
+            .optional()
+            .meta({
+                description: `Filter by status, at most ${PaginationMaxFilterLength} characters`,
+                example: '',
+            }),
     });
 
-/**
- * Inferred DTO for TermPolicyAdminListRequestSchema.
- * @public
- */
+/** @public */
 export type TermPolicyAdminListRequestDto = z.infer<
     typeof TermPolicyAdminListRequestSchema
 >;

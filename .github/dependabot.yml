@@ -3,14 +3,13 @@ updates:
     - package-ecosystem: 'github-actions'
       directory: '/'
       schedule:
-          interval: 'monthly'
+          interval: 'weekly'
           day: tuesday
           time: '00:00'
       open-pull-requests-limit: 3
       target-branch: 'development'
       commit-message:
           prefix: 'ci'
-          include: 'scope'
       labels:
           - dependabot
       groups:
@@ -18,18 +17,49 @@ updates:
               patterns:
                   - '*'
 
+    - package-ecosystem: 'docker'
+      directory: '/ci'
+      target-branch: 'development'
+      schedule:
+          interval: 'weekly'
+          day: tuesday
+          time: '00:00'
+      open-pull-requests-limit: 3
+      commit-message:
+          prefix: 'ci'
+      labels:
+          - dependabot
+      ignore:
+          - dependency-name: 'node'
+            update-types: ['version-update:semver-major']
+
+    - package-ecosystem: 'docker-compose'
+      directory: '/ci'
+      target-branch: 'development'
+      schedule:
+          interval: 'weekly'
+          day: tuesday
+          time: '00:00'
+      open-pull-requests-limit: 3
+      commit-message:
+          prefix: 'ci'
+      labels:
+          - dependabot
+      ignore:
+          - dependency-name: '*'
+            update-types: ['version-update:semver-major']
+
     - package-ecosystem: 'npm'
       directory: '/'
       schedule:
-          interval: 'monthly'
+          interval: 'weekly'
           day: monday
           time: '00:00'
       open-pull-requests-limit: 3
       target-branch: 'development'
       versioning-strategy: increase
       commit-message:
-          prefix: 'chore'
-          include: 'scope'
+          prefix: 'build'
       labels:
           - dependabot
           - dependencies

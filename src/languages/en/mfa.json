@@ -1,0 +1,42 @@
+{
+    "status": "Here is your MFA status.",
+    "totp": {
+        "setup": "Your authenticator app setup is ready. Use the secret to add it to your app.",
+        "enable": "Your authenticator app is enabled.",
+        "disable": "Your authenticator app is disabled."
+    },
+    "backupCode": {
+        "regenerate": "Your new backup codes are ready."
+    },
+    "passkey": {
+        "registrationGenerate": "Your passkey registration is ready.",
+        "reauthenticationGenerate": "Your passkey reauthentication is ready.",
+        "register": "Your passkey is registered.",
+        "update": "Your passkey is renamed.",
+        "delete": "Your passkey is deleted."
+    },
+    "resetByAdmin": "The MFA is reset.",
+    "queue": {
+        "purgeExpired": "Purged expired MFA challenges.",
+        "error": {
+            "unknownProcess": "No {process} job handler exists."
+        }
+    },
+    "error": {
+        "invalid": "This code isn't valid. Check it and try again.",
+        "challengeInvalid": "Your MFA check has expired or isn't valid. Start again.",
+        "notEnabled": "MFA isn't enabled for your account.",
+        "attemptMax": "You've tried too many times. Please wait and try again later.",
+        "methodRequired": "Choose an MFA method to continue.",
+        "methodUnavailable": "This MFA method isn't available for your account. Choose another one.",
+        "totpAlreadyEnabled": "Your authenticator app is already enabled.",
+        "totpNotEnabled": "Your account has no authenticator app enabled.",
+        "totpSetupRequired": "Start your authenticator app setup before you confirm the code.",
+        "totpSecretUnavailable": "Authenticator codes can't be checked for your account. Log in with a backup code, then set up your authenticator app again using another backup code.",
+        "passkeyInvalid": "Your passkey couldn't be verified. Try again.",
+        "passkeyLimit": "You've reached the passkey limit. Delete one before you add another.",
+        "passkeyAlreadyRegistered": "This passkey is already registered.",
+        "passkeyNotFound": "That passkey couldn't be found.",
+        "codeRequired": "Enter your MFA code to continue."
+    }
+}

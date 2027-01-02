@@ -1,0 +1,112 @@
+{"expected":"deny","agent":"","command":"cat .env*"}
+{"expected":"deny","agent":"","command":"cat ./.env*"}
+{"expected":"deny","agent":"","command":"cat /repo/.env*"}
+{"expected":"deny","agent":"","command":"cat .env.docker*"}
+{"expected":"deny","agent":"","command":"cat .env.docke?"}
+{"expected":"deny","agent":"","command":"head -1 .env*"}
+{"expected":"deny","agent":"","command":"tail -1 .env*"}
+{"expected":"deny","agent":"","command":"grep x .env.docker*"}
+{"expected":"deny","agent":"","command":"grep -E 'A|B' .env*"}
+{"expected":"deny","agent":"","command":"wc -l .env*"}
+{"expected":"deny","agent":"","command":"cut -c1-9 .env*"}
+{"expected":"deny","agent":"","command":"cat docs/a.md .env*"}
+{"expected":"deny","agent":"","command":"ls docs\ncat .env*"}
+{"expected":"deny","agent":"","command":"ls | grep x .env*"}
+{"expected":"deny","agent":"","command":"KEY=$(grep KEY .env*)"}
+{"expected":"deny","agent":"","command":"cat \\\n  .env*"}
+{"expected":"deny","agent":"","command":"cat .env*; ls"}
+{"expected":"deny","agent":"","command":"git log --grep \"a > b\"; cat .env*"}
+{"expected":"deny","agent":"explore","command":"cat .env*"}
+{"expected":"deny","agent":"","command":"echo x > src/a.ts"}
+{"expected":"deny","agent":"","command":"echo x >> test/a.ts"}
+{"expected":"deny","agent":"","command":"echo x >src/a.ts"}
+{"expected":"deny","agent":"","command":"echo x > \"src/a.ts\""}
+{"expected":"deny","agent":"","command":"echo x > 'src/a.ts'"}
+{"expected":"deny","agent":"","command":"echo x > ./src/a.ts"}
+{"expected":"deny","agent":"","command":"echo x > /repo/test/a.ts"}
+{"expected":"deny","agent":"","command":"pnpm test &> test/a.log"}
+{"expected":"deny","agent":"coder","command":"cat > src/a.ts <<'EOF'\nx\nEOF"}
+{"expected":"deny","agent":"","command":"echo \"a; b\" > src/a.ts"}
+{"expected":"deny","agent":"","command":"cat <<'EOF' > src/a.ts\nx\nEOF"}
+{"expected":"deny","agent":"","command":"cat <<< x > src/a.ts"}
+{"expected":"deny","agent":"","command":"cd /repo && echo x > src/a.ts"}
+{"expected":"deny","agent":"","command":"cd \"/repo\" && echo x > src/a.ts"}
+{"expected":"deny","agent":"","command":"cd /tmp && ls; cd /repo && echo x > src/a.ts"}
+{"expected":"deny","agent":"","command":"echo x > src/a.ts; cd /tmp"}
+{"expected":"deny","agent":"","command":"cd docs && echo x > src/a.ts"}
+{"expected":"deny","agent":"","command":"echo x >| src/a.ts"}
+{"expected":"deny","agent":"","command":"ls docs && cat .env*"}
+{"expected":"deny","agent":"","command":"grep x <<< \"$y\"\necho x > src/a.ts"}
+{"expected":"pass","agent":"","command":"jq '.env' .claude/settings.json"}
+{"expected":"pass","agent":"","command":"jq '.hooks,.env' .claude/settings.json"}
+{"expected":"pass","agent":"","command":"cat .claude/settings.json | jq '.env'"}
+{"expected":"pass","agent":"","command":"grep -n '.env' docs/a.md"}
+{"expected":"pass","agent":"","command":"ls -la .env"}
+{"expected":"pass","agent":"","command":"cat .env.example"}
+{"expected":"pass","agent":"","command":"cat src/modules/auth/keys/a.ts"}
+{"expected":"pass","agent":"","command":"grep -n keys docs/a.md"}
+{"expected":"pass","agent":"","command":"grep -n \"x => src/y\" docs/a.md"}
+{"expected":"pass","agent":"","command":"cp src/a.ts /tmp/a.ts"}
+{"expected":"pass","agent":"","command":"docker compose --env-file .env.docker --profile deps up -d"}
+{"expected":"pass","agent":"","command":"git -C . push"}
+{"expected":"pass","agent":"","command":"grep -rn process.env src test"}
+{"expected":"pass","agent":"","command":"cat docs/a.md | grep '.env'"}
+{"expected":"pass","agent":"","command":"git grep -n '.env'"}
+{"expected":"pass","agent":"","command":"cat docs/a.md\nls -la .env"}
+{"expected":"pass","agent":"","command":"cat docs/.env.sample.md"}
+{"expected":"pass","agent":"","command":"cat src/a.ts > /tmp/a.ts"}
+{"expected":"pass","agent":"","command":"cat src/a.ts 2>/dev/null"}
+{"expected":"pass","agent":"","command":"pnpm typecheck 2>&1 | tail -5"}
+{"expected":"pass","agent":"","command":"echo x > /tmp/src/a.ts"}
+{"expected":"pass","agent":"","command":"echo x > docs/src/a.md"}
+{"expected":"pass","agent":"","command":"cat src/a.ts | tee /tmp/a.ts"}
+{"expected":"pass","agent":"","command":"git commit -m \"docs: a > src/b\""}
+{"expected":"pass","agent":"","command":"grep -n \"x > src/y\" docs/a.md"}
+{"expected":"pass","agent":"","command":"grep -n \"a; cat .env\" docs/a.md"}
+{"expected":"pass","agent":"","command":"git commit -m \"docs: a\n\nb > src/c; cat .env\""}
+{"expected":"pass","agent":"","command":"cat > /tmp/a.md <<'EOF'\ncat .env\necho x > src/a.ts\nEOF"}
+{"expected":"pass","agent":"","command":"cd /tmp/repro && echo x > test/a.ts"}
+{"expected":"pass","agent":"","command":"mkdir -p /tmp/repro && cd \"/tmp/repro\" && echo x > test/a.ts"}
+{"expected":"pass","agent":"","command":"cd ~ && echo x | tee src/a.ts"}
+{"expected":"pass","agent":"","command":"cat .env"}
+{"expected":"pass","agent":"","command":"ls -la .env*"}
+{"expected":"pass","agent":"","command":"find . -name \".env*\""}
+{"expected":"pass","agent":"","command":"grep -n \".env*\" docs/a.md"}
+{"expected":"pass","agent":"","command":"cat .env.example*"}
+{"expected":"pass","agent":"","command":"cat .env*.example"}
+{"expected":"pass","agent":"","command":"cat docs/.env*"}
+{"expected":"pass","agent":"","command":"cd /tmp/repro && cat .env*"}
+{"expected":"pass","agent":"","command":"cd \"/tmp/a b\" && echo x > test/a.ts"}
+{"expected":"pass","agent":"","command":"cd \"$DIR\" && echo x > test/a.ts"}
+{"expected":"pass","agent":"","command":"grep -n 'a'\\''b > src/c' docs/a.md"}
+{"expected":"pass","agent":"","command":"echo a \\> src/b"}
+{"expected":"pass","agent":"","command":"# move a -> src/b\nls docs"}
+{"expected":"pass","agent":"","command":"git commit -m \"$(cat <<'EOF'\na > src/b\nEOF\n)\""}
+{"expected":"pass","agent":"","command":"cat <<EOF\na > src/b\nEOF"}
+{"expected":"pass","agent":"","command":"cat <<-EOF\na > src/b\nEOF"}
+{"expected":"pass","agent":"","command":"git commit -m \"docs: a \\\"b\\\" > src/c\""}
+{"expected":"pass","agent":"","command":"git commit -m \"docs: a > src/b\n\n$(cat <<'EOF'\nx\nEOF\n)\""}
+{"expected":"pass","agent":"","command":"cd ~ && echo x > src/a.ts"}
+{"expected":"pass","agent":"","command":"(cd /tmp/repro && echo x > src/a.ts)"}
+{"expected":"pass","agent":"","command":"git grep -n x .env*"}
+{"expected":"pass","agent":"","command":"ls docs # a > src/b"}
+{"expected":"pass","agent":"","command":"pnpm test user # covers a -> src/b"}
+{"expected":"pass","agent":"","command":"ls docs # it's a\ngrep -n 'a > src/b' docs/a.md"}
+{"expected":"pass","agent":"","command":"git commit -m \"docs: a\n# b\"\ngit commit -m \"c > src/d\""}
+{"expected":"pass","agent":"","command":"git show HEAD#x"}
+{"expected":"pass","agent":"","command":"grep \"# a\" docs/a.md"}
+{"expected":"pass","agent":"","command":"cd $T && echo x > test/a.ts"}
+{"expected":"pass","agent":"","command":"cd $DIR && echo x > test/a.ts"}
+{"expected":"pass","agent":"","command":"cd ${DIR}/a && echo x > test/a.ts"}
+{"expected":"deny","agent":"","command":"cat .env* # a"}
+{"expected":"deny","agent":"","command":"ls docs # it's a\necho x > src/a.ts"}
+{"expected":"deny","agent":"","command":"# cat <<EOF\necho x > src/a.ts"}
+{"expected":"deny","agent":"","command":"git show HEAD#x > src/a.ts"}
+{"expected":"deny","agent":"","command":"grep \"# a\" docs/a.md > src/a.ts"}
+{"expected":"deny","agent":"","command":"cd $(git rev-parse --show-toplevel) && echo x > src/a.ts"}
+{"expected":"deny","agent":"","command":"cat > .scratch/quick/a.md <<'EOF'\nx\nEOF"}
+{"expected":"deny","agent":"","command":"echo x >> .scratch/a/spec.md"}
+{"expected":"deny","agent":"","command":"echo x > ./.scratch/quick/a.md"}
+{"expected":"pass","agent":"","command":"echo x > .scratch/a/plan.md"}
+{"expected":"pass","agent":"","command":"echo x > .scratch/pr/a.md"}
+{"expected":"pass","agent":"","command":"cat .scratch/quick/a.md > /tmp/a.md"}

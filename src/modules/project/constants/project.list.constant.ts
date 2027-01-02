@@ -1,35 +1,71 @@
+import { EnumPaginationOrderDirectionType } from '@common/pagination/enums/pagination.enum';
+import type { IPaginationOrderByPresets } from '@common/pagination/interfaces/pagination.interface';
 import { Prisma } from '@generated/prisma-client/client';
+import {
+    EnumProjectCursorOrderBy,
+    EnumProjectMemberOrderBy,
+    EnumProjectOrderBy,
+} from '@modules/project/enums/project.enum';
 
-/**
- * Fields the project lists search.
- * @public
- */
+/** @public */
 export const ProjectDefaultAvailableSearch = [
     Prisma.ProjectScalarFieldEnum.name,
 ] as const satisfies ReadonlyArray<Prisma.ProjectScalarFieldEnum>;
 
-/**
- * Sort fields the admin offset project list accepts.
- * @public
- */
-export const ProjectDefaultAvailableOrderBy = [
-    Prisma.ProjectScalarFieldEnum.createdAt,
-    Prisma.ProjectScalarFieldEnum.name,
-] as const satisfies ReadonlyArray<Prisma.ProjectScalarFieldEnum>;
+/** @public */
+export const ProjectOrderBy = {
+    [EnumProjectOrderBy.latest]: [
+        {
+            [Prisma.ProjectScalarFieldEnum.createdAt]:
+                EnumPaginationOrderDirectionType.desc,
+        },
+    ],
+    [EnumProjectOrderBy.name]: [
+        {
+            [Prisma.ProjectScalarFieldEnum.name]:
+                EnumPaginationOrderDirectionType.asc,
+        },
+    ],
+} as const satisfies IPaginationOrderByPresets<
+    Prisma.ProjectScalarFieldEnum,
+    EnumProjectOrderBy
+>;
 
-/**
- * Cursor-route allow-list: every field here is immutable, and a sort key that moves makes a scroll skip and repeat rows.
- * @public
- */
-export const ProjectCursorAvailableOrderBy = [
-    Prisma.ProjectScalarFieldEnum.createdAt,
-] as const satisfies ReadonlyArray<Prisma.ProjectScalarFieldEnum>;
+/** @public */
+export const ProjectCursorOrderBy = {
+    [EnumProjectCursorOrderBy.latest]: [
+        {
+            [Prisma.ProjectScalarFieldEnum.createdAt]:
+                EnumPaginationOrderDirectionType.desc,
+        },
+    ],
+} as const satisfies IPaginationOrderByPresets<
+    Prisma.ProjectScalarFieldEnum,
+    EnumProjectCursorOrderBy
+>;
 
-/**
- * Cursor-route allow-list. `joinedAt` is set by the schema default and no repository rewrites it,
- * so the key cannot move a row mid-scroll.
- * @public
- */
-export const ProjectMemberDefaultAvailableOrderBy = [
-    Prisma.ProjectMemberScalarFieldEnum.joinedAt,
-] as const satisfies ReadonlyArray<Prisma.ProjectMemberScalarFieldEnum>;
+/** @public */
+export const ProjectMemberOrderBy = {
+    [EnumProjectMemberOrderBy.latest]: [
+        {
+            [Prisma.ProjectMemberScalarFieldEnum.createdAt]:
+                EnumPaginationOrderDirectionType.desc,
+        },
+    ],
+    [EnumProjectMemberOrderBy.recentlyJoined]: [
+        {
+            [Prisma.ProjectMemberScalarFieldEnum.joinedAt]:
+                EnumPaginationOrderDirectionType.desc,
+        },
+    ],
+} as const satisfies IPaginationOrderByPresets<
+    Prisma.ProjectMemberScalarFieldEnum,
+    EnumProjectMemberOrderBy
+>;
+
+/** @public */
+export const ProjectUserListCursorScope = 'ProjectUserListCursorScope';
+
+/** @public */
+export const ProjectMemberUserListCursorScope =
+    'ProjectMemberUserListCursorScope';

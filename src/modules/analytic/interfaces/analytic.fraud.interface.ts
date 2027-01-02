@@ -1,29 +1,44 @@
-export interface IAnalyticFraudSummaryMeta {
-    minUniqueAccounts?: number;
-}
+import type {
+    EnumAnalyticFraudBand,
+    EnumAnalyticFraudContributingSignal,
+} from '@modules/analytic/enums/analytic.enum';
+import type { IAnalyticImpossibleTravelThresholds } from '@modules/analytic/interfaces/analytic.anomaly.interface';
 
 export interface IAnalyticFraudSummary {
     count: number;
-    window?: string;
-    meta?: IAnalyticFraudSummaryMeta;
+    windowStart: Date | null;
+    windowEnd: Date | null;
+    computedAt: Date | null;
 }
 
-export interface IAnalyticFraudRiskScore {
+export type IAnalyticFraudCredentialStuffingSummaryMetadata = {
+    minUniqueAccounts: number;
+};
+
+export interface IAnalyticFraudCredentialStuffingSummary extends IAnalyticFraudSummary {
+    metadata: IAnalyticFraudCredentialStuffingSummaryMetadata;
+}
+
+export type IAnalyticFraudRiskScore = {
     userId: string;
     score: number;
-    band: string;
-    contributingSignalCodes: string[];
+    band: EnumAnalyticFraudBand;
+    contributingSignalCodes: EnumAnalyticFraudContributingSignal[];
+};
+
+export interface IAnalyticFraudRiskScoreUser extends IAnalyticFraudRiskScore {
+    computedAt: Date | null;
 }
 
-export interface IAnalyticCredentialStuffing {
+export type IAnalyticCredentialStuffing = {
     ipAddress: string;
     uniqueUsers: number;
     failCount: number;
-}
+};
 
 export interface IAnalyticAccountTakeover {
     userId: string;
-    indicatorCodes: string[];
+    indicatorCodes: EnumAnalyticFraudContributingSignal[];
     passwordChangedAt: Date;
 }
 
@@ -37,11 +52,11 @@ export interface IAnalyticPasswordResetEnumeration {
     count: number;
 }
 
-export interface IAnalyticSharedFingerprint {
+export type IAnalyticSharedFingerprint = {
     fingerprint: string;
     userCount: number;
     userIds: string[];
-}
+};
 
 export interface IAnalyticSessionAfterAdmin {
     userId: string;
@@ -54,17 +69,17 @@ export interface IAnalyticForgotPasswordAbuse {
     tokenCount: number;
 }
 
-export interface IAnalyticRefreshSpike {
-    userId: string;
-    count: number;
-}
-
-export interface IAnalyticBackupCodeNewDevice {
-    userId: string;
-    regeneratedAt: Date;
-}
-
-export interface IAnalyticApiKeyBurst {
-    userId: string;
-    count: number;
+export interface IAnalyticRiskScoreOptions {
+    now: Date;
+    nearLockoutMinAttempt: number;
+    riskScore: { lookbackInMs: number };
+    credentialStuffing: { windowInMs: number; minUniqueAccounts: number };
+    accountTakeover: { newDeviceAfterPasswordChangeInMs: number };
+    massRegistration: { windowInMs: number; minAccountsPerIp: number };
+    sharedFingerprint: { minUsersPerFingerprint: number };
+    sessionAfterAdmin: { sessionAfterAdminRevokeInMs: number };
+    forgotPasswordTokenAbuse: { windowInMs: number; minUnusedTokens: number };
+    impossibleTravel: IAnalyticImpossibleTravelThresholds;
+    weights: Record<EnumAnalyticFraudContributingSignal, number>;
+    bands: { monitorMax: number; reviewMax: number; elevateMax: number };
 }

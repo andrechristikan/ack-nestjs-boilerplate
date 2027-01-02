@@ -1,14 +1,10 @@
 import { z } from 'zod';
 import { faker } from '@faker-js/faker';
-import { EnumAwsS3Accessibility } from '@common/aws/enums/aws.enum';
 import { DatabaseResponseSchema } from '@common/database/dtos/response/database.response.dto';
 import { EnumProjectMemberRole } from '@generated/prisma-client/client';
-import { UserRefResponseSchema } from '@modules/user/dtos/response/user.ref.response.dto';
+import { UserMemberResponseSchema } from '@modules/user/dtos/response/user.member.response.dto';
 
-/**
- * Base project-member shape: the row binding a user to the project they are assigned to.
- * @public
- */
+/** @public */
 export const ProjectMemberResponseSchema = DatabaseResponseSchema.omit({
     deletedAt: true,
     deletedBy: true,
@@ -21,10 +17,11 @@ export const ProjectMemberResponseSchema = DatabaseResponseSchema.omit({
         description: 'Identifier of the member user',
         example: faker.database.mongodbObjectId(),
     }),
-    user: UserRefResponseSchema.meta({
+    user: UserMemberResponseSchema.meta({
         description: 'Embedded user of this project member',
         example: {
             id: faker.database.mongodbObjectId(),
+            email: faker.internet.email(),
             createdAt: faker.date.recent(),
             createdBy: faker.database.mongodbObjectId(),
             updatedAt: faker.date.recent(),
@@ -34,14 +31,10 @@ export const ProjectMemberResponseSchema = DatabaseResponseSchema.omit({
             name: faker.person.fullName(),
             username: faker.internet.username().toLowerCase(),
             photo: {
-                bucket: faker.string.alpha({ length: 10, casing: 'upper' }),
                 key: faker.system.filePath(),
-                cdnUrl: `${faker.internet.url()}/${faker.system.filePath()}`,
-                completedUrl: `${faker.internet.url()}/${faker.system.filePath()}`,
-                mime: 'image/jpeg',
-                extension: 'jpg',
-                access: EnumAwsS3Accessibility.public,
-                size: 1024,
+                contentType: 'image/jpeg',
+                size: 48213,
+                url: `${faker.internet.url()}/${faker.system.filePath()}`,
             },
         },
     }),
@@ -55,10 +48,7 @@ export const ProjectMemberResponseSchema = DatabaseResponseSchema.omit({
     }),
 });
 
-/**
- * Project member with the user it binds.
- * @public
- */
+/** @public */
 export type ProjectMemberResponseDto = z.infer<
     typeof ProjectMemberResponseSchema
 >;

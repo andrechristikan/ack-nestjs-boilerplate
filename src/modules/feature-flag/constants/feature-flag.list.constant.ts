@@ -1,20 +1,32 @@
+import { EnumPaginationOrderDirectionType } from '@common/pagination/enums/pagination.enum';
+import type { IPaginationOrderByPresets } from '@common/pagination/interfaces/pagination.interface';
 import { Prisma } from '@generated/prisma-client/client';
+import { EnumFeatureFlagOrderBy } from '@modules/feature-flag/enums/feature-flag.enum';
 
-/**
- * Fields the feature-flag lists search.
- * @public
- */
+/** @public */
 export const FeatureFlagDefaultAvailableSearch = [
     Prisma.FeatureFlagScalarFieldEnum.key,
 ] as const satisfies ReadonlyArray<Prisma.FeatureFlagScalarFieldEnum>;
 
-/**
- * Sort fields the admin offset and system cursor feature-flag lists accept. `createdAt` and `key`
- * are written when the row is seeded and no update path touches either, so neither key moves a
- * row mid-scroll.
- * @public
- */
-export const FeatureFlagDefaultAvailableOrderBy = [
-    Prisma.FeatureFlagScalarFieldEnum.createdAt,
-    Prisma.FeatureFlagScalarFieldEnum.key,
-] as const satisfies ReadonlyArray<Prisma.FeatureFlagScalarFieldEnum>;
+/** @public */
+export const FeatureFlagOrderBy = {
+    [EnumFeatureFlagOrderBy.latest]: [
+        {
+            [Prisma.FeatureFlagScalarFieldEnum.createdAt]:
+                EnumPaginationOrderDirectionType.desc,
+        },
+    ],
+    [EnumFeatureFlagOrderBy.key]: [
+        {
+            [Prisma.FeatureFlagScalarFieldEnum.key]:
+                EnumPaginationOrderDirectionType.asc,
+        },
+    ],
+} as const satisfies IPaginationOrderByPresets<
+    Prisma.FeatureFlagScalarFieldEnum,
+    EnumFeatureFlagOrderBy
+>;
+
+/** @public */
+export const FeatureFlagSystemListCursorScope =
+    'FeatureFlagSystemListCursorScope';

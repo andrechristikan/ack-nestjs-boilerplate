@@ -3,12 +3,16 @@ import { MessageValidationErrorSchema } from '@common/message/dtos/message.valid
 import { MessageValidationImportErrorSchema } from '@common/message/dtos/message.validation-import-error.dto';
 import { ResponseSchema } from '@common/response/dtos/response.dto';
 
-/**
- * Error response envelope adding an optional list of validation errors.
- * @public
- */
+/** @public */
 export const ResponseErrorSchema = ResponseSchema.extend({
-    data: z.unknown().optional(),
+    data: z
+        .unknown()
+        .optional()
+        .meta({
+            description:
+                'Data an HTTP exception carries in its response object; absent on every other error',
+            example: { key: 'value' },
+        }),
     module: z.string().optional().meta({
         description: 'Owning module of the error',
         example: 'user',
@@ -29,8 +33,5 @@ export const ResponseErrorSchema = ResponseSchema.extend({
         }),
 });
 
-/**
- * Error response envelope with module, status code key and field errors.
- * @public
- */
+/** @public */
 export type ResponseErrorDto = z.infer<typeof ResponseErrorSchema>;

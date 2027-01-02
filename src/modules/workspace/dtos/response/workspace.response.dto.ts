@@ -1,10 +1,7 @@
 import { z } from 'zod';
 import { DatabaseResponseSchema } from '@common/database/dtos/response/database.response.dto';
 
-/**
- * Base workspace shape: the stored workspace row.
- * @public
- */
+/** @public */
 export const WorkspaceResponseSchema = DatabaseResponseSchema.extend({
     name: z.string().meta({
         description: 'Workspace name',
@@ -23,10 +20,12 @@ export const WorkspaceResponseSchema = DatabaseResponseSchema.extend({
             'Whether the workspace is publicly discoverable for join requests',
         example: false,
     }),
+    isPersonal: z.boolean().meta({
+        description:
+            'Whether the workspace is the personal workspace of its owner',
+        example: false,
+    }),
 });
 
-/**
- * Stored workspace.
- * @public
- */
+/** @public */
 export type WorkspaceResponseDto = z.infer<typeof WorkspaceResponseSchema>;

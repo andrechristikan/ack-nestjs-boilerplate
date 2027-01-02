@@ -1,90 +1,134 @@
+import { EnumPaginationOrderDirectionType } from '@common/pagination/enums/pagination.enum';
+import type { IPaginationOrderByPresets } from '@common/pagination/interfaces/pagination.interface';
 import {
     EnumWorkspaceInviteStatus,
     EnumWorkspaceJoinRequestStatus,
     EnumWorkspaceMemberRole,
     Prisma,
 } from '@generated/prisma-client/client';
+import {
+    EnumWorkspaceCursorOrderBy,
+    EnumWorkspaceInviteOrderBy,
+    EnumWorkspaceJoinRequestOrderBy,
+    EnumWorkspaceMemberOrderBy,
+    EnumWorkspaceOrderBy,
+} from '@modules/workspace/enums/workspace.enum';
 
-/**
- * Fields the workspace lists search.
- * @public
- */
+/** @public */
 export const WorkspaceDefaultAvailableSearch = [
     Prisma.WorkspaceScalarFieldEnum.slug,
     Prisma.WorkspaceScalarFieldEnum.name,
 ] as const satisfies ReadonlyArray<Prisma.WorkspaceScalarFieldEnum>;
 
-/**
- * Sort fields the admin offset workspace list accepts.
- * @public
- */
-export const WorkspaceDefaultAvailableOrderBy = [
-    Prisma.WorkspaceScalarFieldEnum.createdAt,
-    Prisma.WorkspaceScalarFieldEnum.name,
-] as const satisfies ReadonlyArray<Prisma.WorkspaceScalarFieldEnum>;
+/** @public */
+export const WorkspaceOrderBy = {
+    [EnumWorkspaceOrderBy.latest]: [
+        {
+            [Prisma.WorkspaceScalarFieldEnum.createdAt]:
+                EnumPaginationOrderDirectionType.desc,
+        },
+    ],
+    [EnumWorkspaceOrderBy.name]: [
+        {
+            [Prisma.WorkspaceScalarFieldEnum.name]:
+                EnumPaginationOrderDirectionType.asc,
+        },
+    ],
+} as const satisfies IPaginationOrderByPresets<
+    Prisma.WorkspaceScalarFieldEnum,
+    EnumWorkspaceOrderBy
+>;
 
-/**
- * Cursor-route allow-list: every field here is immutable, and a sort key that moves makes a scroll skip and repeat rows.
- * @public
- */
-export const WorkspaceCursorAvailableOrderBy = [
-    Prisma.WorkspaceScalarFieldEnum.createdAt,
-] as const satisfies ReadonlyArray<Prisma.WorkspaceScalarFieldEnum>;
+/** @public */
+export const WorkspaceCursorOrderBy = {
+    [EnumWorkspaceCursorOrderBy.latest]: [
+        {
+            [Prisma.WorkspaceScalarFieldEnum.createdAt]:
+                EnumPaginationOrderDirectionType.desc,
+        },
+    ],
+} as const satisfies IPaginationOrderByPresets<
+    Prisma.WorkspaceScalarFieldEnum,
+    EnumWorkspaceCursorOrderBy
+>;
 
-/**
- * Sort fields the admin offset and user cursor workspace-member lists accept. `joinedAt` is set by
- * the schema default and no repository rewrites it, so the key cannot move a row mid-scroll.
- * @public
- */
-export const WorkspaceMemberDefaultAvailableOrderBy = [
-    Prisma.WorkspaceMemberScalarFieldEnum.joinedAt,
-] as const satisfies ReadonlyArray<Prisma.WorkspaceMemberScalarFieldEnum>;
+/** @public */
+export const WorkspaceMemberOrderBy = {
+    [EnumWorkspaceMemberOrderBy.latest]: [
+        {
+            [Prisma.WorkspaceMemberScalarFieldEnum.createdAt]:
+                EnumPaginationOrderDirectionType.desc,
+        },
+    ],
+    [EnumWorkspaceMemberOrderBy.recentlyJoined]: [
+        {
+            [Prisma.WorkspaceMemberScalarFieldEnum.joinedAt]:
+                EnumPaginationOrderDirectionType.desc,
+        },
+    ],
+} as const satisfies IPaginationOrderByPresets<
+    Prisma.WorkspaceMemberScalarFieldEnum,
+    EnumWorkspaceMemberOrderBy
+>;
 
-/**
- * Workspace roles the workspace member list filter accepts.
- * @public
- */
+/** @public */
+export const WorkspaceInviteOrderBy = {
+    [EnumWorkspaceInviteOrderBy.latest]: [
+        {
+            [Prisma.WorkspaceInviteScalarFieldEnum.createdAt]:
+                EnumPaginationOrderDirectionType.desc,
+        },
+    ],
+} as const satisfies IPaginationOrderByPresets<
+    Prisma.WorkspaceInviteScalarFieldEnum,
+    EnumWorkspaceInviteOrderBy
+>;
+
+/** @public */
+export const WorkspaceJoinRequestOrderBy = {
+    [EnumWorkspaceJoinRequestOrderBy.latest]: [
+        {
+            [Prisma.WorkspaceJoinRequestScalarFieldEnum.createdAt]:
+                EnumPaginationOrderDirectionType.desc,
+        },
+    ],
+} as const satisfies IPaginationOrderByPresets<
+    Prisma.WorkspaceJoinRequestScalarFieldEnum,
+    EnumWorkspaceJoinRequestOrderBy
+>;
+
+/** @public */
 export const WorkspaceMemberDefaultRole = Object.values(
     EnumWorkspaceMemberRole
 );
 
-/**
- * Fields the workspace invite list searches.
- * @public
- */
+/** @public */
 export const WorkspaceInviteDefaultAvailableSearch = [
     Prisma.WorkspaceInviteScalarFieldEnum.email,
     Prisma.WorkspaceInviteScalarFieldEnum.reference,
 ] as const satisfies ReadonlyArray<Prisma.WorkspaceInviteScalarFieldEnum>;
 
-/**
- * Cursor-route allow-list: every field here is immutable, and a sort key that moves makes a scroll skip and repeat rows.
- * @public
- */
-export const WorkspaceInviteDefaultAvailableOrderBy = [
-    Prisma.WorkspaceInviteScalarFieldEnum.createdAt,
-] as const satisfies ReadonlyArray<Prisma.WorkspaceInviteScalarFieldEnum>;
-
-/**
- * Invite statuses the workspace invite list filter accepts.
- * @public
- */
+/** @public */
 export const WorkspaceInviteDefaultStatus = Object.values(
     EnumWorkspaceInviteStatus
 );
 
-/**
- * Sort fields the workspace join-request list accepts.
- * @public
- */
-export const WorkspaceJoinRequestDefaultAvailableOrderBy = [
-    Prisma.WorkspaceJoinRequestScalarFieldEnum.createdAt,
-] as const satisfies ReadonlyArray<Prisma.WorkspaceJoinRequestScalarFieldEnum>;
-
-/**
- * Join-request statuses the workspace join-request list filter accepts.
- * @public
- */
+/** @public */
 export const WorkspaceJoinRequestDefaultStatus = Object.values(
     EnumWorkspaceJoinRequestStatus
 );
+
+/** @public */
+export const WorkspaceUserListCursorScope = 'WorkspaceUserListCursorScope';
+
+/** @public */
+export const WorkspaceMemberUserListCursorScope =
+    'WorkspaceMemberUserListCursorScope';
+
+/** @public */
+export const WorkspaceInviteUserListCursorScope =
+    'WorkspaceInviteUserListCursorScope';
+
+/** @public */
+export const WorkspaceJoinRequestUserListCursorScope =
+    'WorkspaceJoinRequestUserListCursorScope';

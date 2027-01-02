@@ -8,10 +8,7 @@ import {
     EnumTermPolicyType,
 } from '@generated/prisma-client/client';
 
-/**
- * Metadata recorded with an activity-log entry; which keys are present depends on the action.
- * @public
- */
+/** @public */
 export const ActivityLogMetadataResponseSchema = z.object({
     targetUserId: z.string().optional().meta({
         description: 'Identifier of the user the action was performed on',
@@ -28,6 +25,15 @@ export const ActivityLogMetadataResponseSchema = z.object({
     timestamp: z.string().optional().meta({
         description: 'Time of the affected record when the action was recorded',
         example: faker.date.recent().toISOString(),
+    }),
+    workspaceId: z.string().optional().meta({
+        description: 'Identifier of the affected workspace',
+        example: faker.database.mongodbObjectId(),
+    }),
+    previousOwnerUserId: z.string().optional().meta({
+        description:
+            'Identifier of the user who owned the workspace before the transfer',
+        example: faker.database.mongodbObjectId(),
     }),
     sessionId: z.string().optional().meta({
         description: 'Identifier of the affected session',
@@ -51,6 +57,10 @@ export const ActivityLogMetadataResponseSchema = z.object({
     }),
     userCount: z.number().optional().meta({
         description: 'Number of users created by an import',
+        example: 10,
+    }),
+    count: z.number().optional().meta({
+        description: 'Number of rows an export wrote',
         example: 10,
     }),
     apiKeyId: z.string().optional().meta({
@@ -103,10 +113,7 @@ export const ActivityLogMetadataResponseSchema = z.object({
     }),
 });
 
-/**
- * Metadata recorded with an activity-log entry.
- * @public
- */
+/** @public */
 export type ActivityLogMetadataResponseDto = z.infer<
     typeof ActivityLogMetadataResponseSchema
 >;

@@ -1,24 +1,31 @@
+import { EnumPaginationOrderDirectionType } from '@common/pagination/enums/pagination.enum';
+import type { IPaginationOrderByPresets } from '@common/pagination/interfaces/pagination.interface';
 import { EnumApiKeyType, Prisma } from '@generated/prisma-client/client';
+import { EnumApiKeyOrderBy } from '@modules/api-key/enums/api-key.enum';
 
-/**
- * Fields the admin API key list searches.
- * @public
- */
+/** @public */
 export const ApiKeyDefaultAvailableSearch = [
     Prisma.ApiKeyScalarFieldEnum.name,
 ] as const satisfies ReadonlyArray<Prisma.ApiKeyScalarFieldEnum>;
 
-/**
- * Sort fields the admin API key list accepts.
- * @public
- */
-export const ApiKeyDefaultAvailableOrderBy = [
-    Prisma.ApiKeyScalarFieldEnum.createdAt,
-    Prisma.ApiKeyScalarFieldEnum.name,
-] as const satisfies ReadonlyArray<Prisma.ApiKeyScalarFieldEnum>;
+/** @public */
+export const ApiKeyOrderBy = {
+    [EnumApiKeyOrderBy.latest]: [
+        {
+            [Prisma.ApiKeyScalarFieldEnum.createdAt]:
+                EnumPaginationOrderDirectionType.desc,
+        },
+    ],
+    [EnumApiKeyOrderBy.name]: [
+        {
+            [Prisma.ApiKeyScalarFieldEnum.name]:
+                EnumPaginationOrderDirectionType.asc,
+        },
+    ],
+} as const satisfies IPaginationOrderByPresets<
+    Prisma.ApiKeyScalarFieldEnum,
+    EnumApiKeyOrderBy
+>;
 
-/**
- * API key types the admin API key list filter accepts.
- * @public
- */
+/** @public */
 export const ApiKeyDefaultType = Object.values(EnumApiKeyType);

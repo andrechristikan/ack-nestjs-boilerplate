@@ -12,15 +12,10 @@ export interface IResponseMetadata {
     httpStatus?: HttpStatus;
     messagePath?: string;
     messageProperties?: IMessageProperties;
-}
-
-export interface IResponseCacheOptions {
-    key?: string;
-    ttl?: number;
+    computedAt?: Date;
 }
 
 export interface IResponseOptions {
-    cache?: IResponseCacheOptions | boolean;
     schema?: StandardSchemaV1;
 }
 
@@ -48,3 +43,7 @@ export interface IResponsePdfReturn {
 }
 
 export type IResponseFileReturn = IResponseCsvReturn | IResponsePdfReturn;
+
+export interface IResponseFileInterceptorOptions {
+    maxDataExportConfigKey?: string;
+}

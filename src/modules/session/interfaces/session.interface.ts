@@ -1,40 +1,47 @@
+import type { IOutboxEffect } from '@common/outbox/interfaces/outbox.interface';
+import type { IQueueResponse } from '@common/queue/interfaces/queue.interface';
 import type {
-    GeoLocation,
+    EnumQueueName,
     Prisma,
     Session,
-    UserAgent,
 } from '@generated/prisma-client/client';
-import type { SessionListSelect } from '@modules/session/constants/session.constant';
-import type { IUserRef } from '@modules/user/interfaces/user.interface';
-
-export interface ISession extends Session {
-    user: IUserRef;
-    revokedBy: IUserRef | null;
-}
+import type { EnumSessionProcess } from '@modules/session/enums/session.enum';
+import type {
+    SessionListSelect,
+    SessionRefSelect,
+} from '@modules/session/constants/session.constant';
+import type { IUserRefView } from '@modules/user/interfaces/user.interface';
 
 export type ISessionList = Prisma.SessionGetPayload<{
     select: typeof SessionListSelect;
 }>;
 
-export type ISessionRef = Pick<Session, 'id'>;
-
-export interface ISessionCache {
-    userId: string;
-    sessionId: string;
-    expiredAt: Date;
-    jti: string;
+export interface ISessionView extends Omit<ISessionList, 'user' | 'revokedBy'> {
+    user: IUserRefView;
+    revokedBy: IUserRefView | null;
 }
 
-export interface ISessionAnalyticSession {
-    id: string;
+export type ISessionRef = Prisma.SessionGetPayload<{
+    select: typeof SessionRefSelect;
+}>;
+
+export type ISessionLogin = Pick<Session, 'jtiDigest'>;
+
+export interface ISessionPurgeLoginsPayload {
     userId: string;
-    ipAddress: string | null;
-    createdAt: Date;
-    geoLocation: GeoLocation | null;
-    userAgent: UserAgent;
+    sessions: ISessionRef[];
 }
 
-export interface ISessionAnalyticUserCount {
-    userId: string;
-    count: number;
+export interface ISessionPurgeLoginsEffect extends IOutboxEffect {
+    queue: typeof EnumQueueName.session;
+    name: EnumSessionProcess.purgeLogins;
+    data: ISessionPurgeLoginsPayload;
+}
+
+export interface ISessionPurgeExpiredQueueResponse extends IQueueResponse {
+    sessions: number;
+}
+
+export interface ISessionPurgeLoginsQueueResponse extends IQueueResponse {
+    countSessions: number;
 }

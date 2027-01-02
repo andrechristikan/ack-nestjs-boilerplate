@@ -14,19 +14,21 @@ import { RequestUtil } from '@common/request/utils/request.util';
 @Injectable()
 export class RequestThrottleDefaultGuard extends ThrottlerGuard {
     constructor(
-        @InjectThrottlerOptions() options: ThrottlerModuleOptions,
-        @InjectThrottlerStorage() storageService: ThrottlerStorage,
-        reflector: Reflector,
+        @InjectThrottlerOptions()
+        protected override readonly options: ThrottlerModuleOptions,
+        @InjectThrottlerStorage()
+        protected override readonly storageService: ThrottlerStorage,
+        protected override readonly reflector: Reflector,
         private readonly requestUtil: RequestUtil
     ) {
         super(options, storageService, reflector);
     }
 
-    protected async getTracker(req: IRequestApp): Promise<string> {
-        return this.requestUtil.resolveThrottleTrackerIp(req);
+    protected override async getTracker(req: IRequestApp): Promise<string> {
+        return this.requestUtil.getClientIp(req);
     }
 
-    protected generateKey(
+    protected override generateKey(
         _context: ExecutionContext,
         suffix: string,
         _name: string

@@ -1,15 +1,16 @@
-/**
- * Status codes raised by the `term-policy` module.
- * @public
- */
+/** @public */
 export enum EnumTermPolicyStatusCodeError {
     notFound = 51500,
     exist = 51501,
-    languageDuplicate = 51502,
-    alreadyAccepted = 51503,
-    requiredInvalid = 51504,
-    statusInvalid = 51505,
-    contentNotFound = 51506,
-    contentExist = 51507,
-    contentEmpty = 51508,
+    alreadyAccepted = 51502,
+    requiredInvalid = 51503,
+    statusInvalid = 51504,
+    contentNotFound = 51505,
+    contentExist = 51506,
+    contentEmpty = 51507,
+    contentInvalid = 51508,
+    requiredNotPublished = 51509,
+    contentSizeExceeded = 51510,
+    contentKeyInvalid = 51511,
+    contentTypeInvalid = 51512,
 }

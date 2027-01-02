@@ -1,0 +1,20 @@
+import { z } from 'zod';
+import { faker } from '@faker-js/faker';
+
+/** @public */
+export const WorkspaceInvitePreviewRequestSchema = z.strictObject({
+    inviteToken: z
+        .string()
+        .min(1)
+        .max(200)
+        .meta({
+            description:
+                'Plain workspace invite token received in the invite email link',
+            example: faker.string.alphanumeric(100),
+        }),
+});
+
+/** @public */
+export type WorkspaceInvitePreviewRequestDto = z.infer<
+    typeof WorkspaceInvitePreviewRequestSchema
+>;

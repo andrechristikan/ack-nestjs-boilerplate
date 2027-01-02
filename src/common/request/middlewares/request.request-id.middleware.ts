@@ -1,40 +1,47 @@
-import {
-    RequestCorrelationIdStoreKey,
-    RequestIdStoreKey,
-} from '@common/request/constants/request.constant';
-import type { IRequestApp } from '@common/request/interfaces/request.interface';
-import { RequestStoreService } from '@common/request/services/request.store.service';
 import { Injectable } from '@nestjs/common';
 import type { NestMiddleware } from '@nestjs/common';
 import type { NextFunction, Response } from 'express';
 import { v7 as uuid } from 'uuid';
+import {
+    RequestCorrelationIdStoreKey,
+    RequestIdMaxLength,
+    RequestIdRegex,
+    RequestIdStoreKey,
+} from '@common/request/constants/request.constant';
+import type { IRequestApp } from '@common/request/interfaces/request.interface';
+import { RequestStoreService } from '@common/request/services/request.store.service';
+import { EnumRequestHeader } from '@common/request/enums/request.enum';
 
-/**
- * Assigns a fresh `req.id` and reuses or generates `x-correlation-id`, syncing it back to headers.
- */
 @Injectable()
 export class RequestRequestIdMiddleware implements NestMiddleware {
     constructor(private readonly requestStoreService: RequestStoreService) {}
 
     use(req: IRequestApp, _res: Response, next: NextFunction): void {
-        req.id = uuid();
-        req.headers['x-request-id'] = req.id;
+        const inboundRequestId = req.headers[EnumRequestHeader.id];
+        const requestId =
+            typeof inboundRequestId === 'string' &&
+            inboundRequestId.length <= RequestIdMaxLength &&
+            RequestIdRegex.test(inboundRequestId)
+                ? inboundRequestId
+                : uuid();
+        req.id = requestId;
+        req.headers[EnumRequestHeader.id] = requestId;
 
-        const correlationId = req.headers['x-correlation-id'];
-        if (correlationId && typeof correlationId === 'string') {
-            req.correlationId = correlationId;
-            req.headers['x-correlation-id'] = correlationId;
-        } else {
-            const newCorrelationId = uuid();
+        const inboundCorrelationId =
+            req.headers[EnumRequestHeader.correlationId];
+        const correlationId =
+            typeof inboundCorrelationId === 'string' &&
+            inboundCorrelationId.length <= RequestIdMaxLength &&
+            RequestIdRegex.test(inboundCorrelationId)
+                ? inboundCorrelationId
+                : uuid();
+        req.correlationId = correlationId;
+        req.headers[EnumRequestHeader.correlationId] = correlationId;
 
-            req.correlationId = newCorrelationId;
-            req.headers['x-correlation-id'] = newCorrelationId;
-        }
-
-        this.requestStoreService.set(RequestIdStoreKey, req.id);
+        this.requestStoreService.set(RequestIdStoreKey, requestId);
         this.requestStoreService.set(
             RequestCorrelationIdStoreKey,
-            req.correlationId
+            correlationId
         );
 
         next();

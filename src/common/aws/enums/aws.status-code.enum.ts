@@ -1,7 +1,4 @@
-/**
- * Status codes raised by the `aws` kit.
- * @public
- */
+/** @public */
 export enum EnumAwsStatusCodeError {
-    serviceUnavailable = 51400,
+    unavailable = 51400,
 }

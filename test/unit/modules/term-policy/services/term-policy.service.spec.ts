@@ -1,0 +1,958 @@
+import type { IActivityLogCreateManyEffect } from '@modules/activity-log/interfaces/activity-log.interface';
+import { ConfigService } from '@nestjs/config';
+import { Test } from '@nestjs/testing';
+import { buildConfigService } from '@test/unit/helpers/test.unit.config.helper';
+import {
+    TestUnitKitConfigValues,
+    TestUnitKitProviders,
+} from '@test/unit/helpers/test.unit.kit.helper';
+import type { TestingModule } from '@nestjs/testing';
+import { mock } from 'vitest-mock-extended';
+import type { MockProxy } from 'vitest-mock-extended';
+import { EnumStorageConfirmStatus } from '@common/storage/enums/storage.enum';
+import { EnumStorageDisk } from '@generated/prisma-client/client';
+import type { IStorageAsset } from '@common/storage/interfaces/storage.interface';
+import { EnumAppStatusCodeError } from '@app/enums/app.status-code.enum';
+import { StorageUnavailableException } from '@common/storage/exceptions/storage.unavailable.exception';
+import { StorageObjectService } from '@common/storage/services/storage.object.service';
+import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
+import { EnumPaginationType } from '@common/pagination/enums/pagination.enum';
+import type {
+    IPaginationQueryCursorParams,
+    IPaginationQueryOffsetParams,
+} from '@common/pagination/interfaces/pagination.interface';
+import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
+import { TermPolicyQueue } from '@modules/term-policy/queues/term-policy.queue';
+import { ActivityLogQueue } from '@modules/activity-log/queues/activity-log.queue';
+import type { IRequestContext } from '@common/request/interfaces/request.interface';
+import { EnumQueuePriority } from '@common/queue/enums/queue.enum';
+import { DatabaseService } from '@common/database/services/database.service';
+import { OutboxService } from '@common/outbox/services/outbox.service';
+import { EnumMessageLanguage } from '@common/message/enums/message.enum';
+import {
+    EnumActivityLogAction,
+    EnumQueueName,
+    EnumTermPolicyStatus,
+    EnumTermPolicyType,
+} from '@generated/prisma-client/client';
+import type { TermPolicy } from '@generated/prisma-client/client';
+import { EnumActivityLogProcess } from '@modules/activity-log/enums/activity-log.enum';
+import { EnumTermPolicyProcess } from '@modules/term-policy/enums/term-policy.enum';
+import { TermPolicyService } from '@modules/term-policy/services/term-policy.service';
+import { TermPolicyContentEmptyException } from '@modules/term-policy/exceptions/term-policy.content-empty.exception';
+import { TermPolicyContentInvalidException } from '@modules/term-policy/exceptions/term-policy.content-invalid.exception';
+import { TermPolicyContentKeyInvalidException } from '@modules/term-policy/exceptions/term-policy.content-key-invalid.exception';
+import { TermPolicyContentNotFoundException } from '@modules/term-policy/exceptions/term-policy.content-not-found.exception';
+import { TermPolicyExistException } from '@modules/term-policy/exceptions/term-policy.exist.exception';
+import { TermPolicyNotFoundException } from '@modules/term-policy/exceptions/term-policy.not-found.exception';
+import { TermPolicyStatusInvalidException } from '@modules/term-policy/exceptions/term-policy.status-invalid.exception';
+import { EnumTermPolicyStatusCodeError } from '@modules/term-policy/enums/term-policy.status-code.enum';
+import type {
+    ITermPolicyContent,
+    ITermPolicyContentCheck,
+    ITermPolicyContentConfirm,
+    ITermPolicyCreate,
+    ITermPolicyDeleteContentEffect,
+    ITermPolicyPublishEffect,
+    ITermPolicyPublishPrepared,
+} from '@modules/term-policy/interfaces/term-policy.interface';
+import { TermPolicyContentService } from '@modules/term-policy/services/term-policy.content.service';
+import { TermPolicyRepository } from '@modules/term-policy/repositories/term-policy.repository';
+import { TermPolicyUtil } from '@modules/term-policy/utils/term-policy.util';
+import {
+    buildApiKeyContext,
+    buildAuthJwtAccessContext,
+} from '@test/unit/helpers/test.unit.request.helper';
+
+describe('TermPolicyService', () => {
+    const termPolicyRepository: MockProxy<TermPolicyRepository> =
+        mock<TermPolicyRepository>();
+    const storageObjectService: MockProxy<StorageObjectService> =
+        mock<StorageObjectService>();
+    const databaseService: MockProxy<DatabaseService> = mock<DatabaseService>();
+    const outboxService: MockProxy<OutboxService> = mock<OutboxService>();
+    const activityLogQueue: MockProxy<ActivityLogQueue> =
+        mock<ActivityLogQueue>();
+    const termPolicyQueue: MockProxy<TermPolicyQueue> = mock<TermPolicyQueue>();
+    const termPolicyContentService: MockProxy<TermPolicyContentService> =
+        mock<TermPolicyContentService>();
+
+    const timestamp = new Date('2026-01-01T00:00:00.000Z');
+    const tx: MockProxy<IDatabaseTransactionClient> =
+        mock<IDatabaseTransactionClient>();
+    const requestContext: IRequestContext = {
+        requestLog: {
+            userAgent: {
+                ua: null,
+                browser: null,
+                device: null,
+                engine: null,
+                os: null,
+            },
+            ipAddress: '127.0.0.1',
+            geoLocation: null,
+        },
+        language: 'en',
+    };
+    const apiKeyContext = buildApiKeyContext();
+    const authContext = buildAuthJwtAccessContext('admin-1');
+    const entryEffect: IActivityLogCreateManyEffect = {
+        queue: EnumQueueName.activityLog,
+        name: EnumActivityLogProcess.createMany,
+        data: { rows: [] },
+        priority: EnumQueuePriority.low,
+        idempotencyKey: null,
+    };
+    const publishEffect: ITermPolicyPublishEffect = {
+        queue: EnumQueueName.termPolicy,
+        name: EnumTermPolicyProcess.publish,
+        data: {
+            proceedBy: 'admin-1',
+            data: {
+                termPolicyId: 'term-policy-1',
+                type: EnumTermPolicyType.privacy,
+                version: 1,
+                recipientCutoffAt: '2026-01-01T00:00:00.000Z',
+                resendNonce: null,
+            },
+        },
+        priority: EnumQueuePriority.medium,
+        idempotencyKey: 'publish-term-policy-1',
+    };
+    const activityMetadata = {
+        termPolicyId: 'term-policy-1',
+        termPolicyType: EnumTermPolicyType.privacy,
+        termPolicyVersion: 1,
+        timestamp,
+    };
+
+    const contentEn: ITermPolicyContent = {
+        language: EnumMessageLanguage.en,
+        key: 'term-policies/privacy/1/en/asset.hbs',
+        size: 1024,
+        disk: EnumStorageDisk.public,
+        contentType: 'text/plain',
+        etag: null,
+    };
+
+    const draftTermPolicy: TermPolicy = {
+        id: 'term-policy-1',
+        type: EnumTermPolicyType.privacy,
+        contents: [contentEn],
+        version: 1,
+        status: EnumTermPolicyStatus.draft,
+        publishedAt: null,
+        createdAt: timestamp,
+        createdBy: null,
+        updatedAt: timestamp,
+        updatedBy: null,
+    };
+
+    const publishedTermPolicy: TermPolicy = {
+        ...draftTermPolicy,
+        status: EnumTermPolicyStatus.published,
+        publishedAt: timestamp,
+    };
+
+    const emptyDraftTermPolicy: TermPolicy = {
+        ...draftTermPolicy,
+        contents: [],
+    };
+
+    const invalidContentTermPolicy: TermPolicy = {
+        ...draftTermPolicy,
+        contents: [{ ...contentEn, language: 'xx' }],
+    };
+
+    const publicEnKey: ITermPolicyContentConfirm = {
+        language: EnumMessageLanguage.en,
+        key: 'public/term-policies/privacy/1/en/asset.hbs',
+    };
+
+    const publicEnItem: IStorageAsset = {
+        ...contentEn,
+        key: publicEnKey.key,
+        disk: EnumStorageDisk.public,
+    };
+
+    let service: TermPolicyService;
+
+    beforeAll(() => {
+        vi.useFakeTimers();
+        vi.setSystemTime(timestamp);
+    });
+
+    afterAll(() => {
+        vi.useRealTimers();
+    });
+
+    beforeEach(async () => {
+        activityLogQueue.recordEffect.mockReturnValue(entryEffect);
+        databaseService.withTransaction.mockImplementation(
+            async fn => fn(tx) as never
+        );
+
+        const module: TestingModule = await Test.createTestingModule({
+            providers: [
+                TermPolicyService,
+                {
+                    provide: TermPolicyContentService,
+                    useValue: termPolicyContentService,
+                },
+                {
+                    provide: TermPolicyRepository,
+                    useValue: termPolicyRepository,
+                },
+                {
+                    provide: StorageObjectService,
+                    useValue: storageObjectService,
+                },
+                TermPolicyUtil,
+                { provide: DatabaseService, useValue: databaseService },
+                { provide: OutboxService, useValue: outboxService },
+                { provide: ActivityLogQueue, useValue: activityLogQueue },
+                { provide: TermPolicyQueue, useValue: termPolicyQueue },
+                ...TestUnitKitProviders,
+                {
+                    provide: ConfigService,
+                    useValue: buildConfigService({
+                        ...TestUnitKitConfigValues,
+                        'termPolicy.uploadContentPathPattern':
+                            'term-policies/{type}/{version}',
+                        'termPolicy.content.maxSizeInBytes': 4096,
+                    }),
+                },
+            ],
+        }).compile();
+
+        service = module.get(TermPolicyService);
+    });
+
+    describe('getListByAdmin', () => {
+        it('delegates to the repository with pagination, type, and status filters', async () => {
+            const params = { skip: 0, limit: 20, orderBy: [] };
+            const page: IResponsePaginationReturn<TermPolicy> = {
+                type: EnumPaginationType.offset,
+                count: 0,
+                perPage: 20,
+                page: 1,
+                totalPage: 0,
+                hasNext: false,
+                hasPrevious: false,
+                data: [],
+            };
+            termPolicyRepository.find.mockResolvedValue(page);
+
+            const result = await service.getListByAdmin(
+                params,
+                { type: { in: ['privacy'] } },
+                { status: { in: ['draft'] } }
+            );
+
+            expect(result).toBe(page);
+            expect(termPolicyRepository.find).toHaveBeenCalledWith(
+                params,
+                { type: { in: ['privacy'] } },
+                { status: { in: ['draft'] } }
+            );
+        });
+
+        it('passes null filters when none is given', async () => {
+            const pagination: IPaginationQueryOffsetParams = {
+                skip: 0,
+                limit: 20,
+                orderBy: [],
+            };
+            const page: IResponsePaginationReturn<TermPolicy> = {
+                type: EnumPaginationType.offset,
+                count: 0,
+                perPage: 20,
+                page: 1,
+                totalPage: 0,
+                hasNext: false,
+                hasPrevious: false,
+                data: [],
+            };
+            termPolicyRepository.find.mockResolvedValue(page);
+
+            const result = await service.getListByAdmin(pagination);
+
+            expect(result).toBe(page);
+            expect(termPolicyRepository.find).toHaveBeenCalledWith(
+                pagination,
+                null,
+                null
+            );
+        });
+    });
+
+    describe('getListPublished', () => {
+        it('delegates to the repository with pagination and type filter', async () => {
+            const params = {
+                limit: 20,
+                orderBy: [],
+                fingerprint: 'aaaaaaaaaaaaaaaa',
+            };
+            const page: IResponsePaginationReturn<TermPolicy> = {
+                type: EnumPaginationType.cursor,
+                perPage: 20,
+                hasNext: false,
+                data: [],
+            };
+            termPolicyRepository.findPublished.mockResolvedValue(page);
+
+            const result = await service.getListPublished(params, {
+                type: { in: ['privacy'] },
+            });
+
+            expect(result).toBe(page);
+            expect(termPolicyRepository.findPublished).toHaveBeenCalledWith(
+                params,
+                { type: { in: ['privacy'] } }
+            );
+        });
+
+        it('passes a null type filter when none is given', async () => {
+            const pagination: IPaginationQueryCursorParams = {
+                fingerprint: 'aaaaaaaaaaaaaaaa',
+                limit: 20,
+                orderBy: [],
+            };
+            const page: IResponsePaginationReturn<TermPolicy> = {
+                type: EnumPaginationType.cursor,
+                perPage: 20,
+                hasNext: false,
+                data: [],
+            };
+            termPolicyRepository.findPublished.mockResolvedValue(page);
+
+            const result = await service.getListPublished(pagination);
+
+            expect(result).toBe(page);
+            expect(termPolicyRepository.findPublished).toHaveBeenCalledWith(
+                pagination,
+                null
+            );
+        });
+    });
+
+    describe('prepareCreateByAdmin', () => {
+        const create: ITermPolicyCreate = {
+            type: EnumTermPolicyType.privacy,
+            version: 1,
+            contents: [
+                {
+                    language: EnumMessageLanguage.en,
+                    key: 'term-policies/privacy/1/en/asset.hbs',
+                },
+            ],
+        };
+        const check: ITermPolicyContentCheck = {
+            language: EnumMessageLanguage.en,
+            key: 'term-policies/privacy/1/en/asset.hbs',
+            confirm: {
+                status: EnumStorageConfirmStatus.confirmed,
+                asset: { ...contentEn, size: 2048 },
+                body: null,
+            },
+        };
+
+        beforeEach(() => {
+            termPolicyRepository.existsByVersionAndType.mockResolvedValue(
+                false
+            );
+            termPolicyContentService.checkContent.mockResolvedValue(check);
+        });
+
+        it('throws TermPolicyExistException when the version and type already exist', async () => {
+            termPolicyRepository.existsByVersionAndType.mockResolvedValue(true);
+
+            await expect(
+                service.prepareCreateByAdmin({ ...create, contents: [] })
+            ).rejects.toMatchObject({
+                constructor: TermPolicyExistException,
+                module: 'termPolicy',
+                statusCode: EnumTermPolicyStatusCodeError.exist,
+            });
+        });
+
+        it('throws TermPolicyContentKeyInvalidException when a content key is outside the policy path', async () => {
+            const promise = service.prepareCreateByAdmin({
+                ...create,
+                contents: [
+                    {
+                        language: EnumMessageLanguage.en,
+                        key: 'other/path/en.hbs',
+                    },
+                ],
+            });
+
+            await expect(promise).rejects.toMatchObject({
+                constructor: TermPolicyContentKeyInvalidException,
+                module: 'termPolicy',
+                statusCode: EnumTermPolicyStatusCodeError.contentKeyInvalid,
+            });
+            expect(
+                termPolicyContentService.checkContent
+            ).not.toHaveBeenCalled();
+        });
+
+        it('returns the exception checkContent rejects with as the read failure and no check', async () => {
+            const failure = new TermPolicyContentKeyInvalidException();
+            termPolicyContentService.checkContent.mockRejectedValueOnce(
+                failure
+            );
+
+            const result = await service.prepareCreateByAdmin(create);
+
+            expect(result).toEqual({ checks: [], readFailure: failure });
+        });
+
+        it('returns an AppUnknownException as the read failure when checkContent rejects with a non-`AppBaseException` error', async () => {
+            const cause = new Error('socket hang up');
+            termPolicyContentService.checkContent.mockRejectedValueOnce(cause);
+
+            const result = await service.prepareCreateByAdmin(create);
+
+            expect(result.checks).toEqual([]);
+            expect(result.readFailure).toMatchObject({
+                module: 'app',
+                statusCode: EnumAppStatusCodeError.unknown,
+                rawError: cause,
+            });
+        });
+
+        it('returns the checks and no read failure', async () => {
+            const result = await service.prepareCreateByAdmin(create);
+
+            expect(result).toEqual({ checks: [check], readFailure: null });
+            expect(termPolicyContentService.checkContent).toHaveBeenCalledWith(
+                create.contents[0]
+            );
+        });
+    });
+
+    describe('createByAdminInTx', () => {
+        const create: ITermPolicyCreate = {
+            type: EnumTermPolicyType.privacy,
+            version: 1,
+            contents: [
+                {
+                    language: EnumMessageLanguage.en,
+                    key: 'term-policies/privacy/1/en/asset.hbs',
+                },
+            ],
+        };
+        const contents: ITermPolicyContent[] = [contentEn];
+
+        it('creates the term policy with the given id and presigned contents on the tx', async () => {
+            termPolicyRepository.createInTx.mockResolvedValue(draftTermPolicy);
+
+            const result = await service.createByAdminInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                'term-policy-1',
+                create,
+                contents
+            );
+
+            expect(result).toBe(draftTermPolicy);
+            expect(termPolicyRepository.createInTx).toHaveBeenCalledWith(
+                tx,
+                'term-policy-1',
+                EnumTermPolicyType.privacy,
+                1,
+                contents
+            );
+        });
+
+        it('adds the create entry from the id, type, and version on the same tx after the write', async () => {
+            termPolicyRepository.createInTx.mockResolvedValue(draftTermPolicy);
+
+            await service.createByAdminInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                'term-policy-1',
+                create,
+                contents
+            );
+
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                {
+                    action: EnumActivityLogAction.adminTermPolicyCreated,
+                    metadata: activityMetadata,
+                }
+            );
+            expect(outboxService.addInTx).toHaveBeenCalledWith(tx, entryEffect);
+            expect(outboxService.addInTx).toHaveBeenCalledAfter(
+                termPolicyRepository.createInTx
+            );
+        });
+
+        it('adds no row when the insert rejects', async () => {
+            const failure = new Error('insert failed');
+            termPolicyRepository.createInTx.mockRejectedValue(failure);
+
+            await expect(
+                service.createByAdminInTx(
+                    tx,
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    'term-policy-1',
+                    create,
+                    contents
+                )
+            ).rejects.toBe(failure);
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('deleteContentObjects', () => {
+        const assets = [
+            {
+                disk: EnumStorageDisk.public,
+                key: 'term-policies/privacy/1/en/a.hbs',
+            },
+            {
+                disk: EnumStorageDisk.private,
+                key: 'term-policies/privacy/1/en/a.hbs',
+            },
+        ];
+
+        it('deletes each asset on the disk it names', async () => {
+            await service.deleteContentObjects(assets);
+
+            expect(storageObjectService.delete).toHaveBeenCalledTimes(2);
+            expect(storageObjectService.delete).toHaveBeenCalledWith(assets[0]);
+            expect(storageObjectService.delete).toHaveBeenCalledWith(assets[1]);
+        });
+
+        it('rethrows the storage failure', async () => {
+            const failure = new Error('s3 down');
+            storageObjectService.delete.mockRejectedValue(failure);
+
+            const rejection = service.deleteContentObjects(assets);
+
+            await expect(rejection).rejects.toBe(failure);
+        });
+    });
+
+    describe('deleteByAdminInTx', () => {
+        const deleteContentEffect: ITermPolicyDeleteContentEffect = {
+            queue: EnumQueueName.termPolicy,
+            name: EnumTermPolicyProcess.deleteContent,
+            data: {
+                assets: [{ disk: contentEn.disk, key: contentEn.key }],
+            },
+            priority: EnumQueuePriority.low,
+            idempotencyKey: null,
+        };
+
+        it('deletes the draft, adds the content delete row on the tx, and returns the deleted row', async () => {
+            termPolicyQueue.deleteContentEffect.mockReturnValue(
+                deleteContentEffect
+            );
+            termPolicyRepository.deleteDraftInTx.mockResolvedValue(
+                draftTermPolicy
+            );
+
+            const result = await service.deleteByAdminInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                draftTermPolicy
+            );
+
+            expect(result).toBe(draftTermPolicy);
+            expect(termPolicyRepository.deleteDraftInTx).toHaveBeenCalledWith(
+                tx,
+                'term-policy-1'
+            );
+            expect(termPolicyQueue.deleteContentEffect).toHaveBeenCalledWith([
+                contentEn,
+            ]);
+            expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                deleteContentEffect,
+                entryEffect,
+            ]);
+            expect(outboxService.addManyInTx).toHaveBeenCalledAfter(
+                termPolicyRepository.deleteDraftInTx
+            );
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
+        });
+
+        it('adds no content delete effect when the deleted row holds no content', async () => {
+            termPolicyRepository.deleteDraftInTx.mockResolvedValue(
+                emptyDraftTermPolicy
+            );
+
+            await service.deleteByAdminInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                draftTermPolicy
+            );
+
+            expect(termPolicyQueue.deleteContentEffect).not.toHaveBeenCalled();
+            expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                entryEffect,
+            ]);
+        });
+
+        it('builds the content assets and the delete entry from the deleted row, not the row read before the transaction', async () => {
+            termPolicyQueue.deleteContentEffect.mockReturnValue(
+                deleteContentEffect
+            );
+            termPolicyRepository.deleteDraftInTx.mockResolvedValue({
+                ...draftTermPolicy,
+                version: 2,
+            });
+
+            await service.deleteByAdminInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                emptyDraftTermPolicy
+            );
+
+            expect(termPolicyQueue.deleteContentEffect).toHaveBeenCalledWith([
+                contentEn,
+            ]);
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                {
+                    action: EnumActivityLogAction.adminTermPolicyDeleted,
+                    metadata: { ...activityMetadata, termPolicyVersion: 2 },
+                }
+            );
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(
+                tx,
+                expect.arrayContaining([entryEffect])
+            );
+            expect(outboxService.addManyInTx).toHaveBeenCalledAfter(
+                termPolicyRepository.deleteDraftInTx
+            );
+        });
+
+        it('passes the exception the guarded delete rejects with and adds no row', async () => {
+            const failure = new TermPolicyStatusInvalidException();
+            termPolicyRepository.deleteDraftInTx.mockRejectedValue(failure);
+
+            await expect(
+                service.deleteByAdminInTx(
+                    tx,
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    draftTermPolicy
+                )
+            ).rejects.toBe(failure);
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('preparePublishByAdmin', () => {
+        const draftContent: ITermPolicyContent = {
+            ...contentEn,
+            disk: EnumStorageDisk.private,
+        };
+        const privateDraftTermPolicy: TermPolicy = {
+            ...draftTermPolicy,
+            contents: [draftContent],
+        };
+        const copied: IStorageAsset = {
+            ...contentEn,
+            disk: EnumStorageDisk.public,
+            etag: 'etag-1',
+        };
+
+        beforeEach(() => {
+            termPolicyContentService.getDraftById.mockResolvedValue(
+                privateDraftTermPolicy
+            );
+            termPolicyRepository.existsNewerPublished.mockResolvedValue(false);
+            storageObjectService.copy.mockResolvedValue(copied);
+        });
+
+        it('throws TermPolicyNotFoundException when the term policy does not exist', async () => {
+            const failure = new TermPolicyNotFoundException();
+            termPolicyContentService.getDraftById.mockRejectedValue(failure);
+
+            await expect(
+                service.preparePublishByAdmin('term-policy-1')
+            ).rejects.toBe(failure);
+        });
+
+        it('throws TermPolicyContentInvalidException when the stored contents are invalid', async () => {
+            termPolicyContentService.getDraftById.mockResolvedValue(
+                invalidContentTermPolicy
+            );
+
+            await expect(
+                service.preparePublishByAdmin('term-policy-1')
+            ).rejects.toMatchObject({
+                constructor: TermPolicyContentInvalidException,
+                module: 'termPolicy',
+                statusCode: EnumTermPolicyStatusCodeError.contentInvalid,
+            });
+        });
+
+        it('throws TermPolicyContentEmptyException when there is no content', async () => {
+            termPolicyContentService.getDraftById.mockResolvedValue(
+                emptyDraftTermPolicy
+            );
+
+            await expect(
+                service.preparePublishByAdmin('term-policy-1')
+            ).rejects.toMatchObject({
+                constructor: TermPolicyContentEmptyException,
+                module: 'termPolicy',
+                statusCode: EnumTermPolicyStatusCodeError.contentEmpty,
+            });
+        });
+
+        it('throws TermPolicyStatusInvalidException when a newer version of the type is already published', async () => {
+            termPolicyRepository.existsNewerPublished.mockResolvedValue(true);
+
+            await expect(
+                service.preparePublishByAdmin('term-policy-1')
+            ).rejects.toMatchObject({
+                constructor: TermPolicyStatusInvalidException,
+                module: 'termPolicy',
+                statusCode: EnumTermPolicyStatusCodeError.statusInvalid,
+            });
+            expect(
+                termPolicyRepository.existsNewerPublished
+            ).toHaveBeenCalledWith(EnumTermPolicyType.privacy, 1);
+            expect(storageObjectService.copy).not.toHaveBeenCalled();
+        });
+
+        it('copies every draft content to the public disk and returns the draft and public lists', async () => {
+            const result = await service.preparePublishByAdmin('term-policy-1');
+
+            expect(storageObjectService.copy).toHaveBeenCalledTimes(1);
+            expect(storageObjectService.copy).toHaveBeenCalledWith(
+                draftContent,
+                EnumStorageDisk.public
+            );
+            expect(result).toEqual({
+                termPolicy: privateDraftTermPolicy,
+                draftContents: [draftContent],
+                publicContents: [
+                    { language: EnumMessageLanguage.en, ...copied },
+                ],
+            });
+            expect(storageObjectService.delete).not.toHaveBeenCalled();
+        });
+
+        it('throws TermPolicyContentNotFoundException when a draft content has no object to copy', async () => {
+            storageObjectService.copy.mockResolvedValue(null);
+
+            await expect(
+                service.preparePublishByAdmin('term-policy-1')
+            ).rejects.toMatchObject({
+                constructor: TermPolicyContentNotFoundException,
+                module: 'termPolicy',
+                statusCode: EnumTermPolicyStatusCodeError.contentNotFound,
+            });
+        });
+
+        it('rejects with the copy failure and returns nothing to publish', async () => {
+            const failure = new StorageUnavailableException();
+            storageObjectService.copy.mockRejectedValue(failure);
+
+            await expect(
+                service.preparePublishByAdmin('term-policy-1')
+            ).rejects.toBe(failure);
+        });
+    });
+
+    describe('publishByAdminInTx', () => {
+        const draftContents: ITermPolicyContent[] = [
+            { ...contentEn, disk: EnumStorageDisk.private },
+        ];
+        const prepared: ITermPolicyPublishPrepared = {
+            termPolicy: draftTermPolicy,
+            draftContents,
+            publicContents: [{ ...publicEnItem, language: contentEn.language }],
+        };
+        const deletePrivateEffect: ITermPolicyDeleteContentEffect = {
+            queue: EnumQueueName.termPolicy,
+            name: EnumTermPolicyProcess.deleteContent,
+            data: {
+                assets: [{ key: contentEn.key, disk: EnumStorageDisk.private }],
+            },
+            priority: EnumQueuePriority.low,
+            idempotencyKey: null,
+        };
+
+        beforeEach(() => {
+            termPolicyRepository.publishInTx.mockResolvedValue(
+                publishedTermPolicy
+            );
+            termPolicyQueue.deleteContentEffect.mockReturnValue(
+                deletePrivateEffect
+            );
+            termPolicyRepository.archivePublishedByTypeInTx.mockResolvedValue(
+                1
+            );
+            termPolicyQueue.publishEffect.mockReturnValue(publishEffect);
+        });
+
+        it('publishes the public contents with the drawn publishedAt, archives the earlier versions from the returned row, and returns the row', async () => {
+            const result = await service.publishByAdminInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                prepared
+            );
+
+            expect(result).toBe(publishedTermPolicy);
+            expect(termPolicyRepository.publishInTx).toHaveBeenCalledWith(
+                tx,
+                'term-policy-1',
+                prepared.publicContents,
+                timestamp
+            );
+            expect(
+                termPolicyRepository.archivePublishedByTypeInTx
+            ).toHaveBeenCalledWith(tx, EnumTermPolicyType.privacy, 1);
+            expect(
+                termPolicyRepository.archivePublishedByTypeInTx
+            ).toHaveBeenCalledAfter(termPolicyRepository.publishInTx);
+        });
+
+        it('archives only the versions below the one the returned row carries', async () => {
+            termPolicyRepository.publishInTx.mockResolvedValue({
+                ...publishedTermPolicy,
+                version: 3,
+            });
+
+            await service.publishByAdminInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                prepared
+            );
+
+            expect(
+                termPolicyRepository.archivePublishedByTypeInTx
+            ).toHaveBeenCalledWith(tx, EnumTermPolicyType.privacy, 3);
+        });
+
+        it('builds the publish effect, the private delete effect, and the entry from the returned row and adds all three on the same tx after the archive', async () => {
+            await service.publishByAdminInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                prepared
+            );
+
+            expect(termPolicyQueue.publishEffect).toHaveBeenCalledWith(
+                {
+                    termPolicyId: 'term-policy-1',
+                    type: EnumTermPolicyType.privacy,
+                    version: 1,
+                    recipientCutoffAt: '2026-01-01T00:00:00.000Z',
+                    resendNonce: null,
+                },
+                'admin-1'
+            );
+            expect(activityLogQueue.recordEffect).toHaveBeenCalledWith(
+                requestContext,
+                apiKeyContext,
+                authContext,
+                {
+                    action: EnumActivityLogAction.adminTermPolicyPublished,
+                    metadata: activityMetadata,
+                }
+            );
+            expect(termPolicyQueue.deleteContentEffect).toHaveBeenCalledWith(
+                draftContents
+            );
+            expect(outboxService.addManyInTx).toHaveBeenCalledTimes(1);
+            expect(outboxService.addManyInTx).toHaveBeenCalledWith(tx, [
+                publishEffect,
+                entryEffect,
+                deletePrivateEffect,
+            ]);
+            expect(outboxService.addManyInTx).toHaveBeenCalledAfter(
+                termPolicyRepository.archivePublishedByTypeInTx
+            );
+            expect(outboxService.addInTx).not.toHaveBeenCalled();
+        });
+
+        it('passes the exception the guarded publish rejects with and adds no row', async () => {
+            const failure = new TermPolicyStatusInvalidException();
+            termPolicyRepository.publishInTx.mockRejectedValue(failure);
+
+            await expect(
+                service.publishByAdminInTx(
+                    tx,
+                    requestContext,
+                    apiKeyContext,
+                    authContext,
+                    prepared
+                )
+            ).rejects.toBe(failure);
+            expect(
+                termPolicyRepository.archivePublishedByTypeInTx
+            ).not.toHaveBeenCalled();
+            expect(outboxService.addManyInTx).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('getPublishedByAdmin', () => {
+        it('throws TermPolicyNotFoundException when the term policy does not exist', async () => {
+            termPolicyRepository.findOneById.mockResolvedValue(null);
+
+            await expect(
+                service.getPublishedByAdmin('term-policy-1')
+            ).rejects.toMatchObject({
+                constructor: TermPolicyNotFoundException,
+                module: 'termPolicy',
+                statusCode: EnumTermPolicyStatusCodeError.notFound,
+            });
+        });
+
+        it('throws TermPolicyStatusInvalidException for a draft', async () => {
+            termPolicyRepository.findOneById.mockResolvedValue(draftTermPolicy);
+
+            await expect(
+                service.getPublishedByAdmin('term-policy-1')
+            ).rejects.toMatchObject({
+                constructor: TermPolicyStatusInvalidException,
+                module: 'termPolicy',
+                statusCode: EnumTermPolicyStatusCodeError.statusInvalid,
+            });
+        });
+
+        it('returns the published term policy', async () => {
+            termPolicyRepository.findOneById.mockResolvedValue(
+                publishedTermPolicy
+            );
+
+            const result = await service.getPublishedByAdmin('term-policy-1');
+
+            expect(result).toBe(publishedTermPolicy);
+        });
+    });
+});

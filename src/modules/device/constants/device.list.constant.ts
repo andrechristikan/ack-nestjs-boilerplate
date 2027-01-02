@@ -1,18 +1,42 @@
+import { EnumPaginationOrderDirectionType } from '@common/pagination/enums/pagination.enum';
+import type { IPaginationOrderByPresets } from '@common/pagination/interfaces/pagination.interface';
 import { Prisma } from '@generated/prisma-client/client';
+import {
+    EnumDeviceCursorOrderBy,
+    EnumDeviceOrderBy,
+} from '@modules/device/enums/device.enum';
 
-/**
- * Sort fields the admin offset device list accepts.
- * @public
- */
-export const DeviceDefaultAvailableOrderBy = [
-    Prisma.DeviceOwnershipScalarFieldEnum.createdAt,
-    Prisma.DeviceOwnershipScalarFieldEnum.lastActiveAt,
-] as const satisfies ReadonlyArray<Prisma.DeviceOwnershipScalarFieldEnum>;
+/** @public */
+export const DeviceOrderBy = {
+    [EnumDeviceOrderBy.latest]: [
+        {
+            [Prisma.DeviceOwnershipScalarFieldEnum.createdAt]:
+                EnumPaginationOrderDirectionType.desc,
+        },
+    ],
+    [EnumDeviceOrderBy.recentlyActive]: [
+        {
+            [Prisma.DeviceOwnershipScalarFieldEnum.lastActiveAt]:
+                EnumPaginationOrderDirectionType.desc,
+        },
+    ],
+} as const satisfies IPaginationOrderByPresets<
+    Prisma.DeviceOwnershipScalarFieldEnum,
+    EnumDeviceOrderBy
+>;
 
-/**
- * Sort fields the shared cursor device list accepts.
- * @public
- */
-export const DeviceCursorAvailableOrderBy = [
-    Prisma.DeviceOwnershipScalarFieldEnum.createdAt,
-] as const satisfies ReadonlyArray<Prisma.DeviceOwnershipScalarFieldEnum>;
+/** @public */
+export const DeviceCursorOrderBy = {
+    [EnumDeviceCursorOrderBy.latest]: [
+        {
+            [Prisma.DeviceOwnershipScalarFieldEnum.createdAt]:
+                EnumPaginationOrderDirectionType.desc,
+        },
+    ],
+} as const satisfies IPaginationOrderByPresets<
+    Prisma.DeviceOwnershipScalarFieldEnum,
+    EnumDeviceCursorOrderBy
+>;
+
+/** @public */
+export const DeviceSharedListCursorScope = 'DeviceSharedListCursorScope';

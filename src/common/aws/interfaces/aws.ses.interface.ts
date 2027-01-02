@@ -1,20 +1,40 @@
-export interface IAwsSESTemplate {
+export interface IAwsSesTemplate {
     name: string;
     subject: string;
     htmlBody?: string;
     plainTextBody?: string;
 }
 
-export interface IAwsSESGetTemplate {
+export interface IAwsSesGetTemplate {
     name: string;
 }
 
-export interface IAwsSESSendBulkRecipient {
+export interface IAwsSesGetTemplateResult {
+    name: string;
+    subject: string | null;
+    htmlBody: string | null;
+    plainTextBody: string | null;
+}
+
+export interface IAwsSesListTemplatesResult {
+    names: string[];
+    nextToken: string | null;
+}
+
+export interface IAwsSesSendResult {
+    messageId: string | null;
+}
+
+export interface IAwsSesSendBulkResult {
+    outcomes: (boolean | null)[];
+}
+
+export interface IAwsSesSendBulkRecipient {
     recipient: string;
     templateData?: Record<string, string>;
 }
 
-export interface IAwsSESSend {
+export interface IAwsSesSend {
     templateName: string;
     templateData?: Record<string, string>;
     sender: string;
@@ -24,10 +44,10 @@ export interface IAwsSESSend {
     bcc?: string[];
 }
 
-export interface IAwsSESSendBulk extends Omit<
-    IAwsSESSend,
+export interface IAwsSesSendBulk extends Omit<
+    IAwsSesSend,
     'recipients' | 'templateData'
 > {
-    recipients: IAwsSESSendBulkRecipient[];
+    recipients: IAwsSesSendBulkRecipient[];
     defaultTemplateData?: Record<string, string>;
 }

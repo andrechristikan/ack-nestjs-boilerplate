@@ -1,18 +1,22 @@
 import { EnumDevicePlatform } from '@generated/prisma-client/client';
 import type { Device, DeviceOwnership } from '@generated/prisma-client/client';
-import type { IUserRef } from '@modules/user/interfaces/user.interface';
+import type {
+    IUserRef,
+    IUserRefView,
+} from '@modules/user/interfaces/user.interface';
 
 export interface IDeviceIdentity {
     fingerprint: string;
-    name?: string;
-    platform?: EnumDevicePlatform;
-    notificationToken?: string;
+    name: string | null;
+    platform: EnumDevicePlatform;
+    notificationToken: string | null;
 }
 
 export interface IDeviceLoginUpsert {
     device: Device;
     deviceOwnership: DeviceOwnership;
     isNewDevice: boolean;
+    otherOwnershipIds: string[];
 }
 
 export interface IDeviceOwnershipLoginUpsert {
@@ -29,8 +33,14 @@ export interface IDeviceOwnership extends DeviceOwnership {
     };
 }
 
-export interface IDeviceOwnershipWithDevice extends DeviceOwnership {
-    device: Device;
+export interface IDeviceOwnershipView extends Omit<
+    IDeviceOwnership,
+    'user' | 'revokedBy'
+> {
+    user: IUserRefView;
+    revokedBy: IUserRefView | null;
+    activeSessionCount: number;
+    isCurrentDevice: boolean;
 }
 
 export interface IDeviceOwnershipSessionRef {
@@ -41,32 +51,8 @@ export interface IDeviceOwnershipWithSession extends IDeviceOwnership {
     sessions: IDeviceOwnershipSessionRef[];
 }
 
-export interface IDeviceOwnershipDetail extends IDeviceOwnership {
-    activeSessionCount: number;
-    isCurrentDevice: boolean;
-}
-
 export interface IDeviceRefresh {
-    name?: string;
-    platform?: EnumDevicePlatform;
-    notificationToken?: string;
-}
-
-export interface IDeviceOwnershipAnalyticUserCount {
-    userId: string;
-    count: number;
-}
-
-export interface IDeviceOwnershipAnalyticInactive {
-    id: string;
-    userId: string;
-    lastActiveAt: Date;
-    deviceId: string;
-}
-
-export interface IDeviceOwnershipAnalyticCreated {
-    id: string;
-    userId: string;
-    deviceId: string;
-    createdAt: Date;
+    name: string | null;
+    platform: EnumDevicePlatform;
+    notificationToken: string | null;
 }

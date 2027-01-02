@@ -1,24 +1,18 @@
 import { z } from 'zod';
 
-/**
- * Validates the body for updating a project name and description.
- * @public
- */
+/** @public */
 export const ProjectUpdateRequestSchema = z.strictObject({
-    name: z.string().max(150).optional().meta({
+    name: z.string().trim().toLowerCase().min(1).max(150).meta({
         description: 'Project name',
-        example: 'Website Revamp',
+        example: 'website revamp',
     }),
-    description: z.string().max(500).optional().meta({
-        description: 'Project description',
-        example: 'Marketing site redesign',
+    description: z.string().trim().toLowerCase().max(500).nullable().meta({
+        description: 'Project description; null clears it',
+        example: 'marketing site redesign',
     }),
 });
 
-/**
- * Body for updating a project name and description.
- * @public
- */
+/** @public */
 export type ProjectUpdateRequestDto = z.infer<
     typeof ProjectUpdateRequestSchema
 >;

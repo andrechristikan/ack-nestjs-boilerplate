@@ -1,0 +1,78 @@
+import { AppBaseException } from '@app/exceptions/app.base.exception';
+import { DatabaseService } from '@common/database/services/database.service';
+import { DatabaseUtil } from '@common/database/utils/database.util';
+import type { IRequestContext } from '@common/request/interfaces/request.interface';
+import type { IResponseReturn } from '@common/response/interfaces/response.interface';
+import type { ITermPolicyView } from '@modules/term-policy/interfaces/term-policy.interface';
+import { TermPolicyContentService } from '@modules/term-policy/services/term-policy.content.service';
+import { TermPolicyService } from '@modules/term-policy/services/term-policy.service';
+import { TermPolicyUtil } from '@modules/term-policy/utils/term-policy.util';
+import { Injectable } from '@nestjs/common';
+import type { IAppUseCase } from '@app/interfaces/app.use-case.interface';
+import type { TermPolicyCreateRequestDto } from '@modules/term-policy/dtos/request/term-policy.create.request.dto';
+import type { IApiKeyContext } from '@modules/api-key/interfaces/api-key.interface';
+import type { IAuthJwtAccessContext } from '@modules/auth/interfaces/auth.interface';
+
+@Injectable()
+export class TermPolicyCreateByAdminUseCase implements IAppUseCase<
+    [
+        IRequestContext,
+        IApiKeyContext,
+        IAuthJwtAccessContext,
+        TermPolicyCreateRequestDto,
+    ],
+    IResponseReturn<ITermPolicyView>
+> {
+    constructor(
+        private readonly termPolicyService: TermPolicyService,
+        private readonly termPolicyContentService: TermPolicyContentService,
+        private readonly termPolicyUtil: TermPolicyUtil,
+        private readonly databaseService: DatabaseService,
+        private readonly databaseUtil: DatabaseUtil
+    ) {}
+
+    async execute(
+        requestContext: IRequestContext,
+        apiKeyContext: IApiKeyContext,
+        authContext: IAuthJwtAccessContext,
+        body: TermPolicyCreateRequestDto
+    ): Promise<IResponseReturn<ITermPolicyView>> {
+        const termPolicyId = this.databaseUtil.createId();
+
+        const { checks, readFailure } =
+            await this.termPolicyService.prepareCreateByAdmin(body);
+
+        const hasRefused = this.termPolicyUtil.hasRefusedContent(checks);
+        if (hasRefused) {
+            await this.databaseService.withTransaction(async tx =>
+                this.termPolicyContentService.deleteRejectedContentInTx(
+                    tx,
+                    checks
+                )
+            );
+        }
+        if (readFailure instanceof AppBaseException) {
+            throw readFailure;
+        }
+        const contents =
+            this.termPolicyContentService.assertContentsConfirmed(checks);
+
+        const created = await this.databaseService.withTransaction(async tx =>
+            this.termPolicyService.createByAdminInTx(
+                tx,
+                requestContext,
+                apiKeyContext,
+                authContext,
+                termPolicyId,
+                body,
+                contents
+            )
+        );
+
+        const views = this.termPolicyContentService.toContentViews(
+            created.contents
+        );
+
+        return { data: { ...created, contents: views } };
+    }
+}

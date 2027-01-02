@@ -1,27 +1,20 @@
 import { z } from 'zod';
-import { EnumPaginationOrderDirectionType } from '@common/pagination/enums/pagination.enum';
 import { PaginationCursorQuerySchema } from '@common/pagination/dtos/pagination.cursor-query.dto';
-import { PasswordHistoryCursorAvailableOrderBy } from '@modules/password-history/constants/password-history.list.constant';
+import { EnumPasswordHistoryCursorOrderBy } from '@modules/password-history/enums/password-history.enum';
 
-/**
- * Password History Shared List Request schema for paginated list query.
- * @public
- */
+/** @public */
 export const PasswordHistorySharedListRequestSchema =
-    PaginationCursorQuerySchema.extend({
+    PaginationCursorQuerySchema.omit({ search: true }).extend({
         orderBy: z
-            .union([z.string(), z.array(z.string())])
+            .union([z.enum(EnumPasswordHistoryCursorOrderBy), z.literal('')])
             .optional()
             .meta({
-                description: `Order by field in \`field:direction\` format (e.g. \`createdAt:desc\`). Available fields: ${PasswordHistoryCursorAvailableOrderBy.join(', ')}. Available directions: ${Object.values(EnumPaginationOrderDirectionType).join(', ')}. Repeat the parameter to sort by multiple fields.`,
-                example: `${PasswordHistoryCursorAvailableOrderBy[0]}:${EnumPaginationOrderDirectionType.desc}`,
+                description: `Sort preset name. Available presets: ${Object.values(EnumPasswordHistoryCursorOrderBy).join(', ')}. An empty or absent value uses \`${EnumPasswordHistoryCursorOrderBy.latest}\`.`,
+                example: EnumPasswordHistoryCursorOrderBy.latest,
             }),
     });
 
-/**
- * Inferred DTO for PasswordHistorySharedListRequestSchema.
- * @public
- */
+/** @public */
 export type PasswordHistorySharedListRequestDto = z.infer<
     typeof PasswordHistorySharedListRequestSchema
 >;

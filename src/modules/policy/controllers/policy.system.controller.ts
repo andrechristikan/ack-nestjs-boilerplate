@@ -1,12 +1,14 @@
 import { Doc } from '@common/doc/decorators/doc.decorator';
-import { RequestMongoIdSchema } from '@common/request/validations/request.mongo-id.validation';
-import { Response } from '@common/response/decorators/response.decorator';
-import type { IResponseReturn } from '@common/response/interfaces/response.interface';
+import { DatabaseMongoIdSchema } from '@common/database/validations/database.mongo-id.validation';
+import { ResponsePagination } from '@common/response/decorators/response.decorator';
+import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
 import { ApiKeySystemProtected } from '@modules/api-key/decorators/api-key.decorator';
-import { PolicyListResponseSchema } from '@modules/policy/dtos/response/policy.list.response.dto';
-import type { PolicyListResponseDto } from '@modules/policy/dtos/response/policy.list.response.dto';
-import { PolicyHttpService } from '@modules/policy/services/policy.http.service';
-import { Controller, Get, Param } from '@nestjs/common';
+import { PolicySchema } from '@modules/policy/dtos/policy.dto';
+import type { PolicyDto } from '@modules/policy/dtos/policy.dto';
+import { PolicySystemListRequestSchema } from '@modules/policy/dtos/request/policy.system-list.request.dto';
+import type { PolicySystemListRequestDto } from '@modules/policy/dtos/request/policy.system-list.request.dto';
+import { PolicyGetListCursorBySystemUseCase } from '@modules/policy/use-cases/policy.get-list-cursor-by-system.use-case';
+import { Controller, Get, Param, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 
 @ApiTags('modules.system.role.policy')
@@ -15,16 +17,23 @@ import { ApiTags } from '@nestjs/swagger';
     path: '/role/:roleId/policy',
 })
 export class PolicySystemController {
-    constructor(private readonly policyHttpService: PolicyHttpService) {}
+    constructor(
+        private readonly policyGetListCursorBySystemUseCase: PolicyGetListCursorBySystemUseCase
+    ) {}
 
-    @Doc({ summary: 'get all policies granted by a role' })
-    @Response('policy.listByRole', { schema: PolicyListResponseSchema })
+    @Doc({
+        summary: 'get all policies granted by a role',
+        description: 'orderBy presets: latest (createdAt descending, default).',
+    })
+    @ResponsePagination('policy.listByRole', { schema: PolicySchema })
     @ApiKeySystemProtected()
     @Get('/list')
     async listByRole(
-        @Param('roleId', { schema: RequestMongoIdSchema })
-        roleId: string
-    ): Promise<IResponseReturn<PolicyListResponseDto>> {
-        return this.policyHttpService.listByRole(roleId);
+        @Param('roleId', { schema: DatabaseMongoIdSchema })
+        roleId: string,
+        @Query({ schema: PolicySystemListRequestSchema })
+        query: PolicySystemListRequestDto
+    ): Promise<IResponsePaginationReturn<PolicyDto>> {
+        return this.policyGetListCursorBySystemUseCase.execute(roleId, query);
     }
 }

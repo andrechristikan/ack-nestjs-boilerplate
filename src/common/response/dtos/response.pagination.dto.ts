@@ -3,22 +3,15 @@ import { ResponseSchema } from '@common/response/dtos/response.dto';
 import { ResponsePaginationMetadataSchema } from '@common/response/dtos/response.pagination-metadata.dto';
 import type { ResponsePaginationMetadataDto } from '@common/response/dtos/response.pagination-metadata.dto';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
-import {
-    EnumPaginationOrderDirectionType,
-    EnumPaginationType,
-} from '@common/pagination/enums/pagination.enum';
+import { EnumPaginationType } from '@common/pagination/enums/pagination.enum';
 
-/**
- * Paginated response envelope without `data`. A route documenting a page adds it with
- * `.extend({ data: z.array(item) })`.
- * @public
- */
+/** @public */
 export const ResponsePaginationSchema = ResponseSchema.extend({
     metadata: ResponsePaginationMetadataSchema.meta({
         description: 'Contain metadata about API',
         example: {
             language: EnumMessageLanguage.en,
-            timestamp: 1660190937231,
+            timestamp: '2022-08-10T14:22:17.231+07:00',
             timezone: 'Asia/Jakarta',
             version: '1',
             repoVersion: '1.0.0',
@@ -36,18 +29,15 @@ export const ResponsePaginationSchema = ResponseSchema.extend({
             previousCursor: faker.string.alphanumeric(16),
             hasNext: true,
             hasPrevious: false,
-            orderBy: [`createdAt:${EnumPaginationOrderDirectionType.desc}`],
+            orderBy: 'latest',
             availableSearch: ['name'],
-            availableOrderBy: ['createdAt', 'updatedAt'],
+            availableOrderBy: ['latest', 'name'],
             type: EnumPaginationType.offset,
         },
     }),
 });
 
-/**
- * Paginated response envelope: statusCode, message, pagination metadata, and a `data` array.
- * @public
- */
+/** @public */
 export type ResponsePaginationDto<T> = {
     statusCode: number;
     message: string;

@@ -1,56 +1,62 @@
-# File — upload, CSV import, export, S3 presign
+---
+paths:
+    - 'src/common/file/**'
+    - 'src/common/storage/**'
+    - 'src/common/response/interceptors/response.file.interceptor.ts'
+    - 'src/modules/user/**'
+    - 'src/modules/term-policy/**'
+---
 
-`FileService`, the file pipes, and `AwsS3Service` are the shared kit in `src/common/file/`
-and `src/common/aws/`; a feature never re-implements them. Flow narrative:
-`docs/file-upload.md` — explorer or planner.
+# File: upload, CSV import, export, stored assets
 
-## Upload validation is a pipe, never inline
+`FileService` and `StorageObjectService` are the kit; a feature never re-implements them, and a stored file goes through `StorageObjectService` only, never a disk or a provider client a feature holds. Procedure: `.claude/skills/ack-build/references/add-upload.md`. The bucket is unversioned: a delete or a listing carries no `VersionId` and lists no versions, and old objects a versioned bucket keeps are no finding.
 
-An uploaded file is validated by a `src/common/file/pipes/` pipe, composed on the route — not by an `if` inside the controller or service.
+## Uploads
 
-- **Extension is an allow-list, checked against `EnumFileExtension`** (`file.enum.ts`, grouped `Image` / `Document` / `Audio` / `Video` / `Template`). Never match a raw string; add the extension to the right group enum first.
-- **The declared extension and the bytes must both agree with the allow-list.** `FileExtensionPipe` reads the extension from `originalname`, then sniffs the buffer through `FileService.sniffExtensionFromBuffer`. A sniffed type is accepted when `FileExtensionContract` (`contracts/file.extension.contract.ts`) maps it onto a member of the allow-list. `csv` is the signature-less member: a sniff that returns nothing is accepted for it, and rejected for every other member. `hbs` is not in that table — it is not an upload. Adding an uploadable extension to a group enum means adding its row to that table.
-- **A multi-file upload is validated element by element**, and one rejected file rejects the request.
-- A failed upload throws the typed file exception (`FileRequiredException`, `FileExtensionInvalidException`, …), never a bare `BadRequestException` — same rule as everywhere (`rules/exceptions.md`).
-- Do not read `file.buffer` in a controller. The pipe owns parsing; the controller receives the parsed result.
+- Presign is the only upload path: the browser PUTs straight to the bucket; the API signs and never proxies bytes.
+- The extension allow-list is `EnumFileExtension` (`src/common/file/enums/file.enum.ts`). The shared confirm (Stored assets) checks the stored bytes through `FileService.isContentOfExtension`: a sniffed type passes only when it belongs to the declared extension's own signature list in `FileExtensionContract` (`src/common/file/contracts/file.extension.contract.ts`). `csv` and `hbs` are signature-less: an empty sniff passes for them only, and one with a sniffed binary signature is refused. Adding an uploadable extension adds its row to that contract.
+- No scan job, quarantine state, or scanner service exists, an accepted difference from ASVS 5.4.3: the signature check vouches for an upload, and an upload type it cannot vouch for reopens the choice.
 
-## Transport limits are the framework's, the exceptions are ours
+## CSV import
 
-`FileUploadSingle`, `FileUploadMultiple` and `FileUploadMultipleFields` compose `FileUploadErrorInterceptor` outermost, ahead of the multer interceptor it wraps. It maps every multer and busboy limit failure onto a typed file exception — `FileExceedMaxSizeUploadException` (`413`), `FileExceedMaxFilesException`, `FileFieldUnexpectedException`, `FileMultipartInvalidException` — so a client reads the same envelope, status code and i18n message as it does for any other file error.
+1. The admin presigns a CSV key on the private disk and uploads the file.
+2. The import route takes the key. The request reads the file once and checks key ownership, real size, content, parsing (`FileService.readCsv`), row cap, and row schema before the transaction opens.
+3. One transaction holds the import job and the delete row of the CSV.
 
-**OpenAPI for multipart lives on these decorators.** Each emits `ApiConsumes('multipart/form-data')`, a binary `ApiBody` built from the declared field name(s), and the upload error kit. There is no separate request-doc decorator for uploads (`rules/http.md`).
+Every row is validated against a request schema (`dto.md`), and every failure is collected into one `FileImportException` carrying `{ row, errors }[]`, never the first alone; it answers 422 through `AppValidationImportFilter` (`filter.md`). `file.maxDataImport` is the row cap, overridden per module (`user.maxDataImport`); exceeding it throws `FileExceedMaxDataImportException`.
 
-- The mapping matches the message strings Nest already put on the `HttpException` (`multerExceptions` / `busboyExceptions` from `@nestjs/platform-express`). It does not invent a second message catalog. The client message is the typed exception's own path (`file.error.exceedMaxSizeUpload`, …). `transformException` appends ` - <field>` to several of those framework messages, so the match is the segment before the first ` - `.
-- `FileSizeInBytes` is the default per-file cap; `FileMaxMultiple` is the default file count for `FileUploadMultiple`. `FileUploadMultipleFields` takes its counts from the fields it declares.
-- `FileUploadMultipleFields` derives its global `files` limit from the sum of the declared per-field `maxFiles`, so the global limit admits exactly what the per-field caps allow.
+## CSV and PDF export
 
-## CSV import — the two-pipe chain
+`file.maxDataExport` is the row cap, overridden per module (`user.maxDataExport`).
 
-A CSV import endpoint composes two pipes in order, and the order is the contract:
+- An export a job produces writes its file to the private disk under `<storage.temporaryPath>/exports/`, in a folder named by the module's plural kebab-case noun as its other storage paths use it (`exports/users/`, `user.export.pathPattern`). The deployment's lifecycle rule deletes everything under `<storage.temporaryPath>/`; no code sets that rule, and no delete job runs per file.
+- The download link is valid for `user.export.signedDownloadExpiresInMs` and downloads as `user.export.filename`. It is encrypted in the notification payload (`effects.md`, Payloads) and sent by email only: never a short-lived link, and no status route serves it.
+- The request counts and throws `FileExceedMaxDataExportException` above the module's cap (`UserImportService.assertExportByAdminWithinCap`); the job reads at the cap and throws nothing (`UserImportService.exportByAdmin`).
+- A file a request answers carries `@ResponseFile({ maxDataExportConfigKey })`, which applies the mixin `ResponseFileInterceptor` (`src/common/response/interceptors/response.file.interceptor.ts`). A CSV whose `FileService.readCsv` row count exceeds the cap throws `FileExceedMaxDataExportException`, and a PDF counts no rows. `file.maxSizeExportInBytes` is checked next, `FileExceedMaxSizeExportException` on the finished buffer. `Content-Disposition` is built through `FileService.sanitizeFilename` (`src/common/file/services/file.service.ts`) and `encodeURIComponent`, never interpolated.
 
-1. **`FileCsvParsePipe<T>`** — validates the upload is a non-empty `.csv` and parses the UTF-8 buffer into raw rows via `FileService.readCsv`.
-2. **`FileCsvValidationPipe(schema)`** — validates every parsed row against a zod schema, collecting per-row failures into a `FileImportException` carrying `{ row, errors }[]`.
+## Stored assets
 
-- **Row errors are collected, never fail-fast.** `FileCsvValidationPipe` validates every row and reports all failures at once — do not rewrite it to throw on the first bad row.
-- **`file.maxDataImport` (config) is the row cap**, overridden per module through `maxDataImportConfigKey` (`user.maxDataImport`). Exceeding it throws `FileExceedMaxDataImportException`. An unbounded import loads an attacker-controlled row count into memory — the cap is a limit, not a suggestion.
-- `FileImportException` is `@Catch`-ed by `app.validation-import.filter.ts` (first in the filter chain, `rules/exceptions.md`). It maps to `422` with row-scoped errors and reports **no Sentry** — a bad upload is a client error. Do not route import errors anywhere else.
-- The import shape is a normal request schema (`rules/validation.md`), and the pipe is handed that schema; an unknown column is rejected the same way an unknown body key is.
+- A stored file is its `disk`, `key`, `contentType`, `size`, and `etag`. Its URL is built on read; no URL or signed link is stored.
+- `EnumStorageDisk` (`public` / `private`) is a required argument wherever a kit method reaches a bucket; when in doubt, `private`.
+- Each upload, import, and export flow holds its own key pattern and link lifetime, and an upload or import its size cap, in its module's config (`user.photoScopePrefixPattern`, `user.photoMaxSizeInBytes`, `user.photoSignedUploadExpiresInMs`); the kit holds no default lifetime, and the caller passes one on every signature.
+- A signature is a credential (`security.md`): one a request returns travels in the response and nowhere else, with a short expiry.
+- A signed upload locks the content type and the exact length: the client sends the returned headers unchanged.
+- A link's lifetime on the wire is `expiresInMs`, never the library's `expiresAt`.
+- Photo, term-policy content, and CSV import share one confirm, `StorageObjectService.confirm`, each passing its own size cap and mapping a refusal to its own exceptions.
+- The service that saves a key reads the object's real size and content through that confirm before any business write, never a size the request states; a confirm body carries no `size` field.
+- An object refused for its size or its content, public or private, gets its delete row (Deletes), then the module's refusal throws (`UserProfileService.checkPhotoProfile`, then `deleteRejectedPhotoInTx` in `UserUpdatePhotoProfileUseCase`).
+- A confirm of several objects (`TermPolicyService.prepareCreateByAdmin` in `TermPolicyCreateByAdminUseCase`) reads every object before it throws, and deletes the refused objects only.
 
-## CSV and PDF export — capped, then streamed
+## Deletes
 
-A controller returning `IResponseFileReturn` hands `ResponseFileInterceptor` a finished buffer; the interceptor caps it, sets the download headers, and wraps it in a `StreamableFile`.
+A stored-object delete is a side effect: an outbox row of the module owning the object, added in the database write's transaction, or in one holding the add alone when no write happens (an object refused after its key check) (`effects.md`, Writing). A `missing` verdict adds no delete row: no object exists.
 
-- **The row cap belongs to the domain that produces the rows.** `file.maxDataExport`, overridden per module the way the import cap is (`user.maxDataExport`). The query asks for `cap + 1` rows and the domain throws `FileExceedMaxDataExportException` when it gets them, before a single row is formatted.
-- **`file.maxSizeExportInBytes` is the backstop.** `ResponseFileInterceptor` measures the finished buffer and throws `FileExceedMaxSizeExportException`. It runs once the buffer exists, so it stops the send rather than the allocation — the row cap is what keeps memory bounded, and this covers the branches that have no row to count.
-- **`Content-Disposition` is built, never interpolated.** The filename passes through `FileService.sanitizeFilename` for the quoted `filename=` and through `encodeURIComponent` for `filename*=UTF-8''`. A filename that reaches the header raw is a header-injection defect, not a formatting detail.
-- The headers are handed to `StreamableFile` as `{ type, disposition, length }`; `ResponseMetadataService.setHeaders` adds the `x-*` metadata alongside them.
+- Deleted this way: a replaced or deleted term-policy content object, a user's profile photo once a new one replaces it or the user removes it, and the import CSV (`deleteImport`) once its import job is queued, or when the import is refused after the key check: size, content, parsing, row cap, row schema, or an email or username it cannot take. A key outside the admin's own import prefix is refused with no delete row.
+- Saving a profile photo key outside the user's own prefix (`user.photoScopePrefixPattern`) is rejected with 400 (`UserPhotoKeyInvalidException`); the replace, the removal, and the self-deletion add a photo delete only for a key `UserProfileService.isPhotoProfileKeyOwned` (`src/modules/user/services/user.profile.service.ts`) accepts.
+- Removing a profile photo the user does not have answers 200 and writes nothing.
 
-## S3 presign — the client uploads, the API only signs
+## Endpoints and buckets
 
-A presigned upload means the browser PUTs straight to S3; the API issues a short-lived signature and never proxies the bytes.
-
-- The presign request DTO (`AwsS3PresignRequestDto` / `AwsS3PresignPartRequestDto`) validates **`key`** and **`size`** (and `partNumber` / `uploadId` for multipart) — a presign is a signed grant, so its inputs are validated like any other wire input, never trusted raw.
-- **`EnumAwsS3Accessibility` (`public` / `private`) is a required argument wherever an `AwsS3Service` method reaches a bucket.** A `public` object is world-readable by URL forever, so each call states the accessibility it means and the compiler refuses one that leaves it out; `copyItem` and `copyItems` name `accessFrom` and `accessTo` because they touch two. Where the right value is not obvious from the call, it is `private`.
-- **A presign signature is a credential** (`rules/security.md`): it must not land in a log line, in activity metadata, or on `request.<field>`. Return it in the response and nowhere else.
-- Expiry is bounded and short. Do not widen a presign TTL to "make testing easier".
-- S3 access goes through `AwsS3Service` (the one client, health-checked and config-driven), never a hand-built `S3Client` in a feature module — same single-connection discipline as the database and Redis.
+- `STORAGE_ENDPOINT` and `AWS_SES_ENDPOINT` (`src/app/dtos/app.env.dto.ts`) point the clients elsewhere. A set `STORAGE_ENDPOINT` means path-style addressing, with no key of its own.
+- A public URL comes from `STORAGE_PUBLIC_BASE_URL`.
+- Bucket policy, CORS, encryption, and lifecycle are the deployment's: no code sets them.

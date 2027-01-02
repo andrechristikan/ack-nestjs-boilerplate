@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { faker } from '@faker-js/faker';
 import { DatabaseResponseSchema } from '@common/database/dtos/response/database.response.dto';
-import { EnumAwsS3Accessibility } from '@common/aws/enums/aws.enum';
 import {
     EnumDeviceNotificationProvider,
     EnumDevicePlatform,
@@ -9,16 +8,13 @@ import {
 import { DeviceResponseSchema } from '@modules/device/dtos/response/device.response.dto';
 import { UserRefResponseSchema } from '@modules/user/dtos/response/user.ref.response.dto';
 
-/**
- * Base device-ownership shape: the row binding a device to the user who owns it.
- * @public
- */
+/** @public */
 export const DeviceOwnershipResponseSchema = DatabaseResponseSchema.omit({
     deletedAt: true,
     deletedBy: true,
 }).extend({
     deviceId: z.string().meta({
-        description: 'Device ownership ID',
+        description: 'Device ID',
         example: faker.database.mongodbObjectId(),
     }),
     device: DeviceResponseSchema.meta({
@@ -32,9 +28,15 @@ export const DeviceOwnershipResponseSchema = DatabaseResponseSchema.omit({
             name: faker.commerce.productName(),
             platform: EnumDevicePlatform.android,
             lastActiveAt: faker.date.recent(),
-            notificationProvider: EnumDeviceNotificationProvider.fcm,
         },
     }),
+    notificationProvider: z
+        .enum(EnumDeviceNotificationProvider)
+        .nullable()
+        .meta({
+            description: 'Notification provider of the ownership token',
+            example: EnumDeviceNotificationProvider.fcm,
+        }),
     userId: z.string().meta({
         description: 'User ID who owns the device',
         example: faker.database.mongodbObjectId(),
@@ -64,14 +66,10 @@ export const DeviceOwnershipResponseSchema = DatabaseResponseSchema.omit({
             name: faker.person.fullName(),
             username: faker.internet.username().toLowerCase(),
             photo: {
-                bucket: faker.string.alpha({ length: 10, casing: 'upper' }),
                 key: faker.system.filePath(),
-                cdnUrl: `${faker.internet.url()}/${faker.system.filePath()}`,
-                completedUrl: `${faker.internet.url()}/${faker.system.filePath()}`,
-                mime: 'image/jpeg',
-                extension: 'jpg',
-                access: EnumAwsS3Accessibility.public,
-                size: 1024,
+                contentType: 'image/jpeg',
+                size: 48213,
+                url: `${faker.internet.url()}/${faker.system.filePath()}`,
             },
         },
     }),
@@ -85,10 +83,7 @@ export const DeviceOwnershipResponseSchema = DatabaseResponseSchema.omit({
     }),
 });
 
-/**
- * Device ownership of a user with its device.
- * @public
- */
+/** @public */
 export type DeviceOwnershipResponseDto = z.infer<
     typeof DeviceOwnershipResponseSchema
 >;

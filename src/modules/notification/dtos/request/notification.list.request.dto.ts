@@ -1,28 +1,21 @@
 import { z } from 'zod';
-import { EnumPaginationOrderDirectionType } from '@common/pagination/enums/pagination.enum';
 import { PaginationCursorQuerySchema } from '@common/pagination/dtos/pagination.cursor-query.dto';
-import { NotificationDefaultAvailableOrderBy } from '@modules/notification/constants/notification.list.constant';
+import { EnumNotificationOrderBy } from '@modules/notification/enums/notification.enum';
 
-/**
- * Notification List Request schema for paginated list query.
- * @public
- */
-export const NotificationListRequestSchema = PaginationCursorQuerySchema.extend(
-    {
-        orderBy: z
-            .union([z.string(), z.array(z.string())])
-            .optional()
-            .meta({
-                description: `Order by field in \`field:direction\` format (e.g. \`createdAt:desc\`). Available fields: ${NotificationDefaultAvailableOrderBy.join(', ')}. Available directions: ${Object.values(EnumPaginationOrderDirectionType).join(', ')}. Repeat the parameter to sort by multiple fields.`,
-                example: `${NotificationDefaultAvailableOrderBy[0]}:${EnumPaginationOrderDirectionType.desc}`,
-            }),
-    }
-);
+/** @public */
+export const NotificationListRequestSchema = PaginationCursorQuerySchema.omit({
+    search: true,
+}).extend({
+    orderBy: z
+        .union([z.enum(EnumNotificationOrderBy), z.literal('')])
+        .optional()
+        .meta({
+            description: `Sort preset name. Available presets: ${Object.values(EnumNotificationOrderBy).join(', ')}. An empty or absent value uses \`${EnumNotificationOrderBy.latest}\`.`,
+            example: EnumNotificationOrderBy.latest,
+        }),
+});
 
-/**
- * Inferred DTO for NotificationListRequestSchema.
- * @public
- */
+/** @public */
 export type NotificationListRequestDto = z.infer<
     typeof NotificationListRequestSchema
 >;

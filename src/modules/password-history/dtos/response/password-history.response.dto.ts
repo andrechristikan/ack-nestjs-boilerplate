@@ -1,14 +1,10 @@
 import { z } from 'zod';
 import { faker } from '@faker-js/faker';
-import { EnumAwsS3Accessibility } from '@common/aws/enums/aws.enum';
 import { DatabaseResponseSchema } from '@common/database/dtos/response/database.response.dto';
 import { EnumPasswordHistoryType } from '@generated/prisma-client/client';
 import { UserRefResponseSchema } from '@modules/user/dtos/response/user.ref.response.dto';
 
-/**
- * Base password-history shape: one recorded password of a user, without the stored hash.
- * @public
- */
+/** @public */
 export const PasswordHistoryResponseSchema = DatabaseResponseSchema.omit({
     updatedAt: true,
     updatedBy: true,
@@ -32,14 +28,10 @@ export const PasswordHistoryResponseSchema = DatabaseResponseSchema.omit({
             name: faker.person.fullName(),
             username: faker.internet.username().toLowerCase(),
             photo: {
-                bucket: faker.string.alpha({ length: 10, casing: 'upper' }),
                 key: faker.system.filePath(),
-                cdnUrl: `${faker.internet.url()}/${faker.system.filePath()}`,
-                completedUrl: `${faker.internet.url()}/${faker.system.filePath()}`,
-                mime: 'image/jpeg',
-                extension: 'jpg',
-                access: EnumAwsS3Accessibility.public,
-                size: 1024,
+                contentType: 'image/jpeg',
+                size: 48213,
+                url: `${faker.internet.url()}/${faker.system.filePath()}`,
             },
         },
     }),
@@ -53,10 +45,7 @@ export const PasswordHistoryResponseSchema = DatabaseResponseSchema.omit({
     }),
 });
 
-/**
- * Recorded password of a user without the stored hash.
- * @public
- */
+/** @public */
 export type PasswordHistoryResponseDto = z.infer<
     typeof PasswordHistoryResponseSchema
 >;

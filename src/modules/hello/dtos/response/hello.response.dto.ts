@@ -2,35 +2,26 @@ import { z } from 'zod';
 import { EnumAppEnvironment } from '@app/enums/app.enum';
 import { EnumMessageLanguage } from '@common/message/enums/message.enum';
 
-/**
- * Response shape of the public hello endpoint.
- * @public
- */
+/** @public */
 export const HelloResponseSchema = z.object({
     date: z
         .object({
             iso: z.string().meta({
-                description: 'Current server date as an ISO-8601 string',
-                example: '2022-08-10T07:22:17.231Z',
-            }),
-            timestamp: z.number().meta({
-                description:
-                    'Current server date as a Unix timestamp in milliseconds',
-                example: 1660190937231,
+                description: 'Current application date as an ISO-8601 string',
+                example: '2022-08-10T14:22:17.231+07:00',
             }),
         })
         .meta({
-            description: 'Current server date in several representations',
+            description: 'Current application date in several representations',
             example: {
-                iso: '2022-08-10T07:22:17.231Z',
-                timestamp: 1660190937231,
+                iso: '2022-08-10T14:22:17.231+07:00',
             },
         }),
     app: z
         .object({
             name: z.string().meta({
                 description: 'Application name',
-                example: 'Ack NestJS Boilerplate',
+                example: 'ACK NestJs Boilerplate',
             }),
             env: z.enum(EnumAppEnvironment).meta({
                 description: 'Runtime environment of the application',
@@ -38,15 +29,15 @@ export const HelloResponseSchema = z.object({
             }),
             timezone: z.string().meta({
                 description: 'Timezone the application clock uses',
-                example: 'UTC',
+                example: 'Asia/Jakarta',
             }),
         })
         .meta({
             description: 'Application identity and environment',
             example: {
-                name: 'Ack NestJS Boilerplate',
+                name: 'ACK NestJs Boilerplate',
                 env: EnumAppEnvironment.development,
-                timezone: 'UTC',
+                timezone: 'Asia/Jakarta',
             },
         }),
     message: z
@@ -69,8 +60,5 @@ export const HelloResponseSchema = z.object({
         }),
 });
 
-/**
- * Public hello payload: app identity, language and server time.
- * @public
- */
+/** @public */
 export type HelloResponseDto = z.infer<typeof HelloResponseSchema>;

@@ -1,21 +1,30 @@
 import { z } from 'zod';
 import { HealthIndicatorResultPartialSchema } from '@modules/health/dtos/health.indicator-result-partial.dto';
 import { HealthIndicatorResultSchema } from '@modules/health/dtos/health.indicator-result.dto';
-import { EnumHealthStatus } from '@modules/health/enums/health.enum';
+import {
+    EnumHealthIndicatorStatus,
+    EnumHealthStatus,
+} from '@modules/health/enums/health.enum';
 
-/**
- * Field list every health check response carries, per route descriptions and examples.
- * @public
- */
+/** @public */
 export const HealthResponseSchema = z.object({
-    status: z.enum(EnumHealthStatus),
-    info: HealthIndicatorResultPartialSchema.optional(),
-    error: HealthIndicatorResultPartialSchema.optional(),
-    details: HealthIndicatorResultSchema,
+    status: z.enum(EnumHealthStatus).meta({
+        description: 'Overall health status of the checked indicators',
+        examples: Object.values(EnumHealthStatus),
+    }),
+    info: HealthIndicatorResultPartialSchema.optional().meta({
+        description: 'Indicators that reported up or degraded',
+        example: { database: { status: EnumHealthIndicatorStatus.up } },
+    }),
+    error: HealthIndicatorResultPartialSchema.optional().meta({
+        description: 'Indicators that reported down',
+        example: { database: { status: EnumHealthIndicatorStatus.down } },
+    }),
+    details: HealthIndicatorResultSchema.meta({
+        description: 'Combined indicator results for this check',
+        example: { database: { status: EnumHealthIndicatorStatus.up } },
+    }),
 });
 
-/**
- * Fields every health check result carries.
- * @public
- */
+/** @public */
 export type HealthResponseDto = z.infer<typeof HealthResponseSchema>;

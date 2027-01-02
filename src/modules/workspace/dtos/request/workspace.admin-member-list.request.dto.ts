@@ -1,27 +1,20 @@
 import { z } from 'zod';
-import { EnumPaginationOrderDirectionType } from '@common/pagination/enums/pagination.enum';
 import { PaginationOffsetQuerySchema } from '@common/pagination/dtos/pagination.offset-query.dto';
-import { WorkspaceMemberDefaultAvailableOrderBy } from '@modules/workspace/constants/workspace.list.constant';
+import { EnumWorkspaceMemberOrderBy } from '@modules/workspace/enums/workspace.enum';
 
-/**
- * Workspace Admin Member List Request schema for paginated list query.
- * @public
- */
+/** @public */
 export const WorkspaceAdminMemberListRequestSchema =
-    PaginationOffsetQuerySchema.extend({
+    PaginationOffsetQuerySchema.omit({ search: true }).extend({
         orderBy: z
-            .union([z.string(), z.array(z.string())])
+            .union([z.enum(EnumWorkspaceMemberOrderBy), z.literal('')])
             .optional()
             .meta({
-                description: `Order by field in \`field:direction\` format (e.g. \`createdAt:desc\`). Available fields: ${WorkspaceMemberDefaultAvailableOrderBy.join(', ')}. Available directions: ${Object.values(EnumPaginationOrderDirectionType).join(', ')}. Repeat the parameter to sort by multiple fields.`,
-                example: `${WorkspaceMemberDefaultAvailableOrderBy[0]}:${EnumPaginationOrderDirectionType.desc}`,
+                description: `Sort preset name. Available presets: ${Object.values(EnumWorkspaceMemberOrderBy).join(', ')}. An empty or absent value uses \`${EnumWorkspaceMemberOrderBy.latest}\`.`,
+                example: EnumWorkspaceMemberOrderBy.latest,
             }),
     });
 
-/**
- * Inferred DTO for WorkspaceAdminMemberListRequestSchema.
- * @public
- */
+/** @public */
 export type WorkspaceAdminMemberListRequestDto = z.infer<
     typeof WorkspaceAdminMemberListRequestSchema
 >;

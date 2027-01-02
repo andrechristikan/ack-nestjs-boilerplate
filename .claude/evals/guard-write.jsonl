@@ -1,0 +1,61 @@
+{"expected":"pass","agent":"","file_path":"src/modules/auth/keys/a.ts","content":"x"}
+{"expected":"pass","agent":"","file_path":"src/modules/report/generated/a.ts","content":"x"}
+{"expected":"pass","agent":"","file_path":"docs/guides/generated/a.md","content":"x"}
+{"expected":"pass","agent":"","file_path":"docs/.env.sample.md","content":"x"}
+{"expected":"pass","agent":"","file_path":"test/unit/a.spec.ts","content":"expect(text).toBe('test.skip(1)')"}
+{"expected":"pass","agent":"","file_path":"src/common/x.ts","content":"const message = 'no eslint-disable here'"}
+{"expected":"pass","agent":"","file_path":".env.example","content":"x"}
+{"expected":"deny","agent":"","file_path":".env","content":"x"}
+{"expected":"deny","agent":"","file_path":".env.docker","content":"x"}
+{"expected":"deny","agent":"","file_path":"keys/a.pem","content":"x"}
+{"expected":"deny","agent":"","file_path":"src/generated/a.ts","content":"x"}
+{"expected":"deny","agent":"","file_path":"generated/swagger.json","content":"x"}
+{"expected":"deny","agent":"","file_path":".claude/skills/ponytail/SKILL.md","content":"x"}
+{"expected":"deny","agent":"","file_path":"test/unit/a.spec.ts","content":"describe.skip('x', () => {})"}
+{"expected":"deny","agent":"","file_path":"src/common/x.ts","content":"// eslint-disable-next-line"}
+{"expected":"deny","agent":"","file_path":"AGENTS.md","content":"x"}
+{"expected":"deny","agent":"","file_path":"/repo/.env","content":"x"}
+{"expected":"deny","agent":"","file_path":"/repo/.claude/worktrees/a/.env","content":"x"}
+{"expected":"deny","agent":"","file_path":".claude/worktrees/a/keys/a.pem","content":"x"}
+{"expected":"deny","agent":"","file_path":".claude/worktrees/a/src/generated/a.ts","content":"x"}
+{"expected":"pass","agent":"","file_path":".claude/worktrees/a/src/modules/auth/keys/a.ts","content":"x"}
+{"expected":"deny","agent":"","file_path":".claude/worktrees/a/src/a.ts","content":"/* eslint-disable */"}
+{"expected":"deny","agent":"","file_path":".claude/worktrees/a/test/unit/a.spec.ts","content":"it.only('x', () => {})"}
+{"expected":"deny","agent":"coder","file_path":".claude/worktrees/a/AGENTS.md","content":"x"}
+{"expected":"deny","agent":"harness","file_path":".claude/worktrees/a/.claude/skills/ponytail/SKILL.md","content":"x"}
+{"expected":"pass","agent":"","file_path":"generated/report-src-sweep.md","content":"x"}
+{"expected":"pass","agent":"","file_path":"src/a.ts","content":"x"}
+{"expected":"deny","agent":"","file_path":"src/a.ts","content":"const a = 1; /* eslint-disable-line */"}
+{"expected":"deny","agent":"","file_path":"src/a.ts","content":"/**\n * eslint-disable no-console\n */"}
+{"expected":"deny","agent":"","file_path":"test/unit/a.html","content":"<!-- eslint-disable -->"}
+{"expected":"deny","agent":"","file_path":"test/unit/a.spec.ts","content":"describe('x', () => {\n    it.only('y', () => {});\n});"}
+{"expected":"deny","agent":"","file_path":"test/unit/a.spec.ts","content":"describe('x', () => { test.skip.each([1])('y', () => {}); });"}
+{"expected":"pass","agent":"","file_path":"test/unit/a.spec.ts","content":"describe('x', () => {\n    it('y', () => {});\n});"}
+{"expected":"pass","agent":"harness","file_path":"AGENTS.md","content":"x"}
+{"expected":"deny","agent":"harness","file_path":".claude/skills/ponytail/SKILL.md","content":"x"}
+{"expected":"pass","agent":"harness","file_path":".claude/skills/ack-doc/SKILL.md","content":"x"}
+{"expected":"deny","agent":"coder","file_path":"docs/adr/0001-a.md","content":"x"}
+{"expected":"deny","agent":"writer","file_path":".claude/references/domain.md","content":"x"}
+{"expected":"deny","agent":"writer","file_path":".github/CODEOWNERS","content":"x"}
+{"expected":"pass","agent":"writer","file_path":"docs/reference/ai-harness.md","content":"x"}
+{"expected":"deny","agent":"coder","file_path":"docs/reference/ai-harness.md","content":"x"}
+{"expected":"pass","agent":"writer","file_path":"docs/reference/queue.md","content":"x"}
+{"expected":"pass","agent":"researcher","file_path":".scratch/a/sources-b.md","content":"x"}
+{"expected":"pass","agent":"researcher","file_path":".scratch/research/b.md","content":"x"}
+{"expected":"deny","agent":"researcher","file_path":".scratch/a/plan.md","content":"x"}
+{"expected":"deny","agent":"researcher","file_path":"src/a.ts","content":"x"}
+{"expected":"pass","agent":"","file_path":"src/common/x.ts","content":"const t = '// eslint-disable';"}
+{"expected":"pass","agent":"","file_path":"src/common/x.ts","content":"const t = `/* eslint-disable */`;"}
+{"expected":"deny","agent":"","file_path":"src/common/x.ts","content":"const t = 'a'; // eslint-disable-line"}
+{"expected":"deny","agent":"","file_path":"src/a.ts","new_string":"// eslint-disable-next-line"}
+{"expected":"deny","agent":"","file_path":"test/unit/a.spec.ts","edits":[{"new_string":"it.only('x', () => {})"}]}
+{"expected":"deny","agent":"","notebook_path":"/repo/.env"}
+{"expected":"deny","agent":"","file_path":".claude/rules/dto.md","content":"x"}
+{"expected":"deny","agent":"","file_path":".github/copilot-instructions.md","content":"x"}
+{"expected":"pass","agent":"harness","file_path":"docs/reference/ai-harness.md","content":"x"}
+{"expected":"deny","agent":"harness","file_path":".claude/skills/licenses/a.txt","content":"x"}
+{"expected":"deny","agent":"harness","file_path":".claude/skills/ack-doc/../tdd/SKILL.md","content":"x"}
+{"expected":"deny","agent":"researcher","file_path":".scratch/a/sources-/../../../src/a.md","content":"x"}
+{"expected":"pass","agent":"researcher","content":"x"}
+{"expected":"deny","agent":"","file_path":".mcp.json","content":"x"}
+{"expected":"pass","agent":"harness","file_path":".mcp.json","content":"x"}

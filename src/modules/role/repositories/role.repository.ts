@@ -1,4 +1,8 @@
+import { DatabaseRepositoryBase } from '@common/database/bases/database.repository.base';
+import { RoleDatabaseErrorContract } from '@modules/role/contracts/role.database-error.contract';
+import type { IDatabaseTransactionClient } from '@common/database/interfaces/database.client.interface';
 import { DatabaseService } from '@common/database/services/database.service';
+import { DatabaseUtil } from '@common/database/utils/database.util';
 import type {
     IPaginationIn,
     IPaginationQueryCursorParams,
@@ -6,62 +10,64 @@ import type {
 } from '@common/pagination/interfaces/pagination.interface';
 import { PaginationService } from '@common/pagination/services/pagination.service';
 import type { IResponsePaginationReturn } from '@common/response/interfaces/response.interface';
+import {
+    RoleSelect,
+    RoleWithPoliciesInclude,
+    RoleWithPolicyCountInclude,
+    RoleWithUserIdInclude,
+} from '@modules/role/constants/role.constant';
 import type {
     IRole,
     IRoleCreate,
+    IRoleDeletable,
     IRoleUpdate,
     IRoleWithPolicies,
     IRoleWithPolicyCount,
 } from '@modules/role/interfaces/role.interface';
 import type { IRoleRepository } from '@modules/role/interfaces/role.repository.interface';
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@generated/prisma-client/client';
-import type { Role } from '@generated/prisma-client/client';
+import { EnumRoleType } from '@generated/prisma-client/client';
 
 @Injectable()
-export class RoleRepository implements IRoleRepository {
+export class RoleRepository
+    extends DatabaseRepositoryBase
+    implements IRoleRepository
+{
+    protected override readonly errorContract = RoleDatabaseErrorContract;
+
     constructor(
         private readonly databaseService: DatabaseService,
-        private readonly paginationService: PaginationService
-    ) {}
+        private readonly paginationService: PaginationService,
+        protected override readonly databaseUtil: DatabaseUtil
+    ) {
+        super();
+    }
 
     async findWithPaginationOffsetByAdmin(
-        {
-            where,
-            ...params
-        }: IPaginationQueryOffsetParams<Prisma.RoleWhereInput>,
-        type?: Record<string, IPaginationIn>
+        { where, ...params }: IPaginationQueryOffsetParams,
+        type: Record<string, IPaginationIn> | null
     ): Promise<IResponsePaginationReturn<IRoleWithPolicyCount>> {
-        return this.paginationService.offset<
-            IRoleWithPolicyCount,
-            Prisma.RoleWhereInput
-        >(this.databaseService.client.role, {
+        return this.paginationService.offset(this.databaseService.client.role, {
             ...params,
             where: {
                 ...where,
                 ...type,
             },
-            include: { _count: { select: { policies: true } } },
+            include: RoleWithPolicyCountInclude,
         });
     }
 
     async findWithPaginationCursorBySystem(
-        {
-            where,
-            ...params
-        }: IPaginationQueryCursorParams<Prisma.RoleWhereInput>,
-        type?: Record<string, IPaginationIn>
+        { where, ...params }: IPaginationQueryCursorParams,
+        type: Record<string, IPaginationIn> | null
     ): Promise<IResponsePaginationReturn<IRoleWithPolicyCount>> {
-        return this.paginationService.cursor<
-            IRoleWithPolicyCount,
-            Prisma.RoleWhereInput
-        >(this.databaseService.client.role, {
+        return this.paginationService.cursor(this.databaseService.client.role, {
             ...params,
             where: {
                 ...where,
                 ...type,
             },
-            include: { _count: { select: { policies: true } } },
+            include: RoleWithPolicyCountInclude,
         });
     }
 
@@ -70,76 +76,86 @@ export class RoleRepository implements IRoleRepository {
     ): Promise<IRoleWithPolicies | null> {
         return this.databaseService.client.role.findUnique({
             where: { id },
-            include: { policies: true },
+            include: RoleWithPoliciesInclude,
         });
     }
 
     async findOneById(id: string): Promise<IRole | null> {
         return this.databaseService.client.role.findUnique({
             where: { id },
-            select: { id: true, type: true, name: true },
+            select: RoleSelect,
+        });
+    }
+
+    async findOneDeletableById(id: string): Promise<IRoleDeletable | null> {
+        return this.databaseService.client.role.findUnique({
+            where: { id },
+            include: RoleWithUserIdInclude,
         });
     }
 
     async findOneByName(name: string): Promise<IRole | null> {
         return this.databaseService.client.role.findFirst({
             where: { name },
-            select: { id: true, type: true, name: true },
+            select: RoleSelect,
         });
     }
 
-    async existsById(id: string): Promise<boolean> {
-        const count = await this.databaseService.client.role.count({
+    async findOneWithPolicyCountById(
+        id: string
+    ): Promise<IRoleWithPolicyCount | null> {
+        return this.databaseService.client.role.findUnique({
             where: { id },
+            include: RoleWithPolicyCountInclude,
         });
-
-        return count > 0;
     }
 
-    async existsByName(name: string): Promise<boolean> {
-        const count = await this.databaseService.client.role.count({
-            where: { name },
-        });
-
-        return count > 0;
-    }
-
-    async isUsedById(id: string): Promise<boolean> {
-        const count = await this.databaseService.client.role.count({
-            where: {
-                users: {
-                    some: {
-                        roleId: id,
-                    },
-                },
-            },
-        });
-
-        return count > 0;
-    }
-
-    async create(
+    async createInTx(
+        tx: IDatabaseTransactionClient,
         roleId: string,
         data: IRoleCreate
     ): Promise<IRoleWithPolicies> {
-        return this.databaseService.client.role.create({
-            data: {
-                ...data,
-                id: roleId,
-            },
-            include: { policies: true },
-        });
+        try {
+            return await tx.role.create({
+                data: {
+                    ...data,
+                    id: roleId,
+                },
+                include: RoleWithPoliciesInclude,
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
-    async update(id: string, data: IRoleUpdate): Promise<IRoleWithPolicies> {
-        return this.databaseService.client.role.update({
-            where: { id },
-            data,
-            include: { policies: true },
-        });
+    async updateInTx(
+        tx: IDatabaseTransactionClient,
+        id: string,
+        expectedType: EnumRoleType,
+        { description, type }: IRoleUpdate
+    ): Promise<IRoleWithPolicies> {
+        try {
+            return await tx.role.update({
+                where: { id, type: expectedType },
+                data: { description, type },
+                include: RoleWithPoliciesInclude,
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 
-    async delete(id: string): Promise<Role> {
-        return this.databaseService.client.role.delete({ where: { id } });
+    async deleteUnusedInTx(
+        tx: IDatabaseTransactionClient,
+        id: string
+    ): Promise<IRole> {
+        try {
+            return await tx.role.delete({
+                where: { id, isImmutable: false, users: { none: {} } },
+                select: RoleSelect,
+            });
+        } catch (error: unknown) {
+            throw this.toException(error);
+        }
     }
 }

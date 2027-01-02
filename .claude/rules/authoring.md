@@ -1,182 +1,102 @@
-# Authoring — where a sentence lives
+---
+paths:
+    - 'docs/**'
+    - '.claude/**'
+    - '.github/**'
+    - 'AGENTS.md'
+    - 'README.md'
+    - 'SECURITY.md'
+    - 'CONTRIBUTING.md'
+    - 'CODE_OF_CONDUCT.md'
+    - 'LICENSE.md'
+    - '.scratch/pr/**'
+---
 
-The tree-by-tree placement map is in `.claude/agents/harness-writer.md` → "Where a
-sentence lives". What follows here is the rationale and mechanics for writing INSIDE those trees
-correctly, not the placement decision itself.
+# Authoring
 
-## The asymmetry (HARD)
+## Where a sentence lives
 
-**A rule MAY carry the minimum rationale needed to apply it correctly. A document MUST NOT
-carry an obligation.**
+- what code must or must not do: `.claude/rules/`
+- an agent's role, scope, tools, limits, or working habits: `.claude/agents/`
+- the ordered steps of one job: `.claude/skills/`
+- project facts every tool needs (stack, layout, commands, gates): `AGENTS.md`
+- Claude-only orientation (skills, agents, gotchas, etiquette): `.claude/CLAUDE.md`
+- what Copilot needs beyond `AGENTS.md`: `.github/copilot-instructions.md`
+- a reference several skills cite: `.claude/references/`
+- a deterministic block or check: a hook in `.claude/settings.json`
+- how a feature works, for people: `docs/**/*.md`
+- how the AI harness works, for people: `docs/*/ai-harness.md`
+- a recorded choice and its reasons: `docs/adr/`
 
-This is deliberate and not symmetric. Rationale inside a rule prevents cargo-cult use: `rules/security.md` requires session invalidation after a password or role
-change, and the reason — an open session still holds the old privilege — must travel with
-the rule or it gets applied as a style preference. An obligation inside a document carries
-nothing: the model does not read `docs/` by default, and a human reading it is not writing
-code at that moment.
+A sentence that seems to belong in two files is two sentences. A rule may carry the one clause of rationale needed to apply it; a document carries no obligation.
 
-What does NOT move down into a rule: flow narrative, long code samples, catalogs. Those
-are `docs/`.
+## Final state only
 
-## Final state only (HARD)
+- `docs/**/*.md`, the root people files, `.github/**`, `AGENTS.md`, and `.claude/**` describe how the project works now. None holds an issue, bug, fix, change, decision and its reasoning, rejected alternative, migration note, date, the version a change landed in, changelog line, owner quote or attribution.
+- Exempt: `docs/adr/`, for a decision, its context, and why each alternative lost; `.claude/evals/`, replay data kept verbatim, working-artifact paths included; and the `## TODO` roadmap section of `README.md`.
+- Only `contributors.md` credits project contributors, one row each, kept after their work leaves the checkout; third-party license notices stay.
+- The test: would this sentence exist had the thing always been this way? "previously", "no longer", "instead of", and "rather than" are banned only where they contrast with an earlier state, not two current options.
+- A negation stating a contract stays (`an admin route carries no workspace guard`); one rebutting a former state goes.
 
-**Binds `docs/*.md`, the root people files (`README.md`, `SECURITY.md`, `CONTRIBUTING.md`,
-`CODE_OF_CONDUCT.md`), `.github/**` except `copilot-instructions.md`, AND `.claude/**`
-alike.** Those trees describe how the project works
-NOW, and nothing else.
+## Documentation prose
 
-Never written in either tree: an issue, a bug, a bug fix, a defect that was repaired, a change,
-a decision and its reasoning, a rejected alternative, a migration note, a date, a version, or a
-changelog line.
+Binds `docs/**/*.md`, the root people files, `.github/` markdown and issue templates, and PR and version text. A small correction keeps the page's sections.
 
-**The ban is on comparing against a FORMER STATE, not on a vocabulary.** "previously", "used
-to", "no longer", "now", "instead of" and "rather than" are banned where they contrast this
-version of the system with an earlier one, and perfectly correct where they contrast two
-options a reader is choosing between right now: `a repository is injected as a class rather
-than behind a token` is a rule doing its job; `the repository is no longer injected behind a
-token` is a changelog line. Grep finds the word; only reading finds the violation.
+- The reader is a developer or engineer: use a technical term as is, explained only on its owning page.
+- Every page is direct and friendly: it speaks to the reader, invites, and gets to the point with no run-up (`Let's look at`). Write `Feel free to clone it and build your application on top.`, not `You clone the repository and build your application in it.`
+- Legal and policy text is formal, not friendly, and follows its official source:
+    - No rule here or in `vocabulary.md` changes a sentence of `LICENSE.md` or `CODE_OF_CONDUCT.md`.
+    - `LICENSE.md`: the [MIT License](https://opensource.org/license/mit), word for word. Ours: the year and the holder.
+    - `CODE_OF_CONDUCT.md`: the [Contributor Covenant 3.0](https://www.contributor-covenant.org/version/3/0/code_of_conduct/code_of_conduct.md), word for word. Its two adopter notes are not part of the text: our contact sentence replaces the first, the second is left out. Ours too: one sentence giving the maintainer the role of the Community Moderators, a term the text keeps.
+    - `SECURITY.md`: the OpenSSF vulnerability guide's [security policy template](https://github.com/ossf/oss-vulnerability-guide/tree/main/templates/security_policies). Ours: the supported versions, the reporting form, the contact, a response within 14 days, and a disclosure within 90 days.
+- A paragraph, list item, or table row is one line, never hard-wrapped.
+- A fact or obligation is indicative (`the keys match`, not `keys must match`); a procedure step is imperative.
+- Bullets first; one paragraph, one idea. An entry stating several separate facts is a list, one per item.
+- No working artifact (`.scratch/`, `generated/report-src-sweep.md`, `.claude/worktrees/`), local-only git ref, absolute path, or branch-compare framing (`main`, `development`, `origin/*`, "against base"). Allowed: `.scratch/` in `docs/*/ai-harness.md`; the released version, `generated/swagger.json`, and `generated/vault/`; the branch flow and the `upstream` remote in `CONTRIBUTING.md`.
+- Version tables, prerequisites, and setup steps write `major.minor.x+`, a pin included (`1.4.2` is `1.4.x+`); a narrative sentence names the major alone (`built on NestJS 12`); none writes the patch number. The `SECURITY.md` supported-version line is `<major>.<minor>.x`, from `package.json` `version`.
+- No em-dash (write a period, comma, colon, or parentheses), filler, synonym stacking, or rhetorical question; a short question picking out a reader is allowed (`New here?`).
+- A colon joins a label to its description, never `-` or a semicolon; a link list item is `[Title][ref]: description`.
+- `docs/` explains using the project; `production.md` holds production (hosting, release, CI/CD, cloud setup, several instances) and links TLS (`guides/tls.md`) and networked Vault (`concepts/vault.md`).
+- No page lists routes: Swagger does.
+- `pnpm lint:docs` checks links through `remark-validate-links`, not `lychee`, and runs Vale from the devDependency, not `brew` or a CI action.
+- A topic has one home page, its `concepts/` page unless the `/ack-doc` scope names another; another page links its section in one sentence.
+- A concept page carries one high-level mermaid diagram, in Overview: its boxes are modules or components, never methods; another page only where its `/ack-doc` scope names it.
+- A code block follows a sentence saying what it shows, and is a real command, an excerpt naming its path, or a JSON response body, each field checked against its response schema. An excerpt is at most 30 verbatim lines of one file, a skipped run one `// ...` line (`# ...` in shell and YAML), the formatter's re-wrap aside. A concept or guide page carries a short excerpt where it shows the mechanism or step; a reference page none. A JSON response body sits on the reference page holding its shape (`docs/reference/http-contract.md` for the envelope), in a guide's Check the result, and in a tutorial step checking one; a concept page links the reference.
+- A designed diagram exists only on the owner's request: HTML source and SVG export together under `docs/assets/`, kebab-case names; the page embeds the SVG as a markdown image with descriptive alt text.
 
-**The test:** would this sentence exist if the thing had ALWAYS been this way? If it only makes
-sense because something used to be different, it is history. History lives in `git log`, in the
-PR or version description, and in the issue tracker.
+## Page types
 
-### The negation trap
+Every page under `docs/` but `docs/adr/` holds one [Diátaxis](https://diataxis.fr) type and sits in its type's folder, the four `docs/` root pages below aside. The root people files (`README.md`, `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `LICENSE.md`) hold no type or frame and keep their sections.
 
-A sentence phrased as a fact can still be history. This is the form that survives every other
-check, so it gets its own test.
+An Opening cell's example is not a sentence to copy.
 
-- A negation that states a **CONTRACT** is a fact, and it stays. It tells the reader what to
-  send, what to expect, or what a guard will not do: `the refresh request carries no
-  fingerprint`; `an admin route carries no workspace guard`; `the cursor payload carries no
-  query`.
-- A negation that **REBUTS a former state or a corrected claim** is history wearing a fact's
-  clothes, and it goes: `there is no explicit $transaction wrapper around it`; `the session
-  count is not stored on the model`; `derived from platform, whether or not a token came with
-  the request`; `both paths pass the same action, so only createdBy differs`.
+| Type | Folder | Title | Opening | Body | Holds no |
+| --- | --- | --- | --- | --- | --- |
+| tutorial | `getting-started/` | `<Topic>` | the goal as an imperative, and the start: `Get the application running on your machine, from a fresh clone.` | `## Prerequisites`, `## <N>. <Step>` each ending in a `Result:` line, a failure as an `If <symptom>: <fix>` item in the step where it shows, `## What you have now`, `## Next` | a choice between options, a lookup table, background |
+| how-to | `guides/` | `<Topic> Guide` | the task as an imperative, then what helps to know first: `Add background work to a feature module. It helps to know the outbox first.` | `## Prerequisites`, `## Steps`, `## Check the result`, `## Related tasks`, and no other `##` | teaching, background, the full option list |
+| reference | `reference/` | `<Topic> Reference` | what the page holds: `Every queue with its jobs, ids, and options, in one place.` | config keys, status codes, commands: one entry shape repeated, a table or one `###` per entry | steps, background |
+| explanation | `concepts/` | `<Topic>` | the subject in one sentence, then when to read the page: `Background work runs through the outbox. Start here when a job fails.` | Overview, then one section per mechanism | steps, a lookup table |
 
-The difference is who the sentence serves. The first serves a reader building against the
-system. The second serves only a reader who remembers what it used to say — and that reader
-should be reading the diff.
+- A guide's one task is one numbered list under `## Steps`. Several tasks are each an unnumbered `### <Verb phrase>`, its steps numbered from 1, nested under Steps in the table of contents; tasks that run in order say so in one sentence under Steps.
+- The root of `docs/` holds `readme.md` (reference: the index by folder), `features.md` (explanation: entry point and feature-summary home), `contributors.md` (reference), and `production.md` (the one how-to with reference tables); `reference/configuration.md` holds every config key and environment variable.
+- A file name is a noun; one subject keeps one name in every type folder (`queue.md`).
 
-**Rewrite, do not delete the information.** `the session count is not stored on the model`
-becomes `activeSessionCount is computed per read by a _count on sessions`. State what IS, drop
-the contrast.
+## Frame
 
-## Mood
+Every typed page opens, in order:
 
-`docs/` is written in the indicative. Rewrite an obligation as a fact. Do not point at a
-rule file.
+1. Frontmatter: `title` (the `#` text) and `description`.
+2. The `#` heading, then its type's opening.
+3. `## Table of Contents`.
+4. `## Related Documents`, where content connects to another page's, each entry saying what connects them.
 
-- Wrong: `All paths MUST produce identical idempotency keys.`
-- Right: `All three paths produce the same idempotency key, which is what dedupes them.`
+## Decisions
 
-Verification aid, not an oracle:
-
-    grep -nE '\b(MUST|NEVER|FORBIDDEN|ALWAYS)\b' docs/*.md README.md SECURITY.md CONTRIBUTING.md CODE_OF_CONDUCT.md .github/pull_request_template.md
-
-Two false-positive classes are excluded by READING, not by pattern: enum member names in
-tables (`ABILITY_FORBIDDEN`, `NOT_FOUND`), and identifiers inside code fences. The
-criterion is "no obligation SENTENCE in documentation prose".
-
-## No harness paths in documentation (HARD)
-
-**Binds `docs/*.md` and the root people files (`README.md`, `SECURITY.md`, `CONTRIBUTING.md`,
-`CODE_OF_CONDUCT.md`).** Never mention `.claude/`, `claude/`, or any path under the harness
-tree. Never cite a rule by path either (`rules/http.md`, `rules/dto.md`, and the same
-shape with or without a leading `.claude/`). A constraint that lives in a rule is stated as a
-fact in the document; the rule path is never cited. Agents load rules through
-`orientation.md`; humans reading these files do not need that map.
-
-Verification aid:
-
-    grep -nE '\.claude|/claude/|`rules/[a-z0-9-]+\.md`|Constraint when changing|The constraint when' docs/*.md README.md SECURITY.md CONTRIBUTING.md CODE_OF_CONDUCT.md
+- A decision is a rule sentence first: the rule owning the concept states the chosen option and prohibits each rejected one that sentence does not already exclude.
+- An ADR records a choice hard to reverse, surprising without context, and made on a real trade-off, or one the owner asks for: one numbered file per decision in `docs/adr/`, its context and reasons, never the rule's sentence.
+- A changed decision gets a new ADR; the old one is deleted.
+- Shape: `.claude/skills/ack-harness/references/decision-record.md`.
 
 ## Language
 
-Every artifact is written in ENGLISH — code, identifiers, comments, commit messages,
-`docs/*.md`, `.claude/**`, `.superpowers/**`, PR and version descriptions. Reply language to
-the owner
-is `CLAUDE.md` → How to work here: English by default, match the language of the turn.
-Something the owner said reaches an artifact only as the RULE or the FACT it produced, in
-English — never as a quote, never with a date, and never attributed. "Final state only"
-governs that: an artifact carries what is true, not who decided it or when.
-
-Trigger phrases and examples inside `.claude/**` stay in English too. Routing still matches
-other languages semantically, so English examples cost nothing.
-
-## Working artifacts stay out of published trees (HARD)
-
-A working artifact exists to run a session. It is not the product.
-
-Working artifacts and machine-only paths:
-
-- `.superpowers/` specs and plans
-- `generated/` reports and description documents (the file being written is the output, not a source)
-- `graphify-out/`
-- `.claude/worktrees/` and `.worktrees/`
-- local-only git refs (`pr-desc/*`)
-- absolute filesystem paths
-
-A tree may be named as a destination: where a spec is written, where a PR or version
-description is written, what gitignores. A specific file, ref, or path from those trees is
-never cited as a source.
-
-This binds every published tree:
-
-| Tree | What it publishes |
-|---|---|
-| `docs/*.md`, the root people files, `.github/**` except `copilot-instructions.md` | the product |
-| `.claude/**` | how the project works |
-| `generated/docs/pr-*.md` | filled `.github/pull_request_template.md` (public PR body) |
-| `generated/docs/version-*.md` | a version or tag range (public release description) |
-
-A PR description follows the project pull-request template (same sections and checkbox
-labels). A version description is lean release notes. Both are public paste-ready prose.
-They never cite `.claude/**`, working artifacts, machine paths, or local-only git refs.
-A `.claude/**` path in the diff is one line in the hand-back.
-
-**No branch-compare framing in the document body (HARD).** Do not name which git branches
-or refs were compared (`main`, `develop`, `development`, `origin/*`, `pr-desc/*`,
-"merge into", "against base", and similar). A version identity the release is about
-(`v1.2.0`, `9.0.0`) may appear. Compare refs stay in the hand-back only.
-
-## Documentation prose (`docs/*.md`, root people files, `.github/` markdown)
-
-Binds `docs/*.md`, the root `README.md`, `SECURITY.md`, `CONTRIBUTING.md`,
-`CODE_OF_CONDUCT.md`, and `.github/pull_request_template.md`.
-
-YAML under `.github/` is not documentation prose. A claim there is still a fact about the
-checkout — a script name, an `engines` range, a path, a URL — and it is repaired when it is
-stale. Workflow logic is not rewritten as prose.
-
-- **No em-dash (`—`) in documentation prose.** Use a period, comma, semicolon, colon, or
-  parentheses. Plain hyphens in compound words (`dev-mode`, `in-memory`) are fine; do not
-  overuse them. The one exception is an existing structured list whose every entry already uses
-  `—` as a separator: match it rather than breaking the pattern on one line.
-- Simple, firm, and pointed. Bullets first, prose where prose is needed. Keep the existing
-  section structure intact rather than reorganizing around a small correction.
-- **No filler.** No throat-clearing (`it is important to note`, `in order to`, `this ensures
-  that`), no rhetorical questions, no synonym stacking. Name the thing and state what it does.
-- **A flow, a stack, or a hand-off is a mermaid diagram.** Prefer `flowchart`,
-  `sequenceDiagram`, or `stateDiagram-v2`. Do not invent a second diagram syntax.
-
-## What is NOT here
-
-Comment policy and class member layout are `rules/code-style.md`. Neither is restated here.
-
-## Frontmatter
-
-A skill's `SKILL.md` and an agent's `.md` open with YAML frontmatter, and its `description` is
-a folded block scalar, whatever the text:
-
-```yaml
----
-name: coder
-description: >-
-    Writes feature code under src/** against the project rules, test-first. …
----
-```
-
-A plain scalar containing `: ` does not parse under a strict YAML parser, and a skill or agent
-whose frontmatter does not parse has no name and no description for the loader. The
-`SessionStart` hook (`.claude/hooks/session-skills.sh`) reads the folded form.
+Every artifact is English, spelled American.

@@ -1,33 +1,31 @@
 import { EnumAppEnvironment } from '@app/enums/app.enum';
-import type { TermPolicyCreateRequestDto } from '@modules/term-policy/dtos/request/term-policy.create.request.dto';
 import { EnumTermPolicyType } from '@generated/prisma-client/client';
+import type {
+    IMigrationEnvironmentData,
+    IMigrationTermPolicyData,
+} from '@migration/interfaces/migration.interface';
 
-const TermPolicyData: TermPolicyCreateRequestDto[] = [
+const TermPolicyData: IMigrationTermPolicyData[] = [
     {
-        type: EnumTermPolicyType.cookies,
+        type: EnumTermPolicyType.termsOfService,
         version: 1,
-        contents: [],
-    },
-    {
-        type: EnumTermPolicyType.marketing,
-        version: 1,
-        contents: [],
     },
     {
         type: EnumTermPolicyType.privacy,
         version: 1,
-        contents: [],
     },
     {
-        type: EnumTermPolicyType.termsOfService,
+        type: EnumTermPolicyType.cookies,
         version: 1,
-        contents: [],
+    },
+    {
+        type: EnumTermPolicyType.marketing,
+        version: 1,
     },
 ];
 
-export const MigrationTermPolicyData: Record<
-    EnumAppEnvironment,
-    TermPolicyCreateRequestDto[]
+export const MigrationTermPolicyData: IMigrationEnvironmentData<
+    IMigrationTermPolicyData[]
 > = {
     [EnumAppEnvironment.local]: TermPolicyData,
     [EnumAppEnvironment.development]: TermPolicyData,
