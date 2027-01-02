@@ -23,7 +23,6 @@ paths:
 - Claude-only orientation (skills, agents, gotchas, etiquette): `.claude/CLAUDE.md`
 - what Copilot needs beyond `AGENTS.md`: `.github/copilot-instructions.md`
 - a reference several skills cite: `.claude/references/`
-- the tracker and domain docs the copied engineering skills read: `docs/agents/`
 - a deterministic block or check: a hook in `.claude/settings.json`
 - how a feature works, for people: `docs/**/*.md`
 - how the AI harness works, for people: `docs/*/ai-harness.md`
@@ -53,7 +52,7 @@ Binds `docs/**/*.md`, the root people files, `.github/` markdown and issue templ
 - A paragraph, list item, or table row is one line, never hard-wrapped.
 - A fact or obligation is indicative (`the keys match`, not `keys must match`); a procedure step is imperative.
 - Bullets first; one paragraph, one idea. An entry stating several separate facts is a list, one per item.
-- No working artifact (`.scratch/`, `generated/report-src-sweep.md`, `.claude/worktrees/`), local-only git ref, absolute path, or branch-compare framing (`main`, `development`, `origin/*`, "against base"). Allowed: `.scratch/` in `docs/*/ai-harness.md` and `docs/agents/`; the released version, `generated/swagger.json`, and `generated/vault/`; the branch flow and the `upstream` remote in `CONTRIBUTING.md`.
+- No working artifact (`.scratch/`, `generated/report-src-sweep.md`, `.claude/worktrees/`), local-only git ref, absolute path, or branch-compare framing (`main`, `development`, `origin/*`, "against base"). Allowed: `.scratch/` in `docs/*/ai-harness.md`; the released version, `generated/swagger.json`, and `generated/vault/`; the branch flow and the `upstream` remote in `CONTRIBUTING.md`.
 - Version tables, prerequisites, and setup steps write `major.minor.x+`, a pin included (`1.4.2` is `1.4.x+`); a narrative sentence names the major alone (`built on NestJS 12`); none writes the patch number. The `SECURITY.md` supported-version line is `<major>.<minor>.x`, from `package.json` `version`.
 - No em-dash (write a period, comma, colon, or parentheses), filler, synonym stacking, or rhetorical question; a short question picking out a reader is allowed (`New here?`).
 - A colon joins a label to its description, never `-` or a semicolon; a link list item is `[Title][ref]: description`.
@@ -67,7 +66,7 @@ Binds `docs/**/*.md`, the root people files, `.github/` markdown and issue templ
 
 ## Page types
 
-Every page under `docs/` but `docs/agents/` and `docs/adr/` holds one [Diátaxis](https://diataxis.fr) type and sits in its type's folder, the four `docs/` root pages below aside. The root people files (`README.md`, `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `LICENSE.md`) hold no type or frame and keep their sections.
+Every page under `docs/` but `docs/adr/` holds one [Diátaxis](https://diataxis.fr) type and sits in its type's folder, the four `docs/` root pages below aside. The root people files (`README.md`, `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `LICENSE.md`) hold no type or frame and keep their sections.
 
 An Opening cell's example is not a sentence to copy.
 

@@ -1,7 +1,7 @@
 ---
 name: ack-doc
 description: >-
-    Checks docs/**/*.md, README.md, SECURITY.md, CONTRIBUTING.md, CODE_OF_CONDUCT.md, LICENSE.md, and .github/** except copilot-instructions.md and CODEOWNERS against the checkout through writer and repairs what is stale. Use when the owner asks to update, verify, or extend the docs, or for an architecture diagram. Not for a PR description (ack-pr), src/ (ack-design), or .claude/**, docs/agents/, docs/adr/, and docs/*/ai-harness.md (ack-harness).
+    Checks docs/**/*.md, README.md, SECURITY.md, CONTRIBUTING.md, CODE_OF_CONDUCT.md, LICENSE.md, and .github/** except copilot-instructions.md and CODEOWNERS against the checkout through writer and repairs what is stale. Use when the owner asks to update, verify, or extend the docs, or for an architecture diagram. Not for a PR description (ack-pr), src/ (ack-design), or .claude/**, docs/adr/, and docs/*/ai-harness.md (ack-harness).
 disable-model-invocation: true
 argument-hint: "<named doc files, a .scratch/ plan or requirement path, or 'all'> [what changed recently] [feedback on a page] [diagram: <name and subject>]"
 ---
@@ -19,7 +19,7 @@ The session edits no doc itself. The code on disk wins over a doc. Final state o
 - The argument names the files, a `.scratch/<feature>/plan.md` whose build's changed modules are the scope, with each red result still open in that folder's `review.md` whose fix is a file this skill owns, a `.scratch/requirements/doc-<slug>.md` naming its own scope, or `all` for every `docs/**/*.md`.
 - A `.scratch/requirements/doc-restructure-p<N>.md` scope file also names the pages to create, split, and delete; deleting a replaced page and repointing every link into it are in scope.
 - Every run also covers the root people files and `.github/**` except `copilot-instructions.md` and `CODEOWNERS`.
-- `docs/agents/`, `docs/adr/`, and `docs/*/ai-harness.md` belong to `/ack-harness`, outside `all` and the type check below; a link in `docs/*/ai-harness.md` into a page the run deletes goes to `writer` in the scope, path only.
+- `docs/adr/` and `docs/*/ai-harness.md` belong to `/ack-harness`, outside `all` and the type check below; a link in `docs/*/ai-harness.md` into a page the run deletes goes to `writer` in the scope, path only.
 - Each `docs/**/*.md` page in scope takes a type (`.claude/rules/authoring.md`, Page types): an existing page the type it holds or Page types gives it, a page being created the type its folder or scope file names. A page with neither, or one holding two types, `production.md` aside, is a question to the owner with `AskUserQuestion` before the dispatch.
 - A missing or ambiguous file list, or a diagram without a clear subject, is asked the same way.
 

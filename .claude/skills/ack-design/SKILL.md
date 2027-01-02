@@ -53,7 +53,7 @@ Every behavior is built test-first, so each one needs its seam before step 4.
 
 Follow `.claude/skills/to-spec/SKILL.md`, with these departures:
 
-- The tracker is `docs/agents/issue-tracker.md`. Complete the `spec.md` step 1 started.
+- The tracker is `.claude/references/issue-tracker.md`. Complete the `spec.md` step 1 started.
 - Its step 2 is step 3 of this file: the seams are already agreed.
 - Bring `## Paths in scope` and `## Decisions to honor` in line with the answers, and add `## Owner decisions` (every owner answer, verbatim, one per line), all before `## Implementation Decisions`.
 - `## Testing Decisions` lists each agreed seam and the behaviors asserted at it.

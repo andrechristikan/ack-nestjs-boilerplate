@@ -146,7 +146,7 @@ flowchart TB
 
 ## Work Artifacts
 
-`.scratch/` is gitignored. It holds one folder per feature, and the `quick/`, `requirements/`, `research/`, `plans/`, and `pr/` folders. `docs/agents/issue-tracker.md` holds its conventions:
+`.scratch/` is gitignored. It holds one folder per feature, and the `quick/`, `requirements/`, `research/`, `plans/`, and `pr/` folders. `.claude/references/issue-tracker.md` holds its conventions:
 
 - `.scratch/<feature>/spec.md`: the approved spec.
 - `.scratch/<feature>/plan.md`: the index: approval, order, status, evidence.
@@ -191,7 +191,7 @@ The first line of a spec, a plan, and a ticket is `Status: ready-for-agent`, the
     - Claude Code loads the mod at session start, once the person has trusted the repository folder.
     - A rule the dispatch pasted that the agent did not read whole is listed as `not read`. It blocks nothing.
     - The record proves that a text was read, not that it was followed: `reviewer` judges that.
-- `harness` alone writes `.claude/`, `.mcp.json`, `AGENTS.md`, the Copilot digest, `.github/CODEOWNERS`, `docs/agents/`, and `docs/adr/`, and `harness` and `writer` alone write the harness pages: `guard-write.sh` denies an Edit or Write from every other caller.
+- `harness` alone writes `.claude/`, `.mcp.json`, `AGENTS.md`, the Copilot digest, `.github/CODEOWNERS`, and `docs/adr/`, and `harness` and `writer` alone write the harness pages: `guard-write.sh` denies an Edit or Write from every other caller.
 - `.claude/settings.json` turns off the user-level plugins, `caveman` included: the project depends on none of them, its one mod is its own `ack-trace`, and the `/ack-*` flow is the only workflow.
 - `.claude/settings.json` also denies `npm`, `yarn`, `git stash`, `gh auth token`, the `Monitor` and `Workflow` tools, and the built-in `Explore` agent, whose place the project's `explore` takes.
 - Its `ask` list holds what other people see (`git push`, creating, merging, or commenting on a pull request, creating an issue, a `gh release` command, and a `gh api` call that writes) and every edit of `.claude/rules/discipline.md`.
@@ -237,7 +237,7 @@ The first line of a spec, a plan, and a ticket is `Status: ready-for-agent`, the
 [ref-doc-ai-harness-guide]: ../guides/ai-harness.md
 [ref-doc-project-structure]: ../concepts/architecture.md
 [ref-doc-installation]: ../getting-started/installation.md
-[ref-doc-domain]: ../agents/domain.md
+[ref-doc-domain]: ../../.claude/references/domain.md
 [ref-uv]: https://docs.astral.sh/uv/
 
 <!-- cspell:words evals -->

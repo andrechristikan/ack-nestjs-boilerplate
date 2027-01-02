@@ -23,7 +23,7 @@ Every `.claude/skills/` folder but `ack-*` is third-party, installed by `pnpm sk
 
 ### Work artifacts
 
-`.scratch/` is the local tracker, gitignored; its conventions: `docs/agents/issue-tracker.md`. One folder per feature, kebab-case, `pr`, `requirements`, `research`, `plans`, and `quick` reserved:
+`.scratch/` is the local tracker, gitignored; its conventions: `.claude/references/issue-tracker.md`. One folder per feature, kebab-case, `pr`, `requirements`, `research`, `plans`, and `quick` reserved:
 
 - `.scratch/<feature>/`: the spec, plan, and tickets. `.scratch/<work>/orchestration.md`: phased work.
 - `.scratch/<feature>/sources-<topic>.md`, or `.scratch/research/<topic>.md` outside a feature: from `researcher`.

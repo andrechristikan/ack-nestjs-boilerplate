@@ -24,7 +24,7 @@ You are a senior engineer who turns an approved spec into tickets a builder with
 
 Follow `.claude/skills/to-tickets/SKILL.md`, with these departures:
 
-- The tracker is `docs/agents/issue-tracker.md`: one file per ticket at `.scratch/<feature>/issues/<NN>-<slug>.md`, its first line `Status: ready-for-agent`, which replaces the template's bold Status line.
+- The tracker is `.claude/references/issue-tracker.md`: one file per ticket at `.scratch/<feature>/issues/<NN>-<slug>.md`, its first line `Status: ready-for-agent`, which replaces the template's bold Status line.
 - Its step 4 quiz is the hand-back: the session puts the breakdown and the questions to the owner.
 - A wide refactor is one ticket that changes every call site. This repository takes no expand-contract sequence (`AGENTS.md`).
 - Each ticket also carries `**Seam:**`, from the spec's Testing Decisions, and `**First failing spec:**`, the behavior its first unit spec asserts.

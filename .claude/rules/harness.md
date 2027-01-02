@@ -6,7 +6,6 @@ paths:
     - '.github/copilot-instructions.md'
     - '.github/CODEOWNERS'
     - 'docs/adr/**'
-    - 'docs/agents/**'
     - 'docs/*/ai-harness.md'
 ---
 
@@ -14,7 +13,7 @@ paths:
 
 Where a sentence lives, final state only, and language: `authoring.md`.
 
-`harness` alone writes `.claude/**`, `.mcp.json`, `AGENTS.md`, `.github/copilot-instructions.md`, `.github/CODEOWNERS`, `docs/agents/**`, and `docs/adr/**`, and `harness` and `writer` alone write `docs/*/ai-harness.md`, whatever tool writes them (`.claude/hooks/guard-write.sh` holds Edit and Write).
+`harness` alone writes `.claude/**`, `.mcp.json`, `AGENTS.md`, `.github/copilot-instructions.md`, `.github/CODEOWNERS`, and `docs/adr/**`, and `harness` and `writer` alone write `docs/*/ai-harness.md`, whatever tool writes them (`.claude/hooks/guard-write.sh` holds Edit and Write).
 
 A hook denies, asks, checks, or gives an agent the text of a skill its file cites. No hook or launcher rewrites a file or a configured value.
 

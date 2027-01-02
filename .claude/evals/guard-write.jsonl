@@ -35,7 +35,7 @@
 {"expected":"deny","agent":"harness","file_path":".claude/skills/ponytail/SKILL.md","content":"x"}
 {"expected":"pass","agent":"harness","file_path":".claude/skills/ack-doc/SKILL.md","content":"x"}
 {"expected":"deny","agent":"coder","file_path":"docs/adr/0001-a.md","content":"x"}
-{"expected":"deny","agent":"writer","file_path":"docs/agents/domain.md","content":"x"}
+{"expected":"deny","agent":"writer","file_path":".claude/references/domain.md","content":"x"}
 {"expected":"deny","agent":"writer","file_path":".github/CODEOWNERS","content":"x"}
 {"expected":"pass","agent":"writer","file_path":"docs/reference/ai-harness.md","content":"x"}
 {"expected":"deny","agent":"coder","file_path":"docs/reference/ai-harness.md","content":"x"}

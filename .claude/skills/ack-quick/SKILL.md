@@ -24,7 +24,7 @@ The pin is `.scratch/quick/<slug>.md`, the slug kebab-case from the request, or 
 - Cause: the debugger's root cause at `file:line` for a symptom; the owner's request for a stated change.
 - Change: the change in one sentence.
 - First failing spec: the behavior the change asserts, or `none` for a change that alters no behavior (a rename).
-- Decisions to honor: the ADRs the pin's files touch (`docs/agents/domain.md`), by number and title, or none.
+- Decisions to honor: the ADRs the pin's files touch (`.claude/references/context-read.md`, step 2), by number and title, or none.
 
 A change the owner states: write the pin's `Files` and `Decisions to honor` before the first question, then ask the owner for a missing part with `AskUserQuestion` and complete the pin. A symptom whose cause is unknown: settle it and diagnose it as below, then write the `debugger` pin to the same path.
 
@@ -42,7 +42,7 @@ Agent: debugger
 Symptom: <input, observed result, expected result, where it surfaces>
 Scope: <the modules or paths the symptom names>
 Decision: <the owner's answer to a previous NEEDS_DECISION, or none>
-Decisions to honor: <the ADRs the scope touches (docs/agents/domain.md), by number and title, or none>
+Decisions to honor: <the ADRs the scope touches (.claude/references/context-read.md, step 2), by number and title, or none>
 Rules to read: <the output of bash .claude/hooks/rules.sh over the scope, pasted>
 ```
 

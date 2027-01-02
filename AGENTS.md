@@ -34,7 +34,6 @@ test/integration/       held, not created (.claude/rules/testing.md)
 test/helpers/           helpers every test type loads
 docs/                   durable project documentation
 docs/adr/               the ADRs
-docs/agents/            tracker and domain docs the copied skills read
 scripts/                generate-secret.ts, generate-package.ts
 ci/                     production-ready: dockerfile, docker-compose.yml, vault/; mongo/, jwks-server/ (both compose files)
 dockerfile              local image, the compose apis service
@@ -74,11 +73,11 @@ A release applies the schema through `migrate`. Owner-only: `pnpm db:migrate` (a
 
 ### Issue tracker
 
-Local markdown: specs, plans, and tickets live under `.scratch/<feature>/`. See `docs/agents/issue-tracker.md`.
+Local markdown: specs, plans, and tickets live under `.scratch/<feature>/`. See `.claude/references/issue-tracker.md`.
 
 ### Domain docs
 
-Single-context: the ADRs in `docs/adr/`. See `docs/agents/domain.md`. Propose no option a rule forbids or an ADR rejects unless the owner reopens it.
+Single-context: the ADRs in `docs/adr/`. See `.claude/references/domain.md`. Propose no option a rule forbids or an ADR rejects unless the owner reopens it.
 
 ## Commit gates
 

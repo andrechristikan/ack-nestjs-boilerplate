@@ -60,7 +60,7 @@ Make the AI harness your own after a fork. It helps to know the flow from design
 [ref-doc-ai-harness-reference]: ../reference/ai-harness.md
 [ref-doc-ai-harness-reference-scenarios]: ../reference/ai-harness.md#scenarios
 [ref-doc-ai-harness-reference-commands]: ../reference/ai-harness.md#standalone-commands
-[ref-doc-domain]: ../agents/domain.md
+[ref-doc-domain]: ../../.claude/references/domain.md
 [ref-doc-installation]: ../getting-started/installation.md#prerequisites
 
 <!-- cspell:words evals -->

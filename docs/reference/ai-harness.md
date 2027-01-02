@@ -44,7 +44,7 @@ Every standalone command, agent, hook, mod, copied skill, and check scenario of 
 | `debugger` | reproduces a symptom and finds its root cause | nothing | opus, high |
 | `tester` | covers existing code with unit specs | `test/unit/`, the sweep log | sonnet, high |
 | `writer` | docs, root people files, pull request text | `docs/`, the root people files, `.github/` but the Copilot digest and `CODEOWNERS`, `.scratch/pr/`, a link path in the harness pages | sonnet, medium |
-| `harness` | writes the harness from a settled requirement | `.claude/`, `.mcp.json`, `AGENTS.md`, the Copilot digest, `.github/CODEOWNERS`, `docs/agents/`, `docs/adr/`, the harness pages | opus, high |
+| `harness` | writes the harness from a settled requirement | `.claude/`, `.mcp.json`, `AGENTS.md`, the Copilot digest, `.github/CODEOWNERS`, `docs/adr/`, the harness pages | opus, high |
 | `explore` | locates code and hands back `file:line` pointers | nothing | haiku, medium |
 | `researcher` | answers a question from the web, each finding with its URL and date | `.scratch/<feature>/sources-<topic>.md`, or `.scratch/research/<topic>.md` outside a feature | opus, medium |
 
