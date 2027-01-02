@@ -24,8 +24,8 @@ Push the Prisma schema to MongoDB and manage the seeds that write the reference 
 
 - [Database Reference][ref-doc-reference-database]: the seeded rows of every seed
 - [Database][ref-doc-concept-database]: the client, transactions, and audit stamping a seed uses
-- [Commands Reference][ref-doc-reference-commands]: every `db:*` and `migration*` script
-- [Production][ref-doc-production-seed]: seeding a deployed environment
+- [Database and seeds][ref-doc-reference-commands]: every `db:*` and `migration*` script
+- [Schema push and seed][ref-doc-production-seed]: seeding a deployed environment
 
 ## Prerequisites
 

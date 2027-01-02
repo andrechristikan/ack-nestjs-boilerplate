@@ -21,10 +21,10 @@ A login turns a client into a device that a user owns. Keep this page at hand wh
 - [Authentication][ref-doc-concept-authentication]: the login transaction that upserts the device
 - [Session][ref-doc-concept-session]: the sessions that belong to an ownership and the purge that ends them
 - [User][ref-doc-concept-user]: the self-deletion job that revokes every ownership
-- [MFA][ref-doc-concept-mfa]: the reauthentication a device removal asks for
-- [Notification][ref-doc-notification]: how the push job reads and sends to the tokens
+- [Reauthentication][ref-doc-concept-mfa]: the proof a device removal asks for
+- [Push channel and tokens][ref-doc-notification]: how the push job reads and sends to the tokens
 - [Activity Log Reference][ref-doc-activity-log]: the entries a removal and a device login write
-- [Status Codes Reference][ref-doc-reference-status-codes-device]: `DeviceNotFoundException`
+- [Status Codes Reference: `device`][ref-doc-reference-status-codes-device]: `DeviceNotFoundException`
 
 ## Overview
 
@@ -70,7 +70,7 @@ A login on a revoked ownership reactivates the same row. A login that creates an
 The push token belongs to the ownership, so two users of one device hold separate tokens:
 
 - A login sets the token when the request carries one. A device refresh (the device route, not a token refresh, which writes no push token) writes `name`, `platform`, and `notificationToken` as given, and `null` clears a value. A device refresh or a login that carries a token clears that token from every other user's ownership in their transaction.
-- The notification job reads the tokens of the user's non-revoked ownerships that hold a live session, seals them, and the push channel opens them to send ([Notification][ref-doc-notification]).
+- The notification job reads the tokens of the user's non-revoked ownerships that hold a live session, seals them, and the push channel opens them to send ([Push channel and tokens][ref-doc-notification]).
 - A token is cleared by logout, by a device refresh that sends `null`, by a device refresh or a login that carries the token (from every other user's ownership), by removing the ownership, by self-deletion, by the daily stale-token cleanup (`notification.push.cleanupStaleTokensCron`, for tokens idle past `notification.push.staleTokenThresholdInMs`), and by the cleanup that follows a push provider rejecting a token.
 
 ## One logged-in user per device

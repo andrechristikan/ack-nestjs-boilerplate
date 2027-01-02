@@ -31,8 +31,8 @@ The `notification` module and its email, push, and SMS channels carry your appli
 - [Email Template Guide][ref-doc-guide-email-template]: the template edit and SES sync of the per-kind templates the email channel sends
 - [Notification Reference][ref-doc-reference-notification]: the kinds, types, channels, and templates that `NotificationKindContract` holds
 - [Queue Reference][ref-doc-reference-queue]: the channel queues, job names, job ids, and priorities this page names
-- [Configuration Reference][ref-doc-reference-configuration-notification]: the values of the `notification` and `email` keys named here
-- [Status Codes Reference][ref-doc-reference-status-codes-notification]: the code and message of each notification request exception named here
+- [Configuration Reference][ref-doc-reference-configuration]: the values of the `notification` and `email` keys named here
+- [Status Codes Reference: `notification`][ref-doc-reference-status-codes-notification]: the code and message of each notification request exception named here
 
 ## Overview
 
@@ -49,16 +49,16 @@ flowchart TB
     CP --> DS["Delivery services<br/>SES, Firebase, SMS stub"]
 ```
 
-- A notification is an outbox row added in the transaction of the write that causes it: `NotificationQueue.notifyEffect(kind, context)`. A request never sends inline ([Queue][ref-doc-concept-queue-outbox]).
+- A notification is an outbox row added in the transaction of the write that causes it: `NotificationQueue.notifyEffect(kind, context)`. A request never sends inline ([Outbox row in the transaction][ref-doc-concept-queue-outbox]).
 - `NotificationProcessor` takes the `notify` job from the `notification` queue and hands it, with the outbox row id and the payload, to `NotificationProcessUseCase`. A job with no outbox row id ends unrecoverable with the `notification.queue.error.outboxIdMissing` message, as the `send` job of every channel does.
 - The context holds the subject's ids, the values a template needs, and any value that only fills the kind's key pattern, such as `day`. It never holds a plain recipient, address, or token: the three snapshot kinds carry the address and the tokens sealed in `context.snapshot` ([Recipient and snapshot](#recipient-and-snapshot)).
 - Three channels run a job: email hands the message to SES, push to Firebase, and SMS to `NotificationSmsDeliveryService`, a stub that logs and returns because no SMS provider is chosen. The `inApp` and `silent` channels are delivered at creation: they only record a delivery row.
 - `NotificationKindContract` holds one row of data per `EnumNotificationKind`: the type, the `priority`, whether the kind is mandatory, the title and body message paths, the channels, the `queuePriority`, the secret fields, the job key pattern, and the field lists a template, a push text, and a date format read. No service or use case exists per kind.
-- `priority` is the `EnumNotificationPriority` stored on the `Notification` row. `queuePriority` is the BullMQ priority of the kind's jobs ([Queue Reference][ref-doc-reference-queue-priorities]).
+- `priority` is the `EnumNotificationPriority` stored on the `Notification` row. `queuePriority` is the BullMQ priority of the kind's jobs ([Queue Reference: Priorities][ref-doc-reference-queue-priorities]).
 - The channels are two lists. A pending channel is one a job sends (`email`, `push`, `sms`), and a delivered channel is recorded at creation (`inApp`, `silent`).
 - Each channel has its own queue, queue class, and processor beside the `notification` queue: `notificationEmail`, `notificationPush`, and `notificationSms`.
 - Every notification queue dedupes by the `jobId`, which is the row's business key, and never uses BullMQ `deduplication`.
-- SES is a required kit: a request never checks that it is configured, and an email is an outbox row whatever the request's purpose ([Dependencies][ref-doc-concept-dependencies]).
+- SES is a required kit: a request never checks that it is configured, and an email is an outbox row whatever the request's purpose ([Required: AWS SES][ref-doc-concept-dependencies]).
 
 ## Recipient and snapshot
 
@@ -98,7 +98,7 @@ After the recipient, one transaction creates the `Notification` row and adds the
 
 - The `Notification` row has the id generated and recorded on the outbox row before the transaction (step 5 of [Recipient and snapshot](#recipient-and-snapshot)), so a retry reuses it. It also has the kind's type and priority, the title and body message paths, and `metadata` built from the context fields the kind names plus the username.
 - It has one `NotificationDelivery` row per channel in the resolved list. A delivered channel, `inApp` or `silent`, is stamped with `processedAt` and `sentAt` at creation and needs no job. A pending channel starts with no timestamp. A retry finds the row with its delivery rows already created and skips them (`createIfAbsentInTx`).
-- It adds one outbox row per channel with `addManyInTx`, keyed by `notification.idempotencyKey.stepPattern` (`{process}-{notificationId}`, filled with the channel's send process and the notification id), so one row exists per channel per notification and a retry adds no second row ([Queue][ref-doc-concept-queue-outbox]). A delivery row exists for every resolved channel whether or not its job is added. A job is added for email when the channels hold `email`, for push when they hold `push` and the recipient has a token, and for SMS when they hold `sms` and the recipient has a number.
+- It adds one outbox row per channel with `addManyInTx`, keyed by `notification.idempotencyKey.stepPattern` (`{process}-{notificationId}`, filled with the channel's send process and the notification id), so one row exists per channel per notification and a retry adds no second row ([Outbox row in the transaction][ref-doc-concept-queue-outbox]). A delivery row exists for every resolved channel whether or not its job is added. A job is added for email when the channels hold `email`, for push when they hold `push` and the recipient has a token, and for SMS when they hold `sms` and the recipient has a number.
 
 `NotificationService.createInTx` in `src/modules/notification/services/notification.service.ts` adds the channel rows. The excerpt shows the email block and the add; the push and SMS blocks have the same shape with their own conditions:
 
@@ -154,7 +154,7 @@ async send(
 
 The email processor's limiter matches the SES sending quota (`AwsSesRateLimitPerDuration` per `AwsSesRateLimitDurationInMs`).
 
-`NotificationEmailProcessSendUnregisteredUseCase` sends the invite of an address with no account. It opens the address and the link with the invite reference as authenticated data and sends the `workspaceInvite` template, with the address standing in for the username ([Workspace][ref-doc-concept-workspace-delivery]).
+`NotificationEmailProcessSendUnregisteredUseCase` sends the invite of an address with no account. It opens the address and the link with the invite reference as authenticated data and sends the `workspaceInvite` template, with the address standing in for the username ([Invites][ref-doc-concept-workspace-delivery]).
 
 Each kind that sends email has one SES Handlebars template of the kind's name, registered in `NotificationTemplateService`. `verificationMobileNumber` and `userAcceptTermPolicy` have none. A seed command upserts the templates in SES ([Email Template Guide][ref-doc-guide-email-template]).
 
@@ -209,7 +209,7 @@ const sealed = this.notificationUtil.sealContext(context, secrets, userId);
 
 ## Term-policy publication
 
-A publication is a broadcast, so it keeps its own pipeline. The `term-policy` module owns the recipient markers, the fan-out, and the `publish` job ([Term Policy][ref-doc-concept-term-policy-publish]). The notification module owns the `Notification` and `NotificationDelivery` rows, the batch job, and the SES send. The publish job creates each page's rows through `NotificationService.createManyInTx`, called by `TermPolicyProcessPublishUseCase`.
+A publication is a broadcast, so it keeps its own pipeline. The `term-policy` module owns the recipient markers, the fan-out, and the `publish` job ([Publishing and the email fan-out][ref-doc-concept-term-policy-publish]). The notification module owns the `Notification` and `NotificationDelivery` rows, the batch job, and the SES send. The publish job creates each page's rows through `NotificationService.createManyInTx`, called by `TermPolicyProcessPublishUseCase`.
 
 - Each page of recipients adds one `publishTermPolicy` batch job on the `notificationEmail` queue for its new recipients, and one under its existing batch id for each batch of the page that an earlier run left unsent and unclaimed. `NotificationEmailQueue.emailPublishTermPolicyEffect` builds the job. It carries the publication data, the batch id, the acting user's id (`proceedBy`), and one entry per recipient with the address sealed against that recipient's user id. The job key is `notification.idempotencyKey.termPolicyBatchPattern`, or `notification.idempotencyKey.termPolicyBatchResendPattern` carrying the fresh nonce of an admin resend.
 - `NotificationEmailProcessPublishTermPolicyUseCase` runs it. It claims the recipients with `claimedAt` and a claim nonce, which keeps delivery to at most once per recipient and marks this job's claim apart from the resend nonce in the job key, and sends one bulk SES call with `NotificationEmailDeliveryService.sendPublishTermPolicy`.
@@ -252,6 +252,6 @@ this.notificationEmailDeliveryService.assertSettled(
 [ref-doc-reference-notification]: ../reference/notification.md
 [ref-doc-reference-queue]: ../reference/queue.md
 [ref-doc-reference-queue-priorities]: ../reference/queue.md#priorities
-[ref-doc-reference-configuration-notification]: ../reference/configuration.md#notification
+[ref-doc-reference-configuration]: ../reference/configuration.md
 [ref-doc-reference-status-codes-notification]: ../reference/status-codes.md#notification
 [ref-doc-guide-notification]: ../guides/notification.md

@@ -18,17 +18,17 @@ The term-policy module versions your legal documents and records who accepted ea
 
 ## Related Documents
 
-- [Authorization][ref-doc-concept-authorization]: where the acceptance guard sits in the guard stack
-- [User][ref-doc-concept-user]: the sign-up that records acceptances
+- [Term-policy gate][ref-doc-concept-authorization]: where the acceptance guard sits in the guard stack
+- [Sign-up and personal workspace][ref-doc-concept-user]: the flow that records acceptances
 - [Pagination][ref-doc-concept-pagination]: the cursor paging the pending list uses
-- [File Upload][ref-doc-concept-file-upload-presign]: the presigned upload that carries the policy content to the private disk
+- [Presigned upload][ref-doc-concept-file-upload-presign]: how the policy content reaches the private disk
 - [Queue][ref-doc-concept-queue]: the outbox, the job ids, and the retries behind the `termPolicy` queue
 - [Notification][ref-doc-notification]: the email channel that sends the publication email
 - [Required: object storage][ref-doc-dependencies-storage]: the required storage kit behind the policy content and the 503 an unreachable provider answers
 - [Required: AWS SES][ref-doc-dependencies-ses]: the required email kit behind the publication email and the 503 an unreachable service answers
 - [Route Protection Guide][ref-doc-guide-route-protection]: how to put the acceptance gate on a route
-- [Configuration Reference][ref-doc-reference-configuration-term-policy]: the `termPolicy` keys this page names
-- [Status Codes Reference][ref-doc-reference-status-codes-term-policy]: the code and message of each exception named here
+- [Configuration Reference: termPolicy][ref-doc-reference-configuration-term-policy]: the `termPolicy` keys this page names
+- [Status Codes Reference][ref-doc-reference-status-codes]: the code and message of each exception named here
 
 ## Overview
 
@@ -134,7 +134,7 @@ The `publish` job (`TermPolicyProcessPublishUseCase`) fans out the email:
 - The same transaction re-queues, under their existing batch id, the markers an earlier run left unsent and unclaimed. A marker created in the same page is not re-queued, so no batch is added twice.
 - A user created after the cutoff, a deleted user, and a user whose status is not `active` are outside the recipient set.
 
-How the email job claims, sends, and retries, and how the payload is encrypted: [Notification][ref-doc-notification-publication].
+How the email job claims, sends, and retries, and how the payload is encrypted: [Term-policy publication][ref-doc-notification-publication].
 
 An admin can resend the publication email of a published policy. A policy in any other status answers `51504`. One transaction adds a `publish` job whose id holds a fresh `resendNonce`, so it differs from `publish-{termPolicyId}`, and the `adminTermPolicyEmailResent` entry. The job carries the policy's stored `publishedAt` as the cutoff, creates rows for the active users that have none, and re-queues the rows still unsent and unclaimed. A row already sent or claimed stays.
 
@@ -198,4 +198,4 @@ Every logged-in route carries the acceptance guard except four, so a user with p
 [ref-doc-guide-route-protection]: ../guides/route-protection.md
 [ref-doc-reference-database-term-policy]: ../reference/database.md#termpolicy
 [ref-doc-reference-configuration-term-policy]: ../reference/configuration.md#termpolicy
-[ref-doc-reference-status-codes-term-policy]: ../reference/status-codes.md#term-policy
+[ref-doc-reference-status-codes]: ../reference/status-codes.md

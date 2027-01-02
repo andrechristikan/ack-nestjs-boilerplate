@@ -35,7 +35,7 @@ What each audience sees and may change, for every resource where reading or writ
 - [Response][ref-doc-concept-response]: how a response schema strips every undeclared field
 - [Request Validation][ref-doc-concept-request-validation]: how a strict request schema rejects an undeclared field
 - [Decorators and Guards Reference][ref-doc-reference-decorators-and-guards]: the guards behind each audience
-- [Activity Log][ref-doc-concept-activity-log]: masking in the shared lists
+- [Reading entries][ref-doc-concept-activity-log]: masking in the shared lists
 - [User][ref-doc-concept-user]: the sign-up, profile, and admin flows whose schemas the User section lists
 - [Workspace][ref-doc-concept-workspace]: the member, invite, and join request flows behind the Workspace sections
 - [Project][ref-doc-concept-project]: the project and project member flows behind the Project sections

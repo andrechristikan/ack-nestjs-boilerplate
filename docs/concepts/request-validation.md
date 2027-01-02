@@ -118,7 +118,7 @@ Each field is derived per issue:
     - When the translation comes back unchanged, which means the text is no path, the message is looked up under `request.error.{key}`, so a plain zod issue still gets a localized sentence. A custom message written as plain text, not as a path, is therefore discarded and the `request.error.{key}` sentence answers instead.
 4. Both lookups fill `{property}` with the last segment of the path.
 
-The language is the request language ([I18n][ref-doc-i18n-resolution]). The lookups read the `error` object of `src/languages/en/request.json`. The excerpt marks each skipped run with a `// ...` line:
+The language is the request language ([Language resolution][ref-doc-i18n-resolution]). The lookups read the `error` object of `src/languages/en/request.json`. The excerpt marks each skipped run with a `// ...` line:
 
 ```jsonc
 {

@@ -17,15 +17,15 @@ Give a transactional email a new look or a new subject, then push the change to 
 
 ## Related Documents
 
-- [Notification][ref-doc-concept-notification-email]: how the email channel picks a template and sends it
-- [Notification Reference][ref-doc-reference-notification-templates]: every template file and the kind it serves
-- [Seed Guide][ref-doc-guide-seed]: the seed command that step 4 runs to sync the templates
-- [Dependencies][ref-doc-concept-dependencies]: the required SES kit and the exceptions it maps
-- [Configuration Reference][ref-doc-reference-configuration-integrations]: the required SES variables the Prerequisites name
+- [Email channel][ref-doc-concept-notification-email]: how the channel picks a template and sends it
+- [Email templates][ref-doc-reference-notification-templates]: every template file and the kind it serves
+- [Run one seed][ref-doc-guide-seed]: the seed command that step 4 runs to sync the templates
+- [Required: AWS SES][ref-doc-concept-dependencies]: the SES kit and the exceptions it maps
+- [Integration triggers][ref-doc-reference-configuration-integrations]: the required SES variables the Prerequisites name
 
 ## Prerequisites
 
-- The SES keys of a real AWS account: `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, and `AWS_SES_REGION`, with `EMAIL_NO_REPLY_ADDRESS` and `EMAIL_SUPPORT_ADDRESS` ([Configuration Reference][ref-doc-reference-configuration-integrations]). A random value in each key boots the application, and the sync fails.
+- The SES keys of a real AWS account: `AWS_SES_ACCESS_KEY_ID`, `AWS_SES_SECRET_ACCESS_KEY`, and `AWS_SES_REGION`, with `EMAIL_NO_REPLY_ADDRESS` and `EMAIL_SUPPORT_ADDRESS` ([Integration triggers][ref-doc-reference-configuration-integrations]). A random value in each key boots the application, and the sync fails.
 - On a deployed host the sync runs in the one-off seed container on a setup key pair that holds `ses:CreateTemplate` and `ses:UpdateTemplate` ([Setup keys for the seeds][ref-doc-production-setup-keys]).
 - The seed commands are built: `pnpm migration:build`.
 - The template belongs to an existing kind. A new kind brings its own template ([Notification Guide][ref-doc-guide-notification]).
@@ -83,7 +83,7 @@ Give a transactional email a new look or a new subject, then push the change to 
 ## Related tasks
 
 - [Notification Guide][ref-doc-guide-notification]: add a kind with its template
-- [Seed Guide][ref-doc-guide-seed]: run, add, and remove seeds
+- [Seed Guide][ref-doc-guide-seed-page]: run, add, and remove seeds
 
 <!-- REFERENCES -->
 
@@ -93,5 +93,6 @@ Give a transactional email a new look or a new subject, then push the change to 
 [ref-doc-reference-configuration-integrations]: ../reference/configuration.md#integration-triggers
 [ref-doc-guide-notification]: notification.md
 [ref-doc-guide-seed]: seed.md#run-one-seed
+[ref-doc-guide-seed-page]: seed.md
 [ref-doc-production-setup-keys]: ../production.md#setup-keys-for-the-seeds
 [ref-doc-installation]: ../getting-started/installation.md

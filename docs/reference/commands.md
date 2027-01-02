@@ -23,12 +23,12 @@ Every `pnpm` script, seed command, and Docker Compose command in the repository,
 ## Related Documents
 
 - [Installation][ref-doc-installation]: the commands in the order a first run needs them
-- [Configuration Reference][ref-doc-reference-configuration]: the `DOCKER_*` variables every Compose command reads
+- [Compose variables][ref-doc-reference-configuration]: the `DOCKER_*` variables every Compose command reads
 - [Docker Guide][ref-doc-guide-docker]: the `.env` values and the `exec` commands of the `apis` container, in order
 - [Production][ref-doc-production]: the commands a deployed host runs
 - [Vault Guide][ref-doc-guide-vault]: the Vault commands in order
 - [Contributing][ref-doc-contributing]: the checks a commit runs
-- [AI Harness Reference][ref-doc-reference-ai-harness]: the third-party skills that the `skills:` scripts install and update
+- [Copied Skills][ref-doc-reference-ai-harness]: the third-party skills that the `skills:` scripts install and update
 
 ## Setup and keys
 

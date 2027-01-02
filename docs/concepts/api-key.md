@@ -23,9 +23,9 @@ An API key tells the API which application is calling it. You need this when you
 - [Required: MongoDB and Redis][ref-doc-dependencies-required]: how a cache Redis outage answers
 - [Route Protection Guide][ref-doc-guide-route-protection]: where the key decorator sits in the stack
 - [Decorators and Guards Reference][ref-doc-reference-decorators-and-guards]: the key decorators, the context, and the missing-entry exception
-- [Configuration Reference][ref-doc-reference-configuration-auth]: the `auth.xApiKey` keys
+- [Configuration Reference: auth][ref-doc-reference-configuration-auth]: the `auth.xApiKey` keys
 - [Seeded rows][ref-doc-reference-database-apikey]: the keys a local seed writes
-- [Status Codes Reference][ref-doc-reference-status-codes-api-key]: the code and message of each exception named here
+- [Status Codes Reference][ref-doc-reference-status-codes]: the code and message of each exception named here
 
 ## Overview
 
@@ -134,4 +134,4 @@ An admin delete soft-deletes the key: `softDeleteInTx` sets `deletedAt` and `del
 [ref-doc-reference-decorators-and-guards]: ../reference/decorators-and-guards.md
 [ref-doc-reference-configuration-auth]: ../reference/configuration.md#auth
 [ref-doc-reference-database-apikey]: ../reference/database.md#apikey
-[ref-doc-reference-status-codes-api-key]: ../reference/status-codes.md#api-key
+[ref-doc-reference-status-codes]: ../reference/status-codes.md

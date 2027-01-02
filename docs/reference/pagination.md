@@ -182,7 +182,7 @@ All are in `src/common/pagination/enums/pagination.enum.ts`.
 
 ## Errors
 
-All answer HTTP status 422 and live in the `pagination` block ([Status Codes][ref-doc-reference-status-codes-pagination]).
+All answer HTTP status 422 and live in the `pagination` block ([Status Codes Reference: `pagination`][ref-doc-reference-status-codes-pagination]).
 
 | Exception | Raised when |
 | --- | --- |

@@ -28,9 +28,9 @@ The notification module's kinds, template placeholders, user settings, job steps
 - [Notification Guide][ref-doc-guide-notification]: the steps that add a row to Kinds
 - [Email Template Guide][ref-doc-guide-email-template]: the steps that edit a template listed under Email templates and sync it to AWS SES
 - [Queue Reference][ref-doc-reference-queue]: the queues, jobs, job ids, and priorities that carry each kind
-- [Configuration Reference][ref-doc-reference-configuration-notification]: the `notification` and `email` keys behind the settings named here
+- [Configuration Reference][ref-doc-reference-configuration]: the `notification` and `email` keys behind the settings named here
 - [Pagination][ref-doc-concept-pagination]: the cursor paging that the settings list follows
-- [Status Codes Reference][ref-doc-reference-status-codes-notification]: the code and message of each request exception named here; the queue-side exceptions carry none
+- [Status Codes Reference: `notification`][ref-doc-reference-status-codes-notification]: the code and message of each request exception named here; the queue-side exceptions carry none
 
 ## Types
 
@@ -54,7 +54,7 @@ The notification module's kinds, template placeholders, user settings, job steps
 | `high` | `verificationEmail` (a link), `verificationMobileNumber`, and `reauthenticationOtp` (a code) |
 | `critical` | Every `securityAlert` kind |
 
-The queue priority of a job is a separate value, the `queuePriority` of the kind ([Queue Reference][ref-doc-reference-queue-kinds]).
+The queue priority of a job is a separate value, the `queuePriority` of the kind ([Queue Reference: Jobs][ref-doc-reference-queue-kinds]).
 
 ## Channels
 
@@ -100,7 +100,7 @@ The queue priority of a job is a separate value, the `queuePriority` of the kind
 | `workspaceJoinRejected` | `userActivity` | `normal` | email, push | silent, inApp | no |
 
 - A kind whose channels hold `email` sends the SES template of its name. `verificationMobileNumber` sends SMS and has no template. `userAcceptTermPolicy` has no pending channel and no template.
-- `existingAccountSignUp` tells the owner of an account that somebody tried to sign up with its email: the account exists, and the owner logs in or resets the password. It carries no verification link and no reset link ([User][ref-doc-concept-user-sign-up]).
+- `existingAccountSignUp` tells the owner of an account that somebody tried to sign up with its email: the account exists, and the owner logs in or resets the password. It carries no verification link and no reset link ([Sign-up and personal workspace][ref-doc-concept-user-sign-up]).
 - `existingAccountSignUp` is sent at most once per user and day: its job id is `notification.idempotencyKey.userDayPattern` (`{process}-{userId}-{day}`, the day in `app.timezone`), and a second sign-up on the same day finds the stored outbox row and adds no notification.
 - The invite to an address with no account is not a kind of its own: it sends the `workspaceInvite` template through `NotificationEmailQueue.notifyUnregisteredInviteEffect`.
 
@@ -222,5 +222,5 @@ A job added from an outbox row carries `{ outboxId }` and the row keeps the payl
 [ref-doc-guide-email-template]: ../guides/email-template.md
 [ref-doc-reference-queue]: queue.md
 [ref-doc-reference-queue-kinds]: queue.md#jobs
-[ref-doc-reference-configuration-notification]: configuration.md#notification
+[ref-doc-reference-configuration]: configuration.md
 [ref-doc-reference-status-codes-notification]: status-codes.md#notification

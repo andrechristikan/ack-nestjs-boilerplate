@@ -200,7 +200,7 @@ curl -i http://localhost:3000/api/public/hello
     }
     ```
 
-- The `apiKey` seed wrote a system API key, listed under [apiKey][ref-doc-reference-database-api-key]. The database health check needs it, and this command sends that key:
+- The `apiKey` seed wrote a system API key, listed under [Seeded rows][ref-doc-reference-database-api-key]. The database health check needs it, and this command sends that key:
 
     ```bash
     curl -i -H 'x-api-key: local_UTDH0fuDMAbd1ZVnwnyrQJd8Q:qbp7LmCxYUTHFwKvHnxGW1aTyjSNU6ytN21etK89MaP2Dj2KZP' http://localhost:3000/api/system/health/database

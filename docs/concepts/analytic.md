@@ -18,14 +18,14 @@ The `analytic` module answers read-only metrics, fraud reports, and anomaly repo
 ## Related Documents
 
 - [Activity Log][ref-doc-concept-activity-log]: the entries several metrics count
-- [Authorization][ref-doc-concept-authorization]: the `analytic` policy subject on the admin routes
+- [Policies and CASL abilities][ref-doc-concept-authorization]: the `analytic` policy subject on the admin routes
 - [Workspace][ref-doc-concept-workspace]: the workspace guard on the workspace routes
 - [Cache][ref-doc-concept-cache]: the read-through the metric results use
 - [Queue][ref-doc-concept-queue]: the scheduler behind the snapshot refresh
 - [Database][ref-doc-concept-database]: the read-only repositories and the `AnalyticSnapshot` models
 - [Activity Log Reference][ref-doc-reference-activity-log]: the actions the metrics count
-- [Configuration Reference][ref-doc-reference-configuration-analytic]: the `analytic` keys
-- [Status Codes Reference][ref-doc-reference-status-codes-analytic]: the status code and message of `AnalyticInvalidDateRangeException`
+- [Configuration Reference: analytic][ref-doc-reference-configuration-analytic]: the `analytic` keys
+- [Status Codes Reference: `analytic`][ref-doc-reference-status-codes-analytic]: the status code and message of `AnalyticInvalidDateRangeException`
 
 ## Overview
 
@@ -46,7 +46,7 @@ flowchart TB
 - Fraud and anomaly routes only report. They return counts, lists, and risk scores, and they never block a user, revoke a session, or change a credential.
 - The anomaly area holds impossible travel, login spike by IP, failed-login spike, and device proliferation. The fraud area holds credential stuffing, account takeover, mass sign-up (`massRegistration`), password-reset enumeration, shared fingerprint, session after admin, forgot-password token abuse, and the risk score.
 - The module reads every feature's models in its own read-only repositories. An area is the first route segment (`user`, `auth`, `device`, `api-key`, `term-policy`, `workspace`, `project`, `notification`, `fraud`, `anomaly`), and each has one service and one repository. A service injects its own repositories, services, utils, and caches, and `FeatureFlagService`, never another module's repository and never a queue class. Only the snapshot repository writes.
-- The `api-key` area counts active, expired, and inactive keys and skips soft-deleted ones ([Soft delete][ref-doc-concept-api-key-soft-delete]).
+- The `api-key` area counts active, expired, and inactive keys and skips soft-deleted ones ([API Key: Soft delete][ref-doc-concept-api-key-soft-delete]).
 - An admin route needs `@RoleProtected()` for an admin role and the `analytic` `read` policy. A workspace route needs the workspace guard for an `admin` and the `workspace` flag, and no policy.
 - A metric is one statement: one builder statement when it computes the whole result, otherwise one `aggregateRaw` pipeline. A paged builder list runs the pagination kit's `count` and `findMany` pair. A pipeline's stages sit in the repository method that runs it. Stages that two pipelines of one repository share sit in a private method, and stages that two repositories share sit in `AnalyticPipelineUtil`. A repository parses each pipeline result with a zod schema into a named shape.
 - An unfiltered count grouped by an enum column that an index opens on is a pipeline too, because the builder's `groupBy` reads each document. Its `$match` names every member of the enum. `AnalyticDeviceRepository.groupPlatform` counts devices by `platform` this way.
@@ -100,7 +100,7 @@ The generated signals are `impossibleTravel`, `deviceProliferation`, `sharedFing
 
 `AnalyticCache` builds the keys from the `analytic.cache.*` patterns, and a service calls `CacheService.readThrough` with the key, a zod schema, and a TTL ([readThrough and TTLs][ref-doc-concept-cache-readthrough]).
 
-- Three TTLs apply, one for the dashboard metrics and the workspace results, one for the failed-login anomaly summary, and one for the on-request fraud summaries and the login-spike-by-IP summary. Their keys are in the [Configuration Reference][ref-doc-reference-configuration-analytic].
+- Three TTLs apply, one for the dashboard metrics and the workspace results, one for the failed-login anomaly summary, and one for the on-request fraud summaries and the login-spike-by-IP summary. Their keys are in [Configuration Reference: analytic][ref-doc-reference-configuration-analytic].
 - A dashboard key carries the metric and the date bounds, an anomaly or fraud key carries its signal (`EnumAnalyticAnomalySignal`, `EnumAnalyticFraudSignal`) and its window, and an absent date bound is the token `_` (`AnalyticCacheEmptyToken`).
 - A workspace result is keyed by the workspace id, so one workspace never reads another's number.
 - An entry ends by its TTL alone: no write invalidates an analytic cache.
@@ -135,7 +135,7 @@ Several metrics count or list `ActivityLog` rows by action ([Activity Log][ref-d
 - Mass sign-up groups `userSignedUp` and `userCreated` by IP.
 - The blocked-users metric counts `userBlockedByAdmin`.
 - The four login actions are `userLoggedInWithCredential`, `userLoggedInWithGoogle`, `userLoggedInWithGithub`, and `userLoggedInWithPasskey` (`UserLoginAnalyticActions`). Login frequency counts them, login method groups them by action, and the login spike by IP groups them by IP.
-- Session after admin reads `userSessionRevokedByAdmin` and `userAllSessionsRevokedByAdmin` rows and flags a login action by the revoked user within the configured revoke window ([Configuration Reference][ref-doc-reference-configuration-analytic]). It reads the target rows, whose owner is the user whose sessions were revoked.
+- Session after admin reads `userSessionRevokedByAdmin` and `userAllSessionsRevokedByAdmin` rows and flags a login action by the revoked user within the configured revoke window ([Configuration Reference: analytic][ref-doc-reference-configuration-analytic]). It reads the target rows, whose owner is the user whose sessions were revoked.
 - Password reset enumeration groups `userPasswordResetRequested` by IP.
 - Workspace activity volume counts every activity row of a workspace that is not soft-deleted, except the fourteen target actions `ActivityLogWorkspaceVolumeContract` lists (`$nin`). The admin activity-volume list and the workspace summary apply the same exclusion.
 - The failed-login rows are written although the request answers an error, because the outbox row that carries each one commits before the exception and the `activityLog` queue writes the `ActivityLog` row from it ([Failed logins][ref-doc-concept-activity-log-failed]).

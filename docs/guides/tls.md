@@ -18,7 +18,7 @@ Add TLS to your production deployment, whether the application runs in Docker or
 ## Related Documents
 
 - [Production][ref-doc-production]: the two deployment ways and the recommendations these steps carry out
-- [Sensitive Data Reference][ref-doc-reference-sensitive-data]: TLS in transit as a deployment setting for the data these connections carry
+- [Sensitive Data Reference: Transit][ref-doc-reference-sensitive-data]: TLS in transit as a deployment setting for the data these connections carry
 - [Configuration Reference][ref-doc-reference-configuration]: `APP_HTTP_TRUSTED_PROXIES` and the connection variables the steps set
 - [Dependencies][ref-doc-dependencies]: the database health check that confirms the MongoDB and both Redis connections
 

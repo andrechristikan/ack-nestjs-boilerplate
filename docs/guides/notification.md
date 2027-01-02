@@ -18,9 +18,9 @@ Add a notification kind that one of your use cases or services produces, followi
 ## Related Documents
 
 - [Notification][ref-doc-concept-notification]: the recipient, the steps, and the channels a kind goes through
-- [Queue][ref-doc-concept-queue]: the outbox row a producer adds
+- [Outbox row in the transaction][ref-doc-concept-queue]: the row a producer adds
 - [Notification Reference][ref-doc-reference-notification]: the existing kinds, types, channels, and templates
-- [Queue Reference][ref-doc-reference-queue]: the job id of each kind, which the `keyPattern` of step 3 sets
+- [Job ids][ref-doc-reference-queue]: the id each kind's job gets, which the `keyPattern` of step 3 sets
 - [Email Template Guide][ref-doc-guide-email-template]: the template edit and AWS SES sync that step 7 ends with
 - [I18n Guide][ref-doc-guide-i18n]: the message files that step 4 adds to
 
@@ -116,7 +116,7 @@ Add a notification kind that one of your use cases or services produces, followi
     );
     ```
 
-    The producer calls nothing else: the outbox enqueues the row after the commit ([Queue][ref-doc-concept-queue]).
+    The producer calls nothing else: the outbox enqueues the row after the commit ([Outbox row in the transaction][ref-doc-concept-queue]).
 
     - A producer passes `snapshot` only for a flow that revokes the user's sessions in the same transaction. The use case reads the tokens with `DeviceService.getNotificationTokens` before its transaction opens, builds the snapshot with `NotificationUtil.sealSnapshot(user, tokens)`, and passes it as the context's `snapshot` field (`INotificationSnapshot`). `notifyEffect` copies it into the row ([Recipient and snapshot][ref-doc-concept-notification-recipient]).
 

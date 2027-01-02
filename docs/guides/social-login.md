@@ -20,11 +20,11 @@ Turn on GitHub and Google login locally, call the login routes from a client tha
 
 ## Related Documents
 
-- [Authentication][ref-doc-concept-authentication]: the code exchange, the nonce, the stored provider token and its revoke on self-deletion, and how a social login resolves its user
+- [Social login and its nonce][ref-doc-concept-authentication]: the code exchange, the nonce, the stored provider token and its revoke on self-deletion, and how a social login resolves its user
 - [Optional adapters][ref-doc-concept-dependencies]: the 501 an unset provider answers and the 503 an unreachable one answers
-- [Configuration Reference][ref-doc-reference-configuration-triggers]: the variables that turn each provider on
+- [Integration triggers][ref-doc-reference-configuration-triggers]: the variables that turn each provider on
 - [Seeded rows][ref-doc-reference-database-featureflag]: the `loginWithGithub` and `loginWithGoogle` flags
-- [Feature Flag Reference][ref-doc-reference-feature-flag-metadata]: the metadata rules the flag update follows
+- [Metadata rules][ref-doc-reference-feature-flag-metadata]: the rules the flag update follows
 - [Queue Guide][ref-doc-guide-queue]: BullBoard, where the cache invalidation job shows
 - [Route Protection Guide][ref-doc-guide-route-protection]: where the social guard sits in a route's stack
 - [Installation][ref-doc-installation]: the local `.env` file

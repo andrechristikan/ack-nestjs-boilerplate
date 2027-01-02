@@ -21,21 +21,21 @@ Register a passkey from your browser client and log in with it, all against a lo
 ## Related Documents
 
 - [MFA][ref-doc-concept-mfa]: the factors, the challenge, the counter check, and the attempt budget
-- [Authentication][ref-doc-concept-authentication]: how a passkey login creates a session
-- [User][ref-doc-concept-user-signup]: the sign-up and email verification that give the account this guide uses
-- [Configuration Reference][ref-doc-reference-configuration-triggers]: the entry shapes of `MFA_PASSKEY_ORIGINS`
-- [Production][ref-doc-production-variables]: the passkey client files a mobile app needs and the production values
+- [Login methods][ref-doc-concept-authentication]: how a passkey login creates a session
+- [Sign-up and personal workspace][ref-doc-concept-user-signup]: the sign-up and email verification that give the account this guide uses
+- [Integration triggers][ref-doc-reference-configuration-triggers]: the entry shapes of `MFA_PASSKEY_ORIGINS`
+- [Variables set by hand][ref-doc-production-variables]: the passkey client files a mobile app needs and the production values
 - [Seeded rows][ref-doc-reference-database-featureflag]: the `mfa` and `loginWithPasskey` flags
 - [Social Login Guide][ref-doc-guide-social-login]: the other passwordless login
 - [HTTP Contract Reference][ref-doc-reference-http-contract]: the envelope and the metadata fields of the answers shown under Check the result
-- [Status Codes Reference][ref-doc-reference-status-codes-mfa]: the code and message of each MFA exception
+- [Status Codes Reference: `mfa`][ref-doc-reference-status-codes-mfa]: the code and message of each MFA exception
 
 ## Prerequisites
 
 - A running local API with a seeded database. The seed enables the `mfa` flag with `passkeyAllowed` set to `true` and `passkeyMaxPerUser` set to `10`, and the `loginWithPasskey` flag.
 - A browser client served from a secure context. `localhost` counts as one.
 - The default API key, sent as `<key>:<secret>` ([Seeded rows][ref-doc-reference-database-apikey]).
-- A verified account with a password, whose mailbox you read and AWS SES can send to. The reauthentication email code goes to the logged-in account's own address, and nobody reads the mailbox of a seeded account such as `user@mail.com`. Sign up with your own address through `POST /api/v1/public/user/sign-up`, then verify it: the verification email links a token, which `PATCH /api/v1/public/user/email/verify` takes as `token`. In the SES sandbox the address must be a verified SES identity. The sign-up fields and the verification flow are in [User][ref-doc-concept-user-signup].
+- A verified account with a password, whose mailbox you read and AWS SES can send to. The reauthentication email code goes to the logged-in account's own address, and nobody reads the mailbox of a seeded account such as `user@mail.com`. Sign up with your own address through `POST /api/v1/public/user/sign-up`, then verify it: the verification email links a token, which `PATCH /api/v1/public/user/email/verify` takes as `token`. In the SES sandbox the address must be a verified SES identity. The sign-up fields and the verification flow are in [Sign-up and personal workspace][ref-doc-concept-user-signup].
 - An access token for that account, from `POST /api/v1/public/user/login/credential`.
 - SES configured, because a passkey that is the account's first factor is registered with MFA off, and the reauthentication email code of that case goes through SES ([Required: AWS SES][ref-doc-concept-dependencies]).
 - The client's origin: its scheme, host, and port, with no path and no trailing slash.
@@ -53,7 +53,7 @@ Take the three tasks in order, since each one needs the result of the one before
     MFA_PASSKEY_ORIGINS=http://localhost:3000
     ```
 
-    A `*` entry admits any origin outside production, which suits a quick test. The other entry shapes are in the [Configuration Reference][ref-doc-reference-configuration-triggers].
+    A `*` entry admits any origin outside production, which suits a quick test. The other entry shapes are in [Integration triggers][ref-doc-reference-configuration-triggers].
 
 2. Restart the API, because configuration is read at boot.
 
@@ -110,7 +110,7 @@ The challenge of step 1 lives `mfa.challengeExpiresInMs` (5 minutes, answered as
       -d '{ "challengeToken": "<challengeToken>", "passkeyResponse": <assertionJson>, "from": "website", "device": { "fingerprint": "<32 to 128 characters>", "platform": "web" } }'
     ```
 
-A mobile client also needs `/.well-known/apple-app-site-association` for iOS and `/.well-known/assetlinks.json` for Android, served from the RP id domain, and an `android:apk-key-hash:<hash>` origin for Android: [Production][ref-doc-production-variables].
+A mobile client also needs `/.well-known/apple-app-site-association` for iOS and `/.well-known/assetlinks.json` for Android, served from the RP id domain, and an `android:apk-key-hash:<hash>` origin for Android: [Variables set by hand][ref-doc-production-variables].
 
 ## Check the result
 

@@ -21,13 +21,13 @@ The `feature-flag` module decides whether a route or a code path is on for a cal
 - [Authorization][ref-doc-concept-authorization]: the guard pipeline in which the flag guard reads the actor id the JWT guard wrote
 - [Cache][ref-doc-concept-cache]: the read-through, lease, and invalidation the flag cache relies on
 - [Queue][ref-doc-concept-queue]: the outbox row an update adds so the `cache` queue deletes the flag's entry after the commit
-- [Logging][ref-doc-concept-logging-redaction]: the redaction that covers the anonymous identifier
+- [Redaction][ref-doc-concept-logging-redaction]: how the anonymous identifier is masked
 - [MFA][ref-doc-concept-mfa]: the factors the `mfa` flag and its sub-keys switch off
 - [Workspace][ref-doc-concept-workspace]: the module that reads the `workspace` flag's sub-keys where its behavior runs
 - [Feature Flag Guide][ref-doc-guide-feature-flag]: the steps that mount `@FeatureFlagProtected` on a route and read a sub-key from a service, as Evaluation describes
 - [Feature Flag Reference][ref-doc-reference-feature-flag]: the seeded flags and sub-keys this page's evaluation reads, and the rules of an update
-- [Configuration Reference][ref-doc-reference-configuration-feature-flag]: the values of the `featureFlag` keys named here
-- [Status Codes Reference][ref-doc-reference-status-codes-feature-flag]: the status code and message of each exception named here
+- [Configuration Reference: featureFlag][ref-doc-reference-configuration-feature-flag]: the values of the `featureFlag` keys named here
+- [Status Codes Reference][ref-doc-reference-status-codes]: the status code and message of each exception named here
 
 ## Overview
 
@@ -53,7 +53,7 @@ flowchart TB
 
 `@FeatureFlagProtected(key)` takes one `EnumFeatureFlagKey` member and mounts `FeatureFlagGuard`. The decorator checks its argument when the route is decorated, so a key that is empty or holds a dot (`FeatureFlagKeyEmptyException`, `FeatureFlagKeyNestedException`) fails the boot.
 
-Decorators run bottom-up. The API key guard runs first, then the JWT guard, which writes the actor id to the request store (`RequestActorStoreKey`), and then the flag guard, because its decorator sits above both; it reads the actor id. A logged-in caller is one whose JWT guard wrote the actor id. An anonymous caller is any other, a route with no JWT decorator included; there the decorator keeps its slot directly above `@RequestThrottleProtected({ route })` and `@ApiKeyProtected()`. A route behind a flag answers before the user guard loads the user ([Authorization][ref-doc-concept-authorization-pipeline]). The full order is in [Decorators and Guards Reference][ref-doc-reference-decorators-and-guards-order].
+Decorators run bottom-up. The API key guard runs first, then the JWT guard, which writes the actor id to the request store (`RequestActorStoreKey`), and then the flag guard, because its decorator sits above both; it reads the actor id. A logged-in caller is one whose JWT guard wrote the actor id. An anonymous caller is any other, a route with no JWT decorator included; there the decorator keeps its slot directly above `@RequestThrottleProtected({ route })` and `@ApiKeyProtected()`. A route behind a flag answers before the user guard loads the user ([Guard pipeline][ref-doc-concept-authorization-pipeline]). Every slot is listed in [Decorator order][ref-doc-reference-decorators-and-guards-order].
 
 `FeatureFlagService.validateFeatureFlag` decides:
 
@@ -187,4 +187,4 @@ The key salts the hash, so the buckets of two flags are independent: a user insi
 [ref-doc-reference-decorators-and-guards-order]: ../reference/decorators-and-guards.md#decorator-order
 [ref-doc-reference-feature-flag]: ../reference/feature-flag.md
 [ref-doc-reference-configuration-feature-flag]: ../reference/configuration.md#featureflag
-[ref-doc-reference-status-codes-feature-flag]: ../reference/status-codes.md#feature-flag
+[ref-doc-reference-status-codes]: ../reference/status-codes.md

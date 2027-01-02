@@ -22,7 +22,7 @@ The request kit protects every API route, from security headers to rate limits, 
 
 - [Request Pipeline][ref-doc-request-pipeline]: where the middleware, guards, and interceptors below sit on a request
 - [Middleware Reference][ref-doc-reference-middleware]: the order and config key of each middleware
-- [Configuration Reference][ref-doc-reference-configuration-request]: the `request` keys and environment variables this page names
+- [Configuration Reference: request][ref-doc-reference-configuration-request]: the `request` keys and environment variables this page names
 - [Production][ref-doc-production]: the trusted proxy list and CORS origins a production boot requires
 - [Dependencies][ref-doc-dependencies]: why the rate limiter answers 503 when the cache Redis is down
 - [Error Handling][ref-doc-error-handling]: the filter that renders a throttle or timeout refusal
@@ -150,7 +150,7 @@ sequenceKeyPattern: 'Request:Throttle:Seq:{name}:{tracker}',
 - The `@nestjs/throttler` guard behind the default limiter writes `x-ratelimit-limit`, `x-ratelimit-remaining`, and `x-ratelimit-reset`. `RequestThrottleService.evaluate` writes the same three with a `-route` or `-user` suffix.
 - `retry-after` is unsuffixed, in seconds, and set when any limiter blocks. A blocked request carries `retry-after` and no `x-ratelimit-*` headers of the limiter that blocked it; a limiter that already admitted the request leaves its headers on the response.
 - All of them are in `request.cors.exposedHeaders`, so a browser client can read them across origins.
-- A Redis error in the storage throws `RedisUnavailableException`, which answers 503 ([Dependencies][ref-doc-dependencies-required]): the cache Redis is a required dependency and it is down. A script reply in an unexpected shape means Redis answered, so the limiter logs a warning and lets the request through: a counting fault refuses no traffic.
+- A Redis error in the storage throws `RedisUnavailableException`, which answers 503 ([Required: MongoDB and Redis][ref-doc-dependencies-required]): the cache Redis is a required dependency and it is down. A script reply in an unexpected shape means Redis answered, so the limiter logs a warning and lets the request through: a counting fault refuses no traffic.
 
 ## CORS
 

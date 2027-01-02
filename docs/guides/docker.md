@@ -18,8 +18,8 @@ Run the application inside the `apis` container, the other way to run it locally
 ## Related Documents
 
 - [Installation][ref-doc-installation]: the tutorial whose steps 1 to 3 this guide builds on, and the host path it keeps
-- [Commands Reference][ref-doc-reference-commands]: every Compose command for `docker-compose.yml`
-- [Configuration Reference][ref-doc-reference-configuration]: the `DOCKER_*` variables, `DOCKER_APIS_PORT` among them
+- [Docker Compose][ref-doc-reference-commands]: every Compose command for `docker-compose.yml`
+- [Compose variables][ref-doc-reference-configuration]: the `DOCKER_*` variables, `DOCKER_APIS_PORT` among them
 - [Dependencies][ref-doc-dependencies]: what the application needs from MongoDB and Redis
 
 ## Prerequisites

@@ -21,8 +21,8 @@ Look up models, relations, composite types, enums, and the rows the seeds write 
 
 - [Database][ref-doc-concept-database]: the client, transactions, audit stamping, and soft delete
 - [Seed Guide][ref-doc-guide-seed]: run, add, and remove the seeds
-- [Commands Reference][ref-doc-reference-commands]: the `db:*` and `migration*` scripts
-- [Configuration Reference][ref-doc-reference-configuration-database]: the `database` keys
+- [Database and seeds][ref-doc-reference-commands]: the `db:*` and `migration*` scripts
+- [Configuration Reference: database][ref-doc-reference-configuration-database]: the `database` keys
 
 ## Models
 
@@ -151,7 +151,7 @@ The device a `login` challenge was issued for, stored when a credential or socia
 
 ## Enums
 
-The table lists the enums of `prisma/schema.prisma` alphabetically with the model fields each types, and code imports each from `@generated/prisma-client/client`. `EnumActivityLogAction` is the one enum left out: its members are the actions of the [Activity Log Reference][ref-doc-reference-activity-log-actions].
+The table lists the enums of `prisma/schema.prisma` alphabetically with the model fields each types, and code imports each from `@generated/prisma-client/client`. `EnumActivityLogAction` is the one enum left out: its members are the actions of [Activity Log Reference: Actions][ref-doc-reference-activity-log-actions].
 
 | Enum | Members | Used by |
 | --- | --- | --- |

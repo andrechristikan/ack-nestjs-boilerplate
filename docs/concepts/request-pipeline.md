@@ -27,7 +27,7 @@ Every HTTP request walks the same stages, and each kit component has its own pla
 - [Response][ref-doc-response]: how the response interceptors build the envelope
 - [Error Handling][ref-doc-error-handling]: the filters every stage hands a failure to
 - [HTTP Contract Reference][ref-doc-http-contract]: the envelope, metadata, and headers the interceptors and filters write
-- [Authorization][ref-doc-authorization]: what each guard a route stacks checks
+- [Guard pipeline][ref-doc-authorization]: what each guard a route stacks checks
 - [Architecture][ref-doc-architecture]: the controller, use case, service, and repository layers behind the handler
 
 ## Overview
@@ -100,8 +100,8 @@ After them, the guards a route mounts through its `*Protected` decorators run, a
 - The user limiter is not global. `@RequestThrottleProtected({ user: true })` mounts `RequestThrottleUserGuard` on the handler, directly above the JWT decorator, so it runs right after the JWT guard. It reads the user id the JWT guard stored in the request store and counts by it.
 - A guard that depends on the store entry of an earlier guard throws a guard-only exception when the entry is empty: the exception its subject's module owns for a missing context, such as `WorkspaceGuardMissingException` (403) or `UserGuardMissingException` (401). The exception marks a route whose guard stack is incomplete or misordered, and it surfaces on the request, because nothing checks the stack when the route is decorated. The user limiter alone answers a missing user id with `RequestContextMissingException` (500).
 - A decorator argument error throws when the decorator is evaluated, so the boot fails.
-- The per-route and per-user rate limits: [Security][ref-doc-security-rate-limiting].
-- What each guard checks: [Authorization][ref-doc-authorization].
+- The per-route and per-user limits: [Rate limiting][ref-doc-security-rate-limiting].
+- What each guard checks: [Guard pipeline][ref-doc-authorization].
 
 This is the decorator in `src/common/request/decorators/request.decorator.ts`. It stores its options as metadata, which `RequestThrottleRouteGuard` reads for the `route` tier, and mounts the user guard:
 

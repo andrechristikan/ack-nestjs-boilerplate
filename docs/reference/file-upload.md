@@ -23,8 +23,8 @@ Extensions, limits, link lifetimes, methods, wire shapes, and errors of the file
 
 - [File Upload][ref-doc-concept-file-upload]: how the presigned flow, the confirm, the import, the export, and the cleanup use these members
 - [File Upload Guide][ref-doc-guide-file-upload]: add a presigned upload, an import, an export, or a removal
-- [Status Codes Reference][ref-doc-reference-status-codes-file]: the status code and message of each file error
-- [Configuration Reference][ref-doc-reference-configuration-file]: the `file`, `storage`, `user`, and `termPolicy` keys
+- [Status Codes Reference: `file`][ref-doc-reference-status-codes-file]: the status code and message of each file error
+- [Configuration Reference][ref-doc-reference-configuration]: the `file`, `storage`, `user`, and `termPolicy` keys
 - [Activity Log Reference][ref-doc-reference-activity-log]: the `userPhotoProfileDeleted` action a removal of a held photo writes
 
 ## Extensions
@@ -187,7 +187,7 @@ The schemas are in `src/common/storage/dtos/`.
 
 ## Errors
 
-Every exception extends `AppBaseException`. The status code and the message of each are in the [Status Codes Reference][ref-doc-reference-status-codes-file] under its module.
+Every exception extends `AppBaseException`. The status code and the message of each are in the [Status Codes Reference][ref-doc-reference-status-codes] under its module.
 
 | Exception | HTTP status | Raised by |
 | --- | --- | --- |
@@ -224,5 +224,6 @@ Every exception extends `AppBaseException`. The status code and the message of e
 [ref-doc-concept-file-upload]: ../concepts/file-upload.md
 [ref-doc-guide-file-upload]: ../guides/file-upload.md
 [ref-doc-reference-status-codes-file]: status-codes.md#file
-[ref-doc-reference-configuration-file]: configuration.md#file
+[ref-doc-reference-status-codes]: status-codes.md
+[ref-doc-reference-configuration]: configuration.md
 [ref-doc-reference-activity-log]: activity-log.md

@@ -25,7 +25,7 @@ Make the AI harness your own after a fork. It helps to know the flow from design
 
 - A project forked from this boilerplate, opened in Claude Code.
 - `jq` and `python3` on the path: `check.sh` and the hooks run them.
-- Node.js, pnpm, and Git at the versions [Installation][ref-doc-installation] lists, and network access: `pnpm skills:install` downloads the skills from their repositories.
+- Node.js, pnpm, and Git at the versions [Installation: Prerequisites][ref-doc-installation] lists, and network access: `pnpm skills:install` downloads the skills from their repositories.
 - The third-party skills, installed after a clone. Until they are, `.claude/hooks/gate.sh` blocks every `/ack-*` command and names `pnpm skills:install`.
 
     ```bash

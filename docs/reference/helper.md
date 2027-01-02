@@ -27,9 +27,9 @@ The helper kit in `src/common/helper/`: its module, the six services in `service
 
 - [Architecture][ref-doc-architecture]: the kit level the helpers sit on
 - [Cache][ref-doc-concept-cache]: `fillPattern` builds every cache key from its pattern
-- [Security][ref-doc-concept-security]: where the hash and encryption helpers are used
-- [Status Codes Reference][ref-doc-reference-status-codes-helper]: the status code and message of each helper exception
-- [Configuration Reference][ref-doc-reference-configuration-helper]: the `helper` keys
+- [Cryptography used][ref-doc-concept-security]: where the hash and encryption helpers apply
+- [Status Codes Reference: `helper`][ref-doc-reference-status-codes-helper]: the status code and message of each helper exception
+- [Configuration Reference: helper][ref-doc-reference-configuration-helper]: the `helper` keys
 
 ## Injecting the helpers
 

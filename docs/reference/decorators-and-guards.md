@@ -22,7 +22,7 @@ Look up the order, guard, store key, and empty-entry exception of any protection
 - [Authentication][ref-doc-concept-authentication]: the JWT and social guards
 - [API Key][ref-doc-concept-api-key]: the key guards
 - [Request Pipeline][ref-doc-concept-request-pipeline]: where guards sit on a request, and the request store in context
-- [Security][ref-doc-concept-security]: the throttle tiers and their numbers
+- [Rate limiting][ref-doc-concept-security]: the throttle tiers and their numbers
 - [Route Protection Guide][ref-doc-guide-route-protection]: stack the decorators on a route
 - [Status Codes Reference][ref-doc-reference-status-codes]: the code and message of each exception named here
 - [HTTP Contract Reference][ref-doc-reference-http-contract]: the throttle rejection
@@ -250,7 +250,7 @@ Each guard checks, at request time, the entry a guard running earlier wrote. An 
 [ref-doc-concept-authorization]: ../concepts/authorization.md
 [ref-doc-concept-authentication]: ../concepts/authentication.md
 [ref-doc-concept-api-key]: ../concepts/api-key.md
-[ref-doc-concept-request-pipeline]: ../concepts/request-pipeline.md#request-store
+[ref-doc-concept-request-pipeline]: ../concepts/request-pipeline.md
 [ref-doc-concept-security]: ../concepts/security.md#rate-limiting
 [ref-doc-concept-session-check]: ../concepts/session.md#per-request-check
 [ref-doc-guide-route-protection]: ../guides/route-protection.md

@@ -19,19 +19,19 @@ Each sensitive datum of the application, sorted into protection levels. Check he
 
 ## Related Documents
 
-- [Security][ref-doc-concept-security-cryptography]: the algorithms, the two encryption roots, and the purpose and context of the sealed values named here
-- [Logging Reference][ref-doc-reference-logging-redacted-keys]: the redacted keys that keep a datum out of a log line
-- [Sentry][ref-doc-concept-sentry-scrubbing]: the event scrub that applies the redacted keys and the client-IP keys
+- [Cryptography used][ref-doc-concept-security-cryptography]: the algorithms, the two encryption roots, and the purpose and context of the sealed values named here
+- [Redacted keys][ref-doc-reference-logging-redacted-keys]: the keys that keep a datum out of a log line
+- [Scrubbing][ref-doc-concept-sentry-scrubbing]: the event scrub that applies the redacted keys and the client-IP keys
 - [Configuration Reference][ref-doc-reference-configuration]: every retention and TTL key named below
-- [Queue][ref-doc-concept-queue-outbox]: the outbox row that holds a job payload
-- [Notification][ref-doc-concept-notification-payload-encryption]: how a notification payload is sealed
-- [Session][ref-doc-concept-session-lifecycle]: the revocation and retention purge of session data
+- [Outbox row in the transaction][ref-doc-concept-queue-outbox]: the row that holds a job payload
+- [Payload encryption][ref-doc-concept-notification-payload-encryption]: how a notification payload is sealed
+- [Lifecycle and revocation][ref-doc-concept-session-lifecycle]: the revocation and retention purge of session data
 - [MFA][ref-doc-concept-mfa]: the TOTP secrets, backup codes, and challenges listed here
-- [User][ref-doc-concept-user-deletion]: the fields self-deletion clears
-- [Activity Log][ref-doc-concept-activity-log]: the request log of an entry and its masking
+- [Self-deletion and purge][ref-doc-concept-user-deletion]: the fields self-deletion clears
+- [Reading entries][ref-doc-concept-activity-log]: the request log of an entry and its masking
 - [Database Reference][ref-doc-reference-database]: the models that hold these data
 - [Field Access Reference][ref-doc-reference-field-access]: which audience reads each field of the data listed here
-- [Production][ref-doc-production-keys]: where the secrets live
+- [Keys and secrets][ref-doc-production-keys]: where the secrets live
 
 ## Levels
 
@@ -74,7 +74,7 @@ A passkey public key and a WebAuthn challenge are stored plain and sit in the In
 
 - At rest:
     - A value the application only compares is a digest, and a value it reads back is sealed.
-    - A cache entry holds the digest too: the session login entry keeps `jtiDigest` for `session.loginCacheTtlInMs` ([session][ref-doc-reference-configuration-session]), and the API key entry keeps `hash` for `auth.xApiKey.cacheTtlInMs` ([auth][ref-doc-reference-configuration-auth]).
+    - A cache entry holds the digest too: the session login entry keeps `jtiDigest` for `session.loginCacheTtlInMs` ([Configuration Reference: session][ref-doc-reference-configuration-session]), and the API key entry keeps `hash` for `auth.xApiKey.cacheTtlInMs` ([Configuration Reference: auth][ref-doc-reference-configuration-auth]).
     - The roots and the private keys come from the environment or from Vault ([Keys and secrets][ref-doc-production-keys]).
 - In job and outbox payloads:
     - A secret of a notification kind (a password, a link, a one-time code) travels as `encrypted<Field>`, sealed under purpose `notification.payload` with the recipient's user id as context.
@@ -100,11 +100,11 @@ A passkey public key and a WebAuthn challenge are stored plain and sit in the In
     - A notification list carries no credential, because `Notification.metadata` holds none.
 - Retention:
     - Each module purges its own rows with a daily `purgeExpired` job on its own queue.
-    - The `session` queue (`session.purgeExpiredCron`, [session][ref-doc-reference-configuration-session]) deletes `Session` rows `session.retentionInMs` after `expiredAt`, revoked or not. `expiredAt` is the token's original expiry: a revoke sets `isRevoked` and `revokedAt` and leaves it.
-    - The `mfa` queue (`mfa.purgeExpiredCron`) deletes `MfaChallenge` rows `mfa.challengeRetentionInMs` ([mfa][ref-doc-reference-configuration-mfa]) after `expiredAt`.
-    - The `userAuth` queue (`user.purgeExpiredCron`, [user][ref-doc-reference-configuration-user]) deletes `Verification` rows `verification.retentionInMs` ([verification][ref-doc-reference-configuration-verification]) after `expiredAt`, and `ForgotPassword` rows `forgotPassword.retentionInMs` ([forgotPassword][ref-doc-reference-configuration-forgot-password]) after `expiredAt`.
-    - The `passwordHistory` queue (`passwordHistory.purgeExpiredCron`) deletes a `PasswordHistory` row at its `expiredAt`, the end of its reuse period: `auth.password.periodInDays` after the password was set ([auth][ref-doc-reference-configuration-auth]).
-    - `AuthSocialNonce` rows are deleted when the nonce is consumed, and each issue deletes the expired rows. A nonce expires `auth.social.nonce.expiresInMs` after issue ([auth][ref-doc-reference-configuration-auth]).
+    - The `session` queue (`session.purgeExpiredCron`, [Configuration Reference: session][ref-doc-reference-configuration-session]) deletes `Session` rows `session.retentionInMs` after `expiredAt`, revoked or not. `expiredAt` is the token's original expiry: a revoke sets `isRevoked` and `revokedAt` and leaves it.
+    - The `mfa` queue (`mfa.purgeExpiredCron`) deletes `MfaChallenge` rows `mfa.challengeRetentionInMs` ([Configuration Reference: mfa][ref-doc-reference-configuration-mfa]) after `expiredAt`.
+    - The `userAuth` queue (`user.purgeExpiredCron`, [Configuration Reference: user][ref-doc-reference-configuration-user]) deletes `Verification` rows `verification.retentionInMs` ([Configuration Reference: verification][ref-doc-reference-configuration-verification]) after `expiredAt`, and `ForgotPassword` rows `forgotPassword.retentionInMs` ([Configuration Reference: forgotPassword][ref-doc-reference-configuration-forgot-password]) after `expiredAt`.
+    - The `passwordHistory` queue (`passwordHistory.purgeExpiredCron`) deletes a `PasswordHistory` row at its `expiredAt`, the end of its reuse period: `auth.password.periodInDays` after the password was set ([Configuration Reference: auth][ref-doc-reference-configuration-auth]).
+    - `AuthSocialNonce` rows are deleted when the nonce is consumed, and each issue deletes the expired rows. A nonce expires `auth.social.nonce.expiresInMs` after issue ([Configuration Reference: auth][ref-doc-reference-configuration-auth]).
     - `MfaTotp` is deleted when TOTP is disabled. An admin MFA reset or self-deletion removes every factor and the backup codes.
     - A `WorkspaceInvite` row keeps its token digest after it is accepted, revoked, or expired.
     - An `ApiKey` row stays after an admin deletes it: the delete is a soft delete, and the row keeps `key` and `hash`.
@@ -153,27 +153,27 @@ Data:
     - The `username` and ids travel plain.
     - The request log (`ipAddress`, `userAgent`, `geoLocation`) travels plain in every activity-entry payload and in the `activityLog` part of the import, export, self-deletion, and workspace deletion payloads.
 - In logs:
-    - When `logger.accessLogEnabled` is on ([logger][ref-doc-reference-configuration-logger]), the access log records the client IP and the user agent: `req.ip` (the forwarded address under `trust proxy`, else the socket address) and the `User-Agent` header, as received, with `userId` in the record.
+    - When `logger.accessLogEnabled` is on ([Configuration Reference: logger][ref-doc-reference-configuration-logger]), the access log records the client IP and the user agent: `req.ip` (the forwarded address under `trust proxy`, else the socket address) and the `User-Agent` header, as received, with `userId` in the record.
     - Who reads the logs and how long they are kept belong to the log sink ([Observability][ref-doc-production-observability]).
     - The redacted keys cover the `x-anonymous-id` header, the client-chosen id of a feature-flag rollout, so the access log and a Sentry event carry `[REDACTED]` in its place.
     - Redaction matches a whole key name, case-insensitive. The redacted keys cover `location`, `gps`, `coordinates`, `latitude`, and `longitude`. A field named `email`, `ipAddress`, or `notificationToken` is not redacted, so its value reaches a log line, and the `extra` and `contexts` of a Sentry event, as it is ([Redacted keys][ref-doc-reference-logging-redacted-keys]).
-    - `dataCollection` sets `userInfo` and `cookies` to `false` in Sentry, so Sentry attaches neither the user nor the client IP itself. The Sentry scrubbers also redact the keys of `LoggerSentryClientIpFields`: `ip`, the field the request log writes, and the client-IP headers, such as `x-forwarded-for` and `x-real-ip`. So `req.ip` and those headers are `[REDACTED]` in a log line sent to Sentry, in the request headers of an event, and in the span header attributes the SDK copies from the request ([Redacted keys][ref-doc-reference-logging-redacted-keys]). The JWT access and refresh guards set the Sentry user to its id alone (`{ id }`); a public route, an API-key route, and a job set none ([Sentry][ref-doc-concept-sentry-user]).
+    - `dataCollection` sets `userInfo` and `cookies` to `false` in Sentry, so Sentry attaches neither the user nor the client IP itself. The Sentry scrubbers also redact the keys of `LoggerSentryClientIpFields`: `ip`, the field the request log writes, and the client-IP headers, such as `x-forwarded-for` and `x-real-ip`. So `req.ip` and those headers are `[REDACTED]` in a log line sent to Sentry, in the request headers of an event, and in the span header attributes the SDK copies from the request ([Redacted keys][ref-doc-reference-logging-redacted-keys]). The JWT access and refresh guards set the Sentry user to its id alone (`{ id }`); a public route, an API-key route, and a job set none ([Sentry user][ref-doc-concept-sentry-user]).
 - In responses:
     - An email address and a mobile number are censored in every response body outside the `/admin` scope with `HelperStringService.censorEmail` and `censorMobileNumber`: the profile, the mobile number routes, and the notification list. The admin user routes answer them whole. A membership is the exception for an email: a workspace `owner` or `admin` reads it whole on the workspace member list and the invite routes, and a project `admin` or a workspace `owner` or `admin` reads it whole on the project member list. The member lists censor it for every other caller.
     - The access token returned at login and refresh carries no email and the `username` whole, because its payload is signed and not encrypted ([Encoded-only data](#encoded-only-data)).
     - A name, username, and photo are whole wherever `UserRefResponseSchema` embeds them, and that schema carries no email. `UserMemberResponseSchema` adds the email in the workspace and project member responses.
     - `lastIpAddress` is in the owner's profile and the admin user detail, and the admin list omits it.
-    - `SessionResponseSchema` answers `ipAddress`, `userAgent`, and `geoLocation` whole to the owner and to an admin ([Session][ref-doc-reference-field-access-session]).
+    - `SessionResponseSchema` answers `ipAddress`, `userAgent`, and `geoLocation` whole to the owner and to an admin ([Field Access Reference: Session][ref-doc-reference-field-access-session]).
     - The request log of an activity entry is whole for the entry's actor and for an admin. The shared activity-log scope answers `null` for another actor's entry ([Activity log entry][ref-doc-reference-field-access-activity-log]).
     - A push token is in no response: `DeviceOwnershipResponseSchema` carries `notificationProvider` and no token, and the device carries no fingerprint.
 - Retention:
     - Self-deletion rewrites `email` and `username` to `deleted.<id>`. It clears `password` and the password fields, `name`, `gender`, `photo`, `lastIpAddress`, and the last-login fields, deletes the user's `PasswordHistory` rows, and queues the delete of the profile photo object. It soft-deletes the mobile numbers, rewriting each `number` to `deleted-{id}`, deletes the social links, queues a revoke of each stored provider token at its provider, and revokes every session and device ownership ([Self-deletion and purge][ref-doc-concept-user-deletion]). It soft-deletes the personal workspace and rewrites that row's `name` to `deleted-<id>`, the workspace's own id (`workspace.deletedPersonalNamePattern`). It rewrites nothing in another user's notifications: `inviterName`, `requesterName`, and `workspaceName` in their `metadata` keep their values. The `Notification` rows under the deleted user's own `userId` stay, and the `username` in their `metadata` keeps its value.
     - A photo replacement or removal queues the delete of the previous profile photo object.
     - A refresh of an analytic snapshot deletes the items of the earlier runs, the copied fingerprints included.
-    - The `activityLog` queue's daily `purgeExpired` job (`activityLog.purgeExpiredCron`) deletes `ActivityLog` rows `activityLog.retentionInMs` after `createdAt`, and the request log goes with them ([activityLog][ref-doc-reference-configuration-activity-log]).
-    - A push token is cleared (`notificationToken` and `notificationProvider` set to `null`) when its ownership is revoked by a device removal or self-deletion, at logout, when a login or a device refresh registers the same token for another user, when a device refresh sends `notificationToken` as `null`, by a failed send's token cleanup, and by the daily `cleanupStaleTokens` job (`notification.push.cleanupStaleTokensCron`) on an ownership idle longer than `notification.push.staleTokenThresholdInMs` ([notification][ref-doc-reference-configuration-notification]). The `DeviceOwnership` row has no purge.
-    - The import CSV is deleted by the `deleteImport` job that the import route writes in the same transaction as the import job (`user` queue, [Queue Reference][ref-doc-reference-queue-jobs]).
-    - The export CSV has no job that deletes it. Its path sits under `storage.temporaryPath` ([storage][ref-doc-reference-configuration-storage]), and the lifecycle rule of the private bucket expires that prefix ([S3 buckets][ref-doc-production-s3-buckets]). The application sets no lifecycle rule.
+    - The `activityLog` queue's daily `purgeExpired` job (`activityLog.purgeExpiredCron`) deletes `ActivityLog` rows `activityLog.retentionInMs` after `createdAt`, and the request log goes with them ([Configuration Reference: activityLog][ref-doc-reference-configuration-activity-log]).
+    - A push token is cleared (`notificationToken` and `notificationProvider` set to `null`) when its ownership is revoked by a device removal or self-deletion, at logout, when a login or a device refresh registers the same token for another user, when a device refresh sends `notificationToken` as `null`, by a failed send's token cleanup, and by the daily `cleanupStaleTokens` job (`notification.push.cleanupStaleTokensCron`) on an ownership idle longer than `notification.push.staleTokenThresholdInMs` ([Configuration Reference: notification][ref-doc-reference-configuration-notification]). The `DeviceOwnership` row has no purge.
+    - The import CSV is deleted by the `deleteImport` job that the import route writes in the same transaction as the import job (`user` queue, [Queue Reference: Jobs][ref-doc-reference-queue-jobs]).
+    - The export CSV has no job that deletes it. Its path sits under `storage.temporaryPath` ([Configuration Reference: storage][ref-doc-reference-configuration-storage]), and the lifecycle rule of the private bucket expires that prefix ([S3 buckets][ref-doc-production-s3-buckets]). The application sets no lifecycle rule.
     - A refused import adds the same `deleteImport` row, after the key and missing-object checks. A CSV that is never submitted, or whose import ends in an outage or an unexpected error, stays in the private bucket until that same lifecycle rule expires it.
     - `Session` rows follow the retention of the Credential level, and so do the `to` of `Verification` and `ForgotPassword`.
     - `Device`, `Notification` (with the sealed mobile number and the plain names in its `metadata`, the recipient's `username` included), `NotificationDelivery`, `WorkspaceInvite`, and `WorkspaceJoinRequest` rows have no purge, and an `Outbox` row is never deleted.

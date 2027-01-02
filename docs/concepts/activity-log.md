@@ -28,7 +28,7 @@ The `activity-log` module keeps the audit trail of the application. Start here w
 - [I18n][ref-doc-concept-i18n]: the `activityLog` message keys
 - [Activity Log Guide][ref-doc-guide-activity-log]: record a new action with its actor and target rows
 - [Activity Log Reference][ref-doc-reference-activity-log]: every action, its rows, and its metadata
-- [Status Codes Reference][ref-doc-reference-status-codes-activity-log]: the code and message of `ActivityLogContractInvalidException`
+- [Status Codes Reference: `activity-log`][ref-doc-reference-status-codes-activity-log]: the code and message of `ActivityLogContractInvalidException`
 
 ## Overview
 
@@ -48,7 +48,7 @@ sequenceDiagram
     PR->>DB: insert the rows whose id is absent
 ```
 
-- An entry is an outbox row added in the transaction of the write it records. The action and its entry commit together or not at all, and a worker writes the row afterward ([Queue][ref-doc-concept-queue-outbox]).
+- An entry is an outbox row added in the transaction of the write it records. The action and its entry commit together or not at all, and a worker writes the row afterward ([Outbox row in the transaction][ref-doc-concept-queue-outbox]).
 - `ActivityLogProcessor` hands the job to `ActivityLogProcessCreateManyUseCase`, which calls `ActivityLogService.createMany`. `ActivityLogRepository.createMany` reads which ids already exist and inserts only the absent ones, so a retried job writes no row twice.
 - The id and the `createdAt` of a row are drawn when the entry is recorded, so every retry carries the same values.
 - A job records entries too. Every row stores the actor's request log and a job runs outside the request, so its payload carries `ActivityLogQueue.toPayload(...)` (the API key id, the actor id, and the request log of the request that queued it), and its use case passes that payload to `recordEffectFromPayload`.
@@ -109,14 +109,14 @@ An action one user takes on another writes two rows:
 - A login on a device that other users hold writes target rows only. Each user whose live sessions the login revoked gets one `userSessionRevokedByDeviceLogin` row, and a user with no live session gets none ([Session][ref-doc-concept-session]).
 - An admin ownership transfer writes three entries: one for the admin, one for the previous owner, and one for the new owner.
 
-Look up the pair of any action in [Activity Log Reference][ref-doc-reference-activity-log-pairs]. The workspace volume metrics leave out the target actions that `ActivityLogWorkspaceVolumeContract` lists ([Analytic][ref-doc-concept-analytic-activity]).
+Look up the pair of any action in [Actor and target pairs][ref-doc-reference-activity-log-pairs]. The workspace volume metrics leave out the target actions that `ActivityLogWorkspaceVolumeContract` lists ([Metrics fed by the activity log][ref-doc-concept-analytic-activity]).
 
 ## Failed logins
 
 A counted wrong password leaves its entries although the login is refused, because they commit before the exception is thrown. A refusal that counts nothing records none of them: an unknown email, an account that is not active or has no password, and any attempt on a locked account.
 
 - A wrong password on an active account that is not locked runs one transaction that counts the attempt and records `userLoginFailed`. The failed user is both `userId` and `createdBy`. The use case then throws `UserCredentialInvalidException`.
-- When the counted attempt reaches the budget, the same transaction records `userMaxPasswordAttemptReached` and adds the `loginLocked` notification, and the login throws the same `UserCredentialInvalidException` ([User][ref-doc-concept-user-lockout]).
+- When the counted attempt reaches the budget, the same transaction records `userMaxPasswordAttemptReached` and adds the `loginLocked` notification, and the login throws the same `UserCredentialInvalidException` ([Status and lockout][ref-doc-concept-user-lockout]).
 - The lock on MFA attempts records `userMaxMfaAttemptReached` the same way ([MFA][ref-doc-concept-mfa]).
 - The three actions take `user` as `target` and `workspace` as `none`, with empty metadata.
 - A wrong password on a reauthentication records `userReauthenticationFailed`, and every wrong MFA proof records `userMfaVerificationFailed`, both in the same way and beside the reach-max entry when the budget is reached.
@@ -153,7 +153,7 @@ if (isLocked) {
 }
 ```
 
-The analytic failed-login and lockout metrics count these three rows ([Analytic][ref-doc-concept-analytic-activity]).
+The analytic failed-login and lockout metrics count these three rows ([Metrics fed by the activity log][ref-doc-concept-analytic-activity]).
 
 ## Reading entries
 
@@ -161,7 +161,7 @@ There are five lists: the caller's own entries and a workspace's entries, each f
 
 - A user-scoped list returns every row whose `userId` is that user, with or without a workspace: the actions the user performed and the target rows written when someone else acted on the user.
 - A workspace-scoped list returns the rows of one workspace. The shared one (the `/shared` routes the logged-in user calls) is narrowed to the caller's rows, the rows whose `userId` is the caller, and sits behind the `workspace` flag and the workspace guard. The admin one is narrowed only when a `userId` filter is passed, so a paired workspace action shows twice there, once for each party.
-- The admin list by API key returns the rows whose `apiKeyId` is that key, offset-paginated like the other admin lists. A soft-deleted key keeps its entries listable until the retention purges them, and an id no key holds answers an empty list ([API Key][ref-doc-concept-api-key-delete]).
+- The admin list by API key returns the rows whose `apiKeyId` is that key, offset-paginated like the other admin lists. A soft-deleted key keeps its entries listable until the retention purges them, and an id no key holds answers an empty list ([API Key: Soft delete][ref-doc-concept-api-key-delete]).
 - An admin list needs `@RoleProtected()` for an admin role and the `activityLog` `read` policy beside the policy of the subject it lists: `user`, `workspace`, or `apiKey`.
 - The only order preset is `latest`, `createdAt` descending.
 - The shared scope maps its page through `ActivityLogUtil.toMaskedList`. A row the reader created stays whole. A row another actor created has `ipAddress`, `userAgent`, `geoLocation`, and `createdBy` set to `null` and no `actorUserId` in its metadata, so a target row never exposes the actor's request. Every shared row has `apiKeyId` set to `null`, the reader's own included.
@@ -207,7 +207,7 @@ An entry stores the actor's request log (IP address, user agent, location), pers
 
 - The `activityLog` queue declares a daily `purgeExpired` job (cron `activityLog.purgeExpiredCron`, `0 3 * * *`, in the `app.timezone` zone). `ActivityLogProcessPurgeExpiredUseCase` calls `ActivityLogService.purgeExpired`, which deletes with one `deleteMany` every row whose `createdAt` is older than `activityLog.retentionInMs` (365 days) and returns the count as `activityLogs` beside the job's message. Until then an entry stays listable, a deleted key's included.
 - The retention is no shorter than `analytic.maxWindowInMs` (90 days), so no metric window reads a purged row.
-- Find the keys in the [Configuration Reference][ref-doc-reference-configuration-activity-log].
+- Find the keys in [Configuration Reference: activityLog][ref-doc-reference-configuration-activity-log].
 
 <!-- REFERENCES -->
 

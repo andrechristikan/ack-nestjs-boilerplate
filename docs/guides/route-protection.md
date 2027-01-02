@@ -21,7 +21,7 @@ Give your new controller method the guards it needs. It helps to know what each 
 - [Authentication][ref-doc-concept-authentication]: the JWT and social guards
 - [API Key][ref-doc-concept-api-key]: the default and system keys
 - [Term Policy][ref-doc-concept-term-policy]: the acceptance gate
-- [Security][ref-doc-concept-security]: the throttle tiers
+- [Rate limiting][ref-doc-concept-security]: the throttle tiers
 - [Decorators and Guards Reference][ref-doc-reference-decorators-and-guards]: the full decorator order, each guard's store key, and the missing-entry exceptions
 - [Feature Flag][ref-doc-concept-feature-flag]: the flags and their metadata
 - [Role Guide][ref-doc-guide-role]: the roles and policies a gate checks

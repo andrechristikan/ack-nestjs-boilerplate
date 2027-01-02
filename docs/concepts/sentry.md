@@ -19,13 +19,13 @@ Turn Sentry on and it receives the application's errors and logs, each scrubbed 
 ## Related Documents
 
 - [Logging][ref-doc-concept-logging]: the log pipeline Sentry Logs forward, and the redaction both share
-- [Logging Reference][ref-doc-reference-logging]: the redacted keys the scrubbers apply
-- [Middleware Reference][ref-doc-reference-middleware-sentry]: where the tracing interceptor runs among the interceptors
+- [Redacted keys][ref-doc-reference-logging]: the keys the scrubbers apply
+- [Sentry tracing][ref-doc-reference-middleware-sentry]: where the tracing interceptor runs among the interceptors
 - [Error Handling][ref-doc-concept-error-handling]: the filters that report a 5xx
-- [Queue][ref-doc-concept-queue-retries]: the last attempt on which a failed job reports
-- [Dependencies][ref-doc-dependencies-optional]: Sentry among the optional integrations
-- [Configuration Reference][ref-doc-reference-configuration-sentry]: the `sentry` keys this page names
-- [Production][ref-doc-production-observability]: the fixed production log levels and the sampling variables
+- [Retries and unrecoverable failure][ref-doc-concept-queue-retries]: the last attempt on which a failed job reports
+- [Optional adapters][ref-doc-dependencies-optional]: Sentry among the optional integrations
+- [Configuration Reference: sentry][ref-doc-reference-configuration-sentry]: the `sentry` keys this page names
+- [Observability][ref-doc-production-observability]: the fixed production log levels and the sampling variables
 
 ## Overview
 
@@ -48,7 +48,7 @@ flowchart TB
 - Sentry is an optional integration. Set `SENTRY_DSN` to turn it on. With no DSN the application never calls `Sentry.init`, so every `SentryService` call sends nothing.
 - `src/instrument.ts` is the first import of `src/main.ts` and `src/migration.ts`. It reads the `app`, `logger`, and `sentry` configs, builds the scrubbing utilities, and initializes Sentry before any application code loads.
 - `SentryModule.forRoot()` is a global kit module that provides and exports `SentryService`, the one way to report from code inside the NestJS container. `bootstrapFailed` runs outside the container and reports on its own.
-- `SentryModule.forRoot()` also imports the `SentryModule.forRoot()` of `@sentry/nestjs/setup`, which registers the global `SentryTracingInterceptor`. That interceptor names the Sentry transaction after the HTTP method and route path ([Middleware Reference][ref-doc-reference-middleware-sentry]).
+- `SentryModule.forRoot()` also imports the `SentryModule.forRoot()` of `@sentry/nestjs/setup`, which registers the global `SentryTracingInterceptor`. That interceptor names the Sentry transaction after the HTTP method and route path ([Sentry tracing][ref-doc-reference-middleware-sentry]).
 - `Sentry.init` runs with the environment (`app.env`), the release (`app.version`), and stack traces attached. `dataCollection` sets `userInfo` and `cookies` to `false` and `httpBodies` to `['incomingRequest']`, so no response or outgoing body reaches Sentry. The keys `sentry.tracesSampleRate` and `sentry.profileSessionSampleRate` set sampling, the profile sessions follow the trace lifecycle (`profileLifecycle: 'trace'`), and `sentry.maxBreadcrumbs`, `sentry.normalizeDepth`, and `sentry.maxValueLength` bound what an event carries.
 - `Sentry.init` adds Node.js profiling and the Pino integration to Sentry's default integrations, and `SentryUtil.prependQueueAttempt` places an event processor ahead of them, so it runs before `Dedupe`.
 - The third-party health check reports Sentry `down` while `SENTRY_DSN` is unset or the client is not initialized: [Health checks][ref-doc-dependencies-health].
@@ -76,7 +76,7 @@ The id ties an issue, a span, or a log to the account it failed for. The JWT acc
 - The Sentry SDK captures the error of every failed attempt of a `@Processor` class on its own. The event processor from `prependQueueAttempt` drops that capture by its mechanism type (`SentryQueueMechanismType`), so a failed attempt that BullMQ retries raises no issue.
 - `OutboxProcessorBase.onFailed` passes a job that will not retry to the same `reportFailure`, and Sentry ignores a second capture of an error object it already saw. A failure that carries no job is reported with no tag or context.
 - `MfaTotpService.readSecret` reports a TOTP secret that fails to decrypt, an operator fault the client sees as a non-5xx answer.
-- `bootstrapFailed` calls `Sentry.captureException` and `Sentry.flush` itself, because it runs outside the NestJS container ([Logging][ref-doc-concept-logging-boot]).
+- `bootstrapFailed` calls `Sentry.captureException` and `Sentry.flush` itself, because it runs outside the NestJS container ([Boot and seed failures][ref-doc-concept-logging-boot]).
 
 `beforeSend` then returns `null` for each event below, and Sentry does not send it:
 
@@ -88,7 +88,7 @@ The trace sampler returns 0 for a request or transaction on an excluded route, a
 
 ## Scrubbing
 
-Every outbound item passes a scrubber from `SentryUtil` before it leaves the process: `scrubEvent` in `beforeSend`, `scrubSpan` in `beforeSendSpan`, `scrubBreadcrumb` in `beforeBreadcrumb`, and `scrubLog` in `beforeSendLog`. A scrubber uses the `LoggerSensitiveFields` list and the `[REDACTED]` marker of the logger ([Logging][ref-doc-concept-logging-redaction]). Its key checks also read `LoggerSentryClientIpFields`, the client-IP keys.
+Every outbound item passes a scrubber from `SentryUtil` before it leaves the process: `scrubEvent` in `beforeSend`, `scrubSpan` in `beforeSendSpan`, `scrubBreadcrumb` in `beforeBreadcrumb`, and `scrubLog` in `beforeSendLog`. A scrubber uses the `LoggerSensitiveFields` list and the `[REDACTED]` marker of the logger ([Redaction][ref-doc-concept-logging-redaction]). Its key checks also read `LoggerSentryClientIpFields`, the client-IP keys.
 
 This excerpt from `src/instrument.ts` shows the span, breadcrumb, and log hooks passing each item to its scrubber:
 
@@ -104,14 +104,14 @@ beforeSendLog(log) {
 },
 ```
 
-- Ids stay readable so a failure can be traced, and a credential in a path param or a query value never reaches Sentry. The request URL replaces a path segment whose route-template param name is a sensitive key with `[REDACTED]` and keeps every other segment. The template comes from the event `transaction`; with none, or a name that is not `METHOD /path`, the URL keeps every segment. The query string keeps its keys in order and replaces a sensitive value with `[REDACTED]`, and the fragment is dropped, with or without a template. The rule: [Logging Reference][ref-doc-reference-logging-masked].
+- Ids stay readable so a failure can be traced, and a credential in a path param or a query value never reaches Sentry. The request URL replaces a path segment whose route-template param name is a sensitive key with `[REDACTED]` and keeps every other segment. The template comes from the event `transaction`; with none, or a name that is not `METHOD /path`, the URL keeps every segment. The query string keeps its keys in order and replaces a sensitive value with `[REDACTED]`, and the fragment is dropped, with or without a template. The rule: [URL redaction][ref-doc-reference-logging-masked].
 - A transaction name and a span name keep their path as written, a route template for an incoming request and the target URL for an outgoing call. `maskName` still redacts a sensitive query value in the part after the method and drops the fragment.
 - A request header whose name is on either list is redacted, and every cookie value is redacted.
 - A request body is parsed when it is JSON and redacted by key. A form body is redacted by key, including keys such as `user[password]`. Any other body becomes `[REDACTED]`.
 - Trace context data, span attributes, and breadcrumb data apply the URL rule to their URL fields, taking the template from their own `http.route` (a URL with no `http.route` keeps every segment), redact a sensitive value in their query fields, delete their fragment fields, redact their body fields, and redact a header attribute (`http.request.header.<name>`) whose header is on either list. The SDK copies the raw request headers into span attributes even with `dataCollection.userInfo` off.
 - `extra` and every context are redacted by key, to a depth of ten levels. The constant `LoggerSentryRedactMaxDepth` sets the ten, and a deeper object becomes `[REDACTED]`. `sentry.normalizeDepth` is a separate option: it bounds how deep Sentry serializes an event.
-- Log attributes are redacted by key and scrubbed like trace data. `scrubLog` leaves the log message as it is, so no key-based redaction covers it. Which messages the logger cleans is in [Logging][ref-doc-concept-logging-redaction].
-- `LoggerSentryClientIpFields` holds `ip`, the field the request log writes, and the client-IP headers, such as `x-forwarded-for` and `x-real-ip` ([Logging Reference][ref-doc-reference-logging]):
+- Log attributes are redacted by key and scrubbed like trace data. `scrubLog` leaves the log message as it is, so no key-based redaction covers it. Which messages the logger cleans is in [Redaction][ref-doc-concept-logging-redaction].
+- `LoggerSentryClientIpFields` holds `ip`, the field the request log writes, and the client-IP headers, such as `x-forwarded-for` and `x-real-ip` ([Redacted keys][ref-doc-reference-logging]):
     - A key on it is redacted at any depth of log attributes, `extra`, contexts, and a JSON body, in the request headers of an event, and in a header attribute. An `ip` key that holds a server address is redacted too.
     - It is not read for a query string or a form body, or for a span attribute or breadcrumb field that is no header attribute. The SDK writes the client address on a span only with `dataCollection.userInfo` on, and `src/instrument.ts` sets it to `false`.
     - The logger does not read it, so the application's own log keeps the client IP.

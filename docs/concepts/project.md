@@ -19,7 +19,7 @@ Each project lives inside one workspace and keeps its own members and roles, all
 ## Related Documents
 
 - [Workspace][ref-doc-concept-workspace]: the workspace that scopes every project, the workspace roles the bypass reads, and the guard that runs first
-- [Authorization][ref-doc-concept-authorization]: the guard pipeline in which the project guard follows the workspace guard
+- [Workspace and project gates][ref-doc-concept-authorization]: the guard pipeline in which the project guard follows the workspace guard
 - [Feature Flag][ref-doc-concept-feature-flag]: the `workspace` flag that every user route here carries and the `/admin` routes omit
 - [Pagination][ref-doc-concept-pagination]: the cursor strategy of the `/user` project lists and the offset strategy of the admin list
 - [Database][ref-doc-concept-database]: the generated unique values that draw a project slug
@@ -27,8 +27,8 @@ Each project lives inside one workspace and keeps its own members and roles, all
 - [Decorators and Guards Reference][ref-doc-reference-decorators-and-guards]: the decorator order, the `ProjectContextStoreKey` store key, and the missing-entry exceptions of the project guard
 - [Activity Log Reference][ref-doc-reference-activity-log]: the entries each project action writes, such as `projectDeleted`
 - [Database Reference][ref-doc-reference-database]: the `Project` and `ProjectMember` models
-- [Configuration Reference][ref-doc-reference-configuration-project]: the values of the `project` keys named here
-- [Status Codes Reference][ref-doc-reference-status-codes-project]: the status code and message of each exception named here
+- [Configuration Reference: project][ref-doc-reference-configuration-project]: the values of the `project` keys named here
+- [Status Codes Reference][ref-doc-reference-status-codes]: the status code and message of each exception named here
 
 ## Overview
 
@@ -48,7 +48,7 @@ flowchart TB
 - A project is a unit of work inside one workspace. A `/user` project route is reached through its workspace: the caller names the workspace in the `x-workspace-id` header, and a route on one project names it in the `:projectId` path parameter. There is no project header.
 - A project has its own members and its own roles, `admin`, `member`, and `viewer` (`EnumProjectMemberRole`), independent of the workspace role.
 - The module owns `Project` and `ProjectMember`. The fields are in `prisma/schema.prisma`.
-- A flow runs controller, use case, service, repository, and a write flow's use case opens the one transaction. Each activity entry is an outbox row added in it, by the use case or by a service that injects the queue class ([Queue][ref-doc-concept-queue-outbox]).
+- A flow runs controller, use case, service, repository, and a write flow's use case opens the one transaction. Each activity entry is an outbox row added in it, by the use case or by a service that injects the queue class ([Outbox row in the transaction][ref-doc-concept-queue-outbox]).
 
 ## Projects inside a workspace
 
@@ -62,7 +62,7 @@ flowchart TB
     - Anyone else needs a member row (`ProjectMemberForbiddenException`, 403) whose role is in the list (`ProjectRoleForbiddenException`, 403).
 5. With no roles listed, a member row is required and the bypass does not apply. Only the leave route lists no roles. Every other project route lists roles (the read and the member list list all three), so the bypass reaches them.
 
-The guard stores the project and the member under `ProjectContextStoreKey`, and `@ProjectContext()` reads them. `projectMember` is `null` when the bypass let a workspace admin in without a row. A use case that needs a real row asks for it (`assertMember`) and answers `ProjectMemberNotFoundException` when there is none ([Decorators and Guards Reference][ref-doc-reference-decorators-and-guards-project]).
+The guard stores the project and the member under `ProjectContextStoreKey`, and `@ProjectContext()` reads them. `projectMember` is `null` when the bypass let a workspace admin in without a row. A use case that needs a real row asks for it (`assertMember`) and answers `ProjectMemberNotFoundException` when there is none ([`@ProjectProtected(...roles)`][ref-doc-reference-decorators-and-guards-project]).
 
 `ProjectMemberService.validateProjectGuard` in `src/modules/project/services/project.member.service.ts` ends with the bypass and the role checks of step 4:
 
@@ -124,7 +124,7 @@ The peer rule answers `ProjectMemberPeerForbiddenException` (403) when the calle
 - Removing yourself is refused for every caller, a workspace `owner` or `admin` included, by a check that runs before the peer rule and answers the same exception: use leave.
 - A project `admin` can manage `member` and `viewer` rows. Creating an `admin`, or acting on one, needs a workspace `owner` or `admin`.
 - Nothing counts the remaining admins, so the last project `admin` can leave and a project can end with no members. A workspace `owner` or `admin` still reaches it through the bypass.
-- A member row is hard-deleted. A workspace leave or member removal deletes the user's project rows in that workspace ([Workspace][ref-doc-concept-workspace-roles]).
+- A member row is hard-deleted. A workspace leave or member removal deletes the user's project rows in that workspace ([Roles and ownership][ref-doc-concept-workspace-roles]).
 - An assign, a role update, and a removal write an entry for the caller and, when the target is someone else, a second entry for the target. A removal always writes both because removing yourself is refused. A leave writes one entry.
 
 ## Slug
@@ -169,7 +169,7 @@ await this.databaseService.withTransaction(async tx => {
 });
 ```
 
-Member rows stay, and no route restores a project. A deleted project answers `ProjectNotFoundException` to the guard. A workspace soft delete soft-deletes its live projects (slug rewritten, member rows kept) in chunks of `project.delete.chunkSize` ([Workspace][ref-doc-concept-workspace-soft-delete]).
+Member rows stay, and no route restores a project. A deleted project answers `ProjectNotFoundException` to the guard. A workspace soft delete soft-deletes its live projects (slug rewritten, member rows kept) in chunks of `project.delete.chunkSize` ([Workspace: Soft delete][ref-doc-concept-workspace-soft-delete]).
 
 <!-- REFERENCES -->
 
@@ -187,5 +187,5 @@ Member rows stay, and no route restores a project. A deleted project answers `Pr
 [ref-doc-reference-activity-log]: ../reference/activity-log.md
 [ref-doc-reference-database]: ../reference/database.md
 [ref-doc-reference-configuration-project]: ../reference/configuration.md#project
-[ref-doc-reference-status-codes-project]: ../reference/status-codes.md#project
+[ref-doc-reference-status-codes]: ../reference/status-codes.md
 [ref-doc-guide-route-protection]: ../guides/route-protection.md

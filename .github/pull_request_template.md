@@ -54,10 +54,9 @@
 
 <!-- Tick on submit. Skip a row when that surface is out of scope. -->
 
-- [ ] `pnpm lint`
-- [ ] `pnpm typecheck`
+- [ ] `pnpm lint`, `pnpm typecheck`, `pnpm deadcode`, `pnpm spell`, `pnpm lint:docs`, and `pnpm build`
 - [ ] Boot (`pnpm start:dev`)
-- [ ] Database / seed: no change, or owner commands noted: …
+- [ ] Database / seed: no change, or the commands to run: …
 - [ ] Config / environment variables: no change, or keys noted (also `.env.example`): …
 - [ ] Layering and HTTP/DTO rules followed for touched modules
 - [ ] No secrets in logs or response DTOs

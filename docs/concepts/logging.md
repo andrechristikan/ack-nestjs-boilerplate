@@ -22,8 +22,8 @@ Pino writes the application's logs, behind the NestJS `Logger` you already call.
 - [Sentry][ref-doc-concept-sentry]: the event scrub that shares the redaction constants, and the reports a boot failure sends
 - [Middleware Reference][ref-doc-reference-middleware]: the request id middleware that sets the `requestId` and `correlationId` every line carries
 - [Error Handling][ref-doc-concept-error-handling]: the filters that write the `warn` and `error` lines of a failed request
-- [Configuration Reference][ref-doc-reference-configuration-logger]: the values of the `logger` keys named here
-- [Production][ref-doc-production-observability]: the JSON output and Sentry sampling the production container sets
+- [Configuration Reference: logger][ref-doc-reference-configuration-logger]: the values of the `logger` keys named here
+- [Observability][ref-doc-production-observability]: the JSON output and Sentry sampling the production container sets
 
 ## Overview
 
@@ -43,7 +43,7 @@ flowchart TB
 - `logger.enabled` switches logging on, and `logger.level` sets the threshold. With `LOGGER_ENABLED` off Pino's level is the string `silent`, which is not an `EnumLoggerLevel` member, and Pino drops every line, a `fatal` one included.
 - A level says who must act: `fatal` means the process cannot continue, `error` means someone must look, `warn` means degraded but handled, `info` is a lifecycle fact, and `debug` and `trace` are detail.
 - The output goes to a pretty console when `logger.prettyEnabled` is on, to a rolling file when `logger.fileEnabled` is on, and to standard output as JSON when neither is on. The files are `./logs/api.<n>.log` under `logger.filePath`, numbered from 1, and a new number starts daily or at 10 MB.
-- A log record is one JSON object with a fixed set of fields ([Logging Reference][ref-doc-reference-logging-fields]).
+- A log record is one JSON object with a fixed set of fields ([Log record fields][ref-doc-reference-logging-fields]).
 
 ## Logger handover
 
@@ -92,7 +92,7 @@ this.sensitivePaths = LoggerSensitivePaths.map(path =>
 
 An `Error` under the `err` key is serialized once, by the `err` serializer (`LoggerUtil.serializeError`), to `type`, `message`, `httpStatus`, `statusCode` (an `AppBaseException`'s five-digit code), `errorCode` (a foreign error's own `code`), and `stack`, plus its `cause` chain. Each level leaves out a field the error does not carry, and no `code` key is written. The chain follows at most five causes (`logger.redactMaxDepth`, counted from the error by its own counter), and a deeper cause is left out. A cause that is not an `Error` goes through `redactValue`. So does any other value under `err`, such as a provider's error text or object: an object is redacted by key, and a string stays as written.
 
-The same constants feed the Sentry scrub, so a key added once is redacted in both places ([Sentry][ref-doc-concept-sentry-scrubbing]).
+The same constants feed the Sentry scrub, so a key added once is redacted in both places ([Scrubbing][ref-doc-concept-sentry-scrubbing]).
 
 ## Boot and seed failures
 

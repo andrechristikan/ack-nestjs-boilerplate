@@ -73,14 +73,14 @@ Every entry has the same fields: its class, where it is mounted, the order, the 
 - Class: `RequestHelmetMiddleware`, mounted by `RequestMiddlewareModule`.
 - Order: 3.
 - Config keys: `request.helmet.maxAgeInSeconds`, `request.helmet.includeSubDomainsEnabled`, and `request.helmet.preloadEnabled`.
-- Behavior: it sets `cache-control: no-store` and runs Helmet with an explicit options object. The headers it sets are listed in [Security][ref-doc-security-headers].
+- Behavior: it sets `cache-control: no-store` and runs Helmet with an explicit options object. The headers it sets are listed in [Security: Headers][ref-doc-security-headers].
 
 ## CORS
 
 - Class: `RequestCorsMiddleware`, mounted by `RequestMiddlewareModule`.
 - Order: 4.
 - Config keys: `request.cors.allowedOrigins`, `request.cors.allowedMethods`, `request.cors.allowedHeaders`, `request.cors.exposedHeaders`, and `request.cors.maxAgeInSeconds`.
-- Behavior: it matches the `Origin` against the allowed patterns, allows credentials unless the list holds `*`, and answers a preflight that passes the origin check with 204. The matching rules are in [Security][ref-doc-security-cors].
+- Behavior: it matches the `Origin` against the allowed patterns, allows credentials unless the list holds `*`, and answers a preflight that passes the origin check with 204. The matching rules are in [CORS][ref-doc-security-cors].
 
 ## URL version
 
@@ -101,7 +101,7 @@ Every entry has the same fields: its class, where it is mounted, the order, the 
 - Class: `RequestCustomLanguageMiddleware`, mounted by `RequestMiddlewareModule`.
 - Order: 7.
 - Config keys: `message.availableLanguages` and `message.defaultLanguage`.
-- Behavior: it normalizes the `x-custom-lang` header, keeps it only when it names an available language, takes `message.defaultLanguage` otherwise, and writes the result to the request store and back to the header. Normalizing takes the first entry of a `,` or `;` list, drops the region subtag after `-` or `_`, trims, and lower-cases, so `en-US,en;q=0.9` becomes `en`. The rules are in [I18n][ref-doc-i18n-resolution].
+- Behavior: it normalizes the `x-custom-lang` header, keeps it only when it names an available language, takes `message.defaultLanguage` otherwise, and writes the result to the request store and back to the header. Normalizing takes the first entry of a `,` or `;` list, drops the region subtag after `-` or `_`, trims, and lower-cases, so `en-US,en;q=0.9` becomes `en`. The rules are in [Language resolution][ref-doc-i18n-resolution].
 
 ## Compression
 

@@ -26,8 +26,8 @@ Every protected route decides whether its caller may use it. Read on before you 
 - [Workspace][ref-doc-workspace]: the workspace guard and the `x-workspace-id` header
 - [Project][ref-doc-project]: the project guard and its member roles
 - [Feature Flag][ref-doc-feature-flag]: the flag guard in the stack
-- [Request Pipeline][ref-doc-concept-request-pipeline]: where guards sit on a request
-- [Security][ref-doc-concept-security]: the rate limits that run beside the guards
+- [Request Pipeline: Guards][ref-doc-concept-request-pipeline]: where guards sit on a request
+- [Rate limiting][ref-doc-concept-security]: the rate limits that run beside the guards
 - [Route Protection Guide][ref-doc-guide-route-protection]: stack the decorators on a route
 - [Role Guide][ref-doc-guide-role]: create a role and its policies
 - [Decorators and Guards Reference][ref-doc-reference-decorators-and-guards]: the decorator order, each guard's store key, and the missing-entry exceptions
@@ -173,7 +173,7 @@ Policies belong to admin-type roles:
 
 ## Term-policy gate
 
-`@TermPolicyAcceptanceProtected()` rejects a request until the user has accepted the latest published version of each required legal document. The guard, its defaults, and the routes that skip it are in [Term Policy][ref-doc-concept-term-policy-guard].
+`@TermPolicyAcceptanceProtected()` rejects a request until the user has accepted the latest published version of each required legal document. The guard, its defaults, and the routes that skip it are in [Acceptance at sign-up and per request][ref-doc-concept-term-policy-guard].
 
 ## Workspace and project gates
 

@@ -24,7 +24,7 @@ Look up a log field, a redacted key, or an access-log exclusion here.
 - [Logging][ref-doc-concept-logging]: how the logger produces the records, request log, and redaction listed here
 - [Sentry][ref-doc-concept-sentry]: the event scrub that reads the Redacted keys list and the client-IP keys
 - [Middleware Reference][ref-doc-reference-middleware]: the request id and Pino HTTP middleware that fill `requestId` and the access-log line
-- [Configuration Reference][ref-doc-reference-configuration-logger]: the `logger` keys behind the switches and filters named here
+- [Configuration Reference: logger][ref-doc-reference-configuration-logger]: the `logger` keys behind the switches and filters named here
 
 ## Levels
 
@@ -129,7 +129,7 @@ In Sentry each item takes its template from its own data: `http.route` in span a
 - an unmatched path
 - an event with no `transaction`, or one that is not a `METHOD /path` name
 
-The scrubbers apply `redactUrl` to `request.url` and to these keys: `url`, `to`, `from`, `url.full`, `url.path`, `http.url`, `http.target`, and `http.request.header.referer` (`LoggerSentryUrlKeys`). They apply `redactQuery` to `url.query`, `http.query`, and `request.query_string`, delete `url.fragment` and `http.fragment`, and redact the body at `http.request.body.data` (`LoggerSentryBodyKeys`). A header attribute (`http.request.header.<name>` and the other `LoggerSentryHeaderKeyPrefixes`) is redacted when its header name is in `LoggerSensitiveFields` or in `LoggerSentryClientIpFields` ([Redacted keys](#redacted-keys)). A transaction or span name is redacted with no template, so its path stays as written ([Sentry][ref-doc-concept-sentry-scrubbing]).
+The scrubbers apply `redactUrl` to `request.url` and to these keys: `url`, `to`, `from`, `url.full`, `url.path`, `http.url`, `http.target`, and `http.request.header.referer` (`LoggerSentryUrlKeys`). They apply `redactQuery` to `url.query`, `http.query`, and `request.query_string`, delete `url.fragment` and `http.fragment`, and redact the body at `http.request.body.data` (`LoggerSentryBodyKeys`). A header attribute (`http.request.header.<name>` and the other `LoggerSentryHeaderKeyPrefixes`) is redacted when its header name is in `LoggerSensitiveFields` or in `LoggerSentryClientIpFields` ([Redacted keys](#redacted-keys)). A transaction or span name is redacted with no template, so its path stays as written ([Scrubbing][ref-doc-concept-sentry-scrubbing]).
 
 ## Redacted keys
 

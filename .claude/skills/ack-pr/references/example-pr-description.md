@@ -70,10 +70,9 @@ n/a
 
 ## Checklist
 
-- [x] `pnpm lint`
-- [x] `pnpm typecheck`
+- [x] `pnpm lint`, `pnpm typecheck`, `pnpm deadcode`, `pnpm spell`, `pnpm lint:docs`, and `pnpm build`
 - [x] Boot (`pnpm start:dev`)
-- [x] Database / seed: no change, or owner commands noted: `pnpm db:migrate` adds `isActive`; the country seed is unchanged.
+- [x] Database / seed: no change, or the commands to run: `pnpm db:migrate` adds `isActive`; the country seed is unchanged.
 - [x] Config / environment variables: no change, or keys noted (also `.env.example`): no change.
 - [x] Layering and HTTP/DTO rules followed for touched modules
 - [x] No secrets in logs or response DTOs

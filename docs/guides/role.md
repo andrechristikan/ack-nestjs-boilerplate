@@ -22,16 +22,16 @@ Add a role with its own permissions, for an account type that should reach less 
 - [User][ref-doc-concept-user]: the account a role is assigned to
 - [Seeded rows][ref-doc-reference-database-role]: the three roles and the admin policies a seed writes
 - [Decorators and Guards Reference][ref-doc-reference-decorators-and-guards]: the role and policy guards
-- [Status Codes Reference][ref-doc-reference-status-codes-role]: the code and message of each exception named here
+- [Status Codes Reference][ref-doc-reference-status-codes]: the code and message of each exception named here
 - [HTTP Contract Reference][ref-doc-reference-http-contract]: the envelope of the answers shown under Check the result
-- [Pagination Reference][ref-doc-reference-pagination]: the `metadata` fields of the policy list and its cursor form
+- [Metadata fields][ref-doc-reference-pagination]: what the policy list and its cursor form return in `metadata`
 
 ## Prerequisites
 
 - A running API, seeded ([Seed Guide][ref-doc-guide-seed]), and the seeded default API key, sent as `<key>:<secret>` ([Seeded rows][ref-doc-reference-database-apikey]).
 - An access token of an actor that outranks the role you create. Log in as `superadmin@mail.com` with `POST /api/v1/public/user/login/credential`; its local password is in [Seeded rows][ref-doc-reference-database-user]. The seeded `superadmin` role (type `superAdmin`) outranks every type. An `admin` outranks only the `user` type, and a `user`-type role holds no policies.
 - The actor's role holds the abilities the routes check. Every role and policy route checks the `role` subject: `read` and `create` to create a role or a policy, `read` and `update` to change one, and `read` and `delete` to delete one. Step 3 also needs `user: [read, create]`. The seeded `admin` role holds them, and a `superAdmin` passes every check with no policy rows.
-- AWS SES keys from a real AWS account, because creating a user sends the account its temporary password. With a random value in each required SES key the application boots and the email fails ([Dependencies][ref-doc-concept-dependencies]).
+- AWS SES keys from a real AWS account, because creating a user sends the account its temporary password. With a random value in each required SES key the application boots and the email fails ([Required: AWS SES][ref-doc-concept-dependencies]).
 - The subjects and actions the new role needs, named as in [Policies and CASL abilities][ref-doc-concept-authorization-policies].
 
 ## Steps
@@ -187,6 +187,6 @@ The rank rule applies to every write on the role, its policies, and the user cre
 [ref-doc-reference-database-user]: ../reference/database.md#user
 [ref-doc-reference-database-role]: ../reference/database.md#role
 [ref-doc-reference-decorators-and-guards]: ../reference/decorators-and-guards.md
-[ref-doc-reference-status-codes-role]: ../reference/status-codes.md#role
+[ref-doc-reference-status-codes]: ../reference/status-codes.md
 [ref-doc-reference-http-contract]: ../reference/http-contract.md
 [ref-doc-reference-pagination]: ../reference/pagination.md#metadata-fields

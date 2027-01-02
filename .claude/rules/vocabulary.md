@@ -48,4 +48,9 @@ A two-word term is open as a noun (term policy, feature flag, activity log, use 
 
 Storage and SES are two dependencies, each introduced in its own bullet and section. A sentence true of both, such as one on their credential keys, may name both.
 
-A link names a page by its title (`Status Codes Reference`) and a section by its heading; `docs/readme.md` names each page by its topic alone under its folder heading.
+A link names:
+
+- a page by its title (`Status Codes Reference`)
+- a section of another page by its heading
+- a section of another page whose heading is unclear without its page, such as a bare module name or one several pages share, by the heading above it where that heading is clear alone (`Seeded rows`, for a link that lands on `apiKey` under it), otherwise by its own heading with the page's title in front (`Configuration Reference: mfa`)
+- in `docs/readme.md`, each page by its topic alone under its folder heading

@@ -19,7 +19,7 @@ for p in "$@"; do
                 full=1
             fi
             ;;
-        docs/*.md | README.md | SECURITY.md | CONTRIBUTING.md | CODE_OF_CONDUCT.md | .github/*.md) docs=1 md="$md $p" ;;
+        docs/*.md | README.md | SECURITY.md | CONTRIBUTING.md | CODE_OF_CONDUCT.md | LICENSE.md | .github/*.md) docs=1 md="$md $p" ;;
         *) code=1 full=1 docs=1 harness=1 ;;
     esac
 done

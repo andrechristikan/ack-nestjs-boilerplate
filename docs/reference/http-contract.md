@@ -70,7 +70,7 @@ This is the body of the public hello route, whose `HelloResponseSchema` shapes `
 ```
 
 - The HTTP status is `201` for a `POST`, `200` otherwise, or the value of `@HttpCode`.
-- A paginated route answers `data` as an array and extends `metadata` with the pagination fields, which [Pagination Reference][ref-doc-reference-pagination-metadata] lists.
+- A paginated route answers `data` as an array and extends `metadata` with the pagination fields listed in [Metadata fields][ref-doc-reference-pagination-metadata].
 - A file route answers the file bytes with no envelope, and the metadata headers still apply.
 
 A paginated route answers `ResponsePaginationSchema` (`src/common/response/dtos/response.pagination.dto.ts`). This is the offset body of the admin role list, first page, `perPage` of 1, with the item shaped by `RoleListResponseSchema` (`src/modules/role/dtos/response/role.list.response.dto.ts`):
@@ -304,7 +304,7 @@ The base `metadata` is `ResponseMetadataSchema` (`src/common/response/dtos/respo
 | `retry-after` | Seconds until a blocked limiter admits the client, on a 429. A 429 carries no `x-ratelimit-*` header of the limiter that blocked it, and keeps the headers of a limiter that already admitted the request |
 | `content-disposition` | `attachment` with the filename, on a file download |
 
-- The security headers of every response are listed in [Security][ref-doc-security-headers].
+- The security headers of every response are listed in [Security: Headers][ref-doc-security-headers].
 - `request.cors.exposedHeaders` lists the metadata headers, `x-response-time`, `content-disposition`, `retry-after`, and the nine rate-limit headers, so a browser client reads them across origins.
 
 ## Request headers

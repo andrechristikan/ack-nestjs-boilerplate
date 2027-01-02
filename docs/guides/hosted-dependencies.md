@@ -84,7 +84,7 @@ Run the application locally against hosted services, with no Docker. This path i
 - `http://localhost:3000/docs` serves Swagger.
 - The database health check answers 200 once MongoDB, the cache Redis, and the queue are reachable. It needs a system API key: [Health checks][ref-doc-dependencies-health].
 - The third-party health check reports `jwksAccessToken` and `jwksRefreshToken` as `up` in `data.details` once the two files answer `GET` with a `keys` array. The body has the shape of [Check it works][ref-doc-installation-check], with the indicators `sentry`, `firebase`, `google`, `github`, `jwksAccessToken`, and `jwksRefreshToken`. It needs the same system API key.
-- With `APP_ENV=local`, the `apiKey` seed wrote the system key listed under [apiKey][ref-doc-reference-database-api-key], and both checks run with it:
+- With `APP_ENV=local`, the `apiKey` seed wrote the system key listed under [Seeded rows][ref-doc-reference-database-api-key], and both checks run with it:
 
     ```bash
     curl -i -H 'x-api-key: local_UTDH0fuDMAbd1ZVnwnyrQJd8Q:qbp7LmCxYUTHFwKvHnxGW1aTyjSNU6ytN21etK89MaP2Dj2KZP' http://localhost:3000/api/system/health/database

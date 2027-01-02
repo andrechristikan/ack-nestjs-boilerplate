@@ -31,8 +31,8 @@ The `user` module runs the whole life of an account. Read this before you change
 - [File Upload][ref-doc-concept-file-upload]: the presigned upload, the CSV import and export, the profile photo removal, and the storage kit
 - [Notification][ref-doc-notification]: the emails and notifications these flows send
 - [Activity Log][ref-doc-activity-log]: the entries these flows write
-- [Configuration Reference][ref-doc-reference-configuration-user]: the `user`, `verification`, and `forgotPassword` keys this page names
-- [Status Codes Reference][ref-doc-reference-status-codes-user]: the code and message of each exception named here
+- [Configuration Reference][ref-doc-reference-configuration]: the `user`, `verification`, and `forgotPassword` keys this page names
+- [Status Codes Reference][ref-doc-reference-status-codes]: the code and message of each exception named here
 
 ## Overview
 
@@ -60,7 +60,7 @@ flowchart TB
 - `blocked` is final: no admin action on the account, a status change included, touches a blocked user. An admin ownership transfer moves a workspace away from one. `inactive` is reversible.
 - The module groups its use cases by flow. Login is in [Authentication][ref-doc-concept-authentication]. `UserRegistrationService` builds the account a sign-up or a social sign-up writes, `UserService` the one an admin create writes, and `UserImportService` the ones an import writes.
 - The password policy and hashing belong to the `auth` module, the password history to `password-history`, the factors to `mfa`, the sessions to `session`, and the devices to `device`. A use case of the `user` module calls their services in one transaction.
-- Contact values are censored in every response outside the `/admin` scope. The `/admin` scope answers the full value. A workspace invite and a membership response are the exceptions for an email: [Workspace][ref-doc-concept-workspace-member-email] states who reads a member's or an invite's address whole.
+- Contact values are censored in every response outside the `/admin` scope. The `/admin` scope answers the full value. A workspace invite and a membership response are the exceptions for an email: who reads a member's or an invite's address whole is in [Roles and ownership][ref-doc-concept-workspace-member-email].
 
 ## Sign-up and personal workspace
 
@@ -105,7 +105,7 @@ The other ways to create an account write a personal workspace too:
 - An admin create and an import write the personal workspace in the transaction that creates the user, and the user is verified at create.
 - The `workspace` seed gives each seeded user one.
 
-Try a sign-up with a free email on a local application, using the seeded default API key ([apiKey][ref-doc-reference-database-apikey]). The first command reads a country id from the list route, whose `data` array holds one object per country with its `id`. The second posts the body: `email`, `username` (3 to 50 letters, digits, `-`, and `_`), `password` (8 to 64 characters), `countryId`, `cookies`, `marketing`, and `from` (`website` or `mobile`). The optional `name` and `inviteToken` are left out. It answers 201 with no data.
+Try a sign-up with a free email on a local application, using the seeded default API key ([Seeded rows][ref-doc-reference-database-apikey]). The first command reads a country id from the list route, whose `data` array holds one object per country with its `id`. The second posts the body: `email`, `username` (3 to 50 letters, digits, `-`, and `_`), `password` (8 to 64 characters), `countryId`, `cookies`, `marketing`, and `from` (`website` or `mobile`). The optional `name` and `inviteToken` are left out. It answers 201 with no data.
 
 ```bash
 curl -s -H 'x-api-key: local_fyFGb7ywyM37TqDY8nuhAmGW5:qbp7LmCxYUTHFwKvHnxGW1aTyjSNU6ytN21etK89MaP2Dj2KZP' http://localhost:3000/api/v1/public/country/list
@@ -233,7 +233,7 @@ Both are jobs. Each route validates, adds its outbox rows, and answers an `outbo
 - The import refusals are `UserImportKeyInvalidException` (400, `51034`) for a key outside the scope or naming no object, `UserImportSizeExceededException` (400, `51035`), and `UserImportContentInvalidException` (415, `51036`) for an empty file or one that is not CSV text. Every refusal after the key check deletes the CSV through an outbox row: `51035`, `51036`, a row refusal, and an email or username refusal. A key outside the scope deletes nothing because the file may be another admin's, a key naming no object has nothing to delete, and a storage outage (503) deletes nothing. A CSV that is uploaded and never submitted expires with the temporary path, under the private bucket's lifecycle rule.
 - The accepted import adds the import job and the CSV delete in one transaction. The job writes every row in one transaction (`user.createBulkTimeoutInMs`), retries a slug collision, and gives each user the default role and country (`user.default.role`, `user.default.country`). An email or username taken after the request check fails the whole import: nothing is created, the admin gets an error `processResult`, and the job stops without retry. The job creates each user as an admin create does: verified, a temporary password that reaches only that inbox, a personal workspace, and no term-policy acceptance. The admin is notified when it ends.
 - Export takes the status, role, and country filters. The route checks the cap before the job and refuses a result above `user.maxDataExport` rows with `FileExceedMaxDataExportException` (422, `50102`). The job writes a CSV to the private disk at `user.export.pathPattern`, under `temporary/exports/users/`, with the photo column holding the public URL or `null`. The admin's email carries a signed download link named `user.export.filename` that expires after `user.export.signedDownloadExpiresInMs` ([CSV export][ref-doc-concept-file-upload-export]). No job deletes the file: the private bucket's lifecycle rule, which the deployment applies, expires everything under `temporary/` ([S3 buckets][ref-doc-production-buckets]).
-- A user created by an admin or an import has no acceptance row, so their first guarded request answers `TermPolicyRequiredInvalidException` (403, `51503`) until they accept through the accept route ([Term Policy][ref-doc-concept-term-policy-guard]).
+- A user created by an admin or an import has no acceptance row, so their first guarded request answers `TermPolicyRequiredInvalidException` (403, `51503`) until they accept through the accept route ([Acceptance at sign-up and per request][ref-doc-concept-term-policy-guard]).
 
 <!-- REFERENCES -->
 
@@ -261,7 +261,7 @@ Both are jobs. Each route validates, adds its outbox rows, and answers an `outbo
 [ref-doc-notification]: notification.md
 [ref-doc-reference-notification-kinds]: ../reference/notification.md#kinds
 [ref-doc-activity-log]: ../reference/activity-log.md
-[ref-doc-reference-configuration-user]: ../reference/configuration.md#user
-[ref-doc-reference-status-codes-user]: ../reference/status-codes.md#user
+[ref-doc-reference-configuration]: ../reference/configuration.md
+[ref-doc-reference-status-codes]: ../reference/status-codes.md
 [ref-doc-production-buckets]: ../production.md#s3-buckets
 [ref-doc-reference-database-apikey]: ../reference/database.md#apikey

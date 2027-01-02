@@ -59,7 +59,7 @@ updates:
       target-branch: 'development'
       versioning-strategy: increase
       commit-message:
-          prefix: 'chore'
+          prefix: 'build'
       labels:
           - dependabot
           - dependencies

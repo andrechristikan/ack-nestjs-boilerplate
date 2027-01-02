@@ -129,7 +129,7 @@ A DTO is a zod schema plus the type inferred from it, and [zod-openapi][ref-zod-
 - The Swagger UI answers at the `doc.prefix` path, `/docs`.
 - The JSON answers at the path `doc.jsonUrlPattern` gives with the prefix filled in, `/docs/json`.
 - `generated/swagger.json` is written at each boot. A write failure logs a warning and the boot continues.
-- The three exist only when `app.env` is not `production`, so a production deployment publishes no route list. The UI and the JSON carry only the two security headers `src/swagger.ts` sets and no rate limit ([Security][ref-doc-security-headers]).
+- The three exist only when `app.env` is not `production`, so a production deployment publishes no route list. The UI and the JSON carry only the two security headers `src/swagger.ts` sets and no rate limit ([Security: Headers][ref-doc-security-headers]).
 
 <!-- REFERENCES -->
 

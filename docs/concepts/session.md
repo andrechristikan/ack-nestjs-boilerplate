@@ -18,14 +18,14 @@ Every login opens a session, which stays usable until something ends it. Read ho
 ## Related Documents
 
 - [Authentication][ref-doc-concept-authentication]: the login that creates a session and the refresh that rotates its digest
-- [Cache][ref-doc-concept-cache-session]: the read-through mechanism behind the login entry
+- [Session login entry][ref-doc-concept-cache-session]: the read-through mechanism behind the login entry
 - [Queue][ref-doc-concept-queue]: the outbox row and the job that purges the login entry
 - [Device][ref-doc-concept-device]: the ownership each session belongs to
 - [User][ref-doc-concept-user]: the account status the user guard checks beside the session
 - [MFA][ref-doc-concept-mfa]: the factor changes that revoke sessions
 - [Activity Log Reference][ref-doc-activity-log]: the entries a revoke writes
-- [Configuration Reference][ref-doc-reference-configuration-session]: the `session` keys this page names
-- [Status Codes Reference][ref-doc-reference-status-codes-session]: the codes of `SessionNotFoundException` and `SessionRevokedException`
+- [Configuration Reference: session][ref-doc-reference-configuration-session]: the `session` keys this page names
+- [Status Codes Reference: `session`][ref-doc-reference-status-codes-session]: the codes of `SessionNotFoundException` and `SessionRevokedException`
 
 ## Overview
 
@@ -46,7 +46,7 @@ flowchart TB
 - A session is one login of one user on one device. Its row in MongoDB is the source of truth.
 - The cache Redis holds a login entry per session that the guard reads on every request, so the check does not read MongoDB each time.
 - A session ends by revocation, by its expiry, or by idling past the idle limit. An access token of a revoked session stops passing once the purge job deletes its entry. A refresh reads the session row, so it fails from the moment the revoke commits.
-- A device ownership holds one unrevoked session, and a device holds one logged-in user: [Device][ref-doc-concept-device-one-user].
+- A device ownership holds one unrevoked session, and a device holds one logged-in user: [One logged-in user per device][ref-doc-concept-device-one-user].
 
 ## Two stores
 
@@ -69,7 +69,7 @@ The login entry is the cache side:
 - `SessionService.isLoginActive` reads it through the cache with a loader that reads the live row. The entry lives for `session.loginCacheTtlInMs`, which is shorter than the access token lifetime, and takes no lease. An expired or idle session keeps passing until its entry TTL ends. The next miss finds no live row and caches nothing.
 - A refresh writes no entry. The mechanism is in [Session login entry][ref-doc-concept-cache-session].
 
-The daily `purgeExpired` job of the `session` queue deletes a session row `session.retentionInMs` after its `expiredAt`, revoked or not. Its cron is `session.purgeExpiredCron`. `session.retentionInMs` stays no shorter than `analytic.maxWindowInMs`, because the analytic repositories read sessions over that window. Each other module purges its own expired rows on its own queue ([Queue][ref-doc-concept-queue-purge]).
+The daily `purgeExpired` job of the `session` queue deletes a session row `session.retentionInMs` after its `expiredAt`, revoked or not. Its cron is `session.purgeExpiredCron`. `session.retentionInMs` stays no shorter than `analytic.maxWindowInMs`, because the analytic repositories read sessions over that window. Each other module purges its own expired rows on its own queue ([Queue classes][ref-doc-concept-queue-purge]).
 
 ## Lifecycle and revocation
 
@@ -84,7 +84,7 @@ A revoke is one transaction owned by the use case of the flow that causes it:
 
 1. A `SessionService` `*InTx` method marks the rows revoked with a guarded write that carries `isRevoked: false`. It sets `revokedAt` and `revokedById`. `revokedById` is the user whose action caused the revoke: the caller or the admin; the session's own user for a replayed token or a self-deletion; the user who logs in for a login on a shared device.
 2. The same method adds the purge row, `SessionQueue.purgeLoginsEffect`, to the transaction. The activity entries of the flow join it too.
-3. After the commit the outbox enqueues a `purgeLogins` job at high priority on the `session` queue ([Queue][ref-doc-concept-queue-outbox]).
+3. After the commit the outbox enqueues a `purgeLogins` job at high priority on the `session` queue ([Outbox row in the transaction][ref-doc-concept-queue-outbox]).
 4. The job carries the user id and the exact session refs the revoke returned. It invalidates those login keys and nothing else, never a key pattern, so a login made after the revoke keeps its key.
 
 A revoke reaches the guard when the job runs. Until then the entry keeps passing, and the entry TTL bounds that window. A revoke write ignores the expiry and idle conditions, except the revoke of a replayed refresh token, which carries them, so a replayed token on an expired or idle session revokes nothing.
@@ -133,7 +133,7 @@ The three revoke routes, the user's own and the two admin ones, check for an unr
 ```
 
 - A Redis error during the read answers `RedisUnavailableException` (503, `52400`): the cache Redis is a required dependency ([Required: MongoDB and Redis][ref-doc-dependencies-required]).
-- The check reads the session only. `@UserProtected()` re-reads the user on every request and rejects a blocked, inactive, or deleted account even while a session is live ([Decorators and Guards Reference][ref-doc-reference-decorators-user]).
+- The check reads the session only. `@UserProtected()` re-reads the user on every request and rejects a blocked, inactive, or deleted account even while a session is live ([`@UserProtected()`][ref-doc-reference-decorators-user]).
 - A request carrying a refresh token reads no login entry at its guard. The refresh rotation is its only session check.
 
 <!-- REFERENCES -->

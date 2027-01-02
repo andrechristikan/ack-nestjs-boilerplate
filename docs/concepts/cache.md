@@ -21,7 +21,7 @@ Cached reads live in Redis. Adding one, or writing to a row that is already cach
 - [Queue][ref-doc-concept-queue]: the outbox and the `cache` queue that carry an invalidation
 - [Database][ref-doc-concept-database]: MongoDB, the source of truth every entry mirrors
 - [Required: MongoDB and Redis][ref-doc-dependencies-required]: how a cache Redis outage answers
-- [Security][ref-doc-concept-security]: the rate-limit counters that share the cache Redis
+- [Rate limiting][ref-doc-concept-security]: the rate-limit counters that share the cache Redis
 - [Helper Reference][ref-doc-reference-helper]: `fillPattern`, which builds every cache key from its pattern
 - [Configuration Reference][ref-doc-reference-configuration]: the `redis` keys and every cache TTL key, each under its namespace
 
@@ -48,7 +48,7 @@ flowchart TB
 
 `RedisModule.forRoot()` is a global kit module and owns every Redis client, all of them `ioredis`. `RedisClientFactory` builds three and connects each before the application boots:
 
-- The cache client (`RedisCacheClient`) connects to `redis.cache.url` with command and connect timeouts, no offline queue, and the key prefix `Cache:`. The prefix applies to every key, Lua `KEYS` included, so code passes unprefixed keys. The option keys are in the [Configuration Reference][ref-doc-reference-configuration-redis].
+- The cache client (`RedisCacheClient`) connects to `redis.cache.url` with command and connect timeouts, no offline queue, and the key prefix `Cache:`. The prefix applies to every key, Lua `KEYS` included, so code passes unprefixed keys. The option keys are in [Configuration Reference: redis][ref-doc-reference-configuration-redis].
 - The queue producer client (`RedisQueueClient`) and the queue worker client (`RedisQueueWorkerClient`) use `redis.queue.url` and belong to [Queue][ref-doc-concept-queue].
 - Each client logs one `warn` per `error` event and one `log` line per `ready` event. On shutdown a ready client runs `quit()` and any other runs `disconnect()`.
 
@@ -114,7 +114,7 @@ The API key and feature flag caches are invalidated through the outbox. They are
 
 1. The use case opens a transaction over the `*InTx` write.
 2. The service adds `CacheQueue.invalidateEffect(keys)` to that transaction as an outbox row. `ApiKeyCache.buildApiKeyKeys` and `FeatureFlagCache.buildFeatureFlagKeys` both return the entry key and the lease key, and the service passes both to `invalidateEffect`. `ApiKeyService` is the reference caller.
-3. After the commit the outbox dispatches an `invalidate` job on the `cache` queue, at high priority. The effect's `idempotencyKey` is `null`, so every invalidation is its own job ([Queue][ref-doc-concept-queue-outbox]).
+3. After the commit the outbox dispatches an `invalidate` job on the `cache` queue, at high priority. The effect's `idempotencyKey` is `null`, so every invalidation is its own job ([Outbox row in the transaction][ref-doc-concept-queue-outbox]).
 4. `CacheProcessor` awaits `CacheService.invalidate(keys)`, which unlinks the keys.
 5. The next read after the job misses, and `readThrough` sets the entry again.
 
@@ -136,7 +136,7 @@ private async addInvalidateEffectInTx(
 - `CacheService.invalidate` has two other callers, covered in [Session login entry](#session-login-entry): `SessionService.isLoginActive` and `SessionService.deleteLogins`.
 - `CacheService.flush` empties the whole Redis database of the cache connection, so it also empties the rate-limit counters. `MigrationSeedBase` is its one caller, after every `seed` and `remove` run, so either run resets the rate-limit counters.
 
-The outbox row, the dispatch after the commit, and the retries are [Queue][ref-doc-concept-queue-outbox].
+The outbox row, the dispatch after the commit, and the retries are in [Queue][ref-doc-concept-queue].
 
 ## Session login entry
 

@@ -18,9 +18,9 @@ Every seeded flag, what it gates, the bounds of its sub-keys, and the rules its 
 
 - [Feature Flag][ref-doc-concept-feature-flag]: how a flag is evaluated, targeted, rolled out, and cached
 - [Feature Flag Guide][ref-doc-guide-feature-flag]: gate a route, read a sub-key, and add a flag
-- [Database Reference][ref-doc-reference-database-feature-flag]: the seeded rows per environment
-- [Configuration Reference][ref-doc-reference-configuration-feature-flag]: the `featureFlag` keys
-- [Status Codes Reference][ref-doc-reference-status-codes-feature-flag]: the status code and message of each exception named here
+- [Seeded rows][ref-doc-reference-database-feature-flag]: the rows per environment
+- [Configuration Reference: featureFlag][ref-doc-reference-configuration-feature-flag]: the `featureFlag` keys
+- [Status Codes Reference][ref-doc-reference-status-codes]: the status code and message of each exception named here
 
 ## Seeded flags
 
@@ -144,4 +144,4 @@ The seed (`src/migration/data/migration.feature-flag.data.ts`) writes the same e
 [ref-doc-guide-feature-flag]: ../guides/feature-flag.md
 [ref-doc-reference-database-feature-flag]: database.md#featureflag
 [ref-doc-reference-configuration-feature-flag]: configuration.md#featureflag
-[ref-doc-reference-status-codes-feature-flag]: status-codes.md#feature-flag
+[ref-doc-reference-status-codes]: status-codes.md

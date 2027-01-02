@@ -19,14 +19,14 @@ Record a new audited action so it shows up in the audit trail. It pays to know f
 
 - [Activity Log][ref-doc-concept-activity-log]: how an entry becomes a row and how the actor and target rows of step 3 pair
 - [Activity Log Reference][ref-doc-reference-activity-log]: the existing actions, rows, and metadata to reuse in steps 2 and 3
-- [Queue][ref-doc-concept-queue]: the outbox row an entry is, added in step 6
+- [Outbox row in the transaction][ref-doc-concept-queue]: the row an entry is, added in step 6
 - [I18n Guide][ref-doc-guide-i18n]: the message files that step 4 adds to
 - [Schema Guide][ref-doc-guide-schema]: the zod schemas that the metadata schema of step 2 follows
 
 ## Prerequisites
 
 - The Compose dependencies run, so step 1 can apply the schema, and the database holds the seeded accounts and API keys for the check ([Installation][ref-doc-installation]).
-- The audited write exists in a service or a use case. The use case opens `DatabaseService.withTransaction` around the write, because an entry is an outbox row and an action with an outbox row runs in a transaction ([Database][ref-doc-concept-database-transactions]). An action with no write is step 7.
+- The audited write exists in a service or a use case. The use case opens `DatabaseService.withTransaction` around the write, because an entry is an outbox row and an action with an outbox row runs in a transaction ([Transactions][ref-doc-concept-database-transactions]). An action with no write is step 7.
 - The action has a name: `<subject><PastVerb>`, with `admin<Subject><PastVerb>` in the admin scope. The name is past tense because an entry records what happened (`userProfileUpdated`, `userBlockedByAdmin`, `adminApiKeyCreated`).
 - An action one user takes on another is a pair of two actions: the actor action and the affected user's `By<Actor>` action. When the affected user is the actor, the action is one action and writes the actor row only.
 - The `By<Actor>` suffix names who acts on the affected user:
@@ -83,7 +83,7 @@ Record a new audited action so it shows up in the audit trail. It pays to know f
     },
     ```
 
-    Add the `By<Actor>` action of a workspace or project pair to `ActivityLogWorkspaceVolumeContract` in `src/modules/activity-log/contracts/activity-log.workspace-volume.contract.ts`. The workspace activity volume and summary metrics exclude every action it lists, so the pair counts once, through its actor row ([Analytic][ref-doc-concept-analytic-activity]).
+    Add the `By<Actor>` action of a workspace or project pair to `ActivityLogWorkspaceVolumeContract` in `src/modules/activity-log/contracts/activity-log.workspace-volume.contract.ts`. The workspace activity volume and summary metrics exclude every action it lists, so the pair counts once, through its actor row ([Metrics fed by the activity log][ref-doc-concept-analytic-activity]).
 
 4. Add the message `<action>` to `src/languages/<lang>/activityLog.json`, one per action of the pair, in each language file present (only `en` ships), with placeholders written `{key}` that match the metadata keys (`"adminUserCreated": "Account of user {targetUsername} created."`). The affected user's row uses fixed text, such as `Removed from a workspace.`.
 
@@ -167,7 +167,7 @@ Record a new audited action so it shows up in the audit trail. It pays to know f
 
     The spec asserts the effect added on the `tx`, with the action, the owner, and the metadata.
 
-2. Boot the application with `pnpm start:dev` and trigger the action as one seeded account on another, such as `admin@mail.com` acting on `user@mail.com` (password `aaAA@123`, [Seeded rows][ref-doc-reference-database-user]). The seed gives each account only its own personal workspace, so a workspace pair needs `user@mail.com` to join the workspace of `admin@mail.com` first, through an invite ([Workspace][ref-doc-concept-workspace-invites]).
+2. Boot the application with `pnpm start:dev` and trigger the action as one seeded account on another, such as `admin@mail.com` acting on `user@mail.com` (password `aaAA@123`, [Seeded rows][ref-doc-reference-database-user]). The seed gives each account only its own personal workspace, so a workspace pair needs `user@mail.com` to join the workspace of `admin@mail.com` first, through an invite ([Invites][ref-doc-concept-workspace-invites]).
 3. Open BullBoard at `http://localhost:3010` ([Installation][ref-doc-installation]). The `activityLog` queue shows one `createMany` job per entry that completes (a pair travels as two jobs, each holding one row), and the `ActivityLogs` collection holds the rows with their descriptions in the default language.
 4. Log in as the affected user (`user@mail.com`) with the seeded default API key ([Seeded rows][ref-doc-reference-database-api-key]). The request body takes `email`, `password`, `from` (`website` or `mobile`), and a `device` with a `fingerprint` of 32 to 128 characters and a `platform` (`ios`, `android`, or `web`):
 
@@ -268,7 +268,7 @@ Record a new audited action so it shows up in the audit trail. It pays to know f
     }
     ```
 
-    The affected user's `By<Actor>` row, which the actor created, shows no IP address, user agent, geo location, or `createdBy`, and no `actorUserId` ([Field Access Reference][ref-doc-reference-field-access-activity-log]).
+    The affected user's `By<Actor>` row, which the actor created, shows no IP address, user agent, geo location, or `createdBy`, and no `actorUserId` ([Activity log entry][ref-doc-reference-field-access-activity-log]).
 
 ## Related tasks
 

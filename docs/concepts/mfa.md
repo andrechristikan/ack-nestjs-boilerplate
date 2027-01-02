@@ -26,9 +26,9 @@ Multi-factor authentication (MFA) adds a second proof to a login and to sensitiv
 - [User][ref-doc-concept-user]: the password lock that runs beside the MFA budget and the flows that reauthenticate
 - [Passkeys Guide][ref-doc-guide-passkeys]: the local relying party setup behind the RP id and origins that passkey registration checks
 - [Feature Flag][ref-doc-feature-flag]: the `mfa` and `loginWithPasskey` flags and the metadata keys that switch factors and set the attempt budget
-- [Configuration Reference][ref-doc-reference-configuration-mfa]: the values of the `mfa` keys named here
-- [Production][ref-doc-production-variables]: the two files a mobile client needs from the RP id domain
-- [Status Codes Reference][ref-doc-reference-status-codes-mfa]: the code and message of each exception named here
+- [Configuration Reference: mfa][ref-doc-reference-configuration-mfa]: the values of the `mfa` keys named here
+- [Variables set by hand][ref-doc-production-variables]: the two files a mobile client needs from the RP id domain
+- [Status Codes Reference][ref-doc-reference-status-codes]: the code and message of each exception named here
 
 ## Overview
 
@@ -90,11 +90,11 @@ Registration is two calls:
 3. A list that holds `passkeyMaxPerUser` passkeys answers `MfaPasskeyLimitException` (400, `52611`). A known credential id answers `MfaPasskeyAlreadyRegisteredException` (409, `52612`). A response that fails verification, or an origin outside the list, answers `MfaPasskeyInvalidException` (401, `52610`).
 4. The backup-code rule above applies: the first factor of a user writes the codes and answers them once.
 
-The origin of an attestation or an assertion is read from its `clientDataJSON` and matched against `MFA_PASSKEY_ORIGINS`: an exact origin, `https://*.<domain>` for a name under the RP id, `android:apk-key-hash:<hash>`, or `*`, accepted outside production only, which admits any origin. The matched origin is passed to the library as the expected origin. `AppEnvSchema` refuses any other shape at boot, and a `*` entry in production. The shapes: [Configuration Reference][ref-doc-reference-configuration-triggers].
+The origin of an attestation or an assertion is read from its `clientDataJSON` and matched against `MFA_PASSKEY_ORIGINS`: an exact origin, `https://*.<domain>` for a name under the RP id, `android:apk-key-hash:<hash>`, or `*`, accepted outside production only, which admits any origin. The matched origin is passed to the library as the expected origin. `AppEnvSchema` refuses any other shape at boot, and a `*` entry in production. The shapes: [Integration triggers][ref-doc-reference-configuration-triggers].
 
 An assertion passes only when its counter rose above the stored one: a counter that did not rise marks a cloned authenticator, so the assertion is a mismatch. A stored and an asserted counter of 0, which authenticators that keep no counter send, also passes. Renaming a passkey needs no proof. A rename or a delete that names a passkey the user does not hold answers `MfaPasskeyNotFoundException` (404, `52613`) before the transaction opens, and a delete answers it before any proof. Deleting one needs a reauthentication, which the passkey being deleted may supply, revokes every session but the caller's, and empties the backup codes when it was the last factor.
 
-A passkey also logs a user in without a password when `loginWithPasskey` is on: [Login methods][ref-doc-concept-authentication-login]. Registration reads the `mfa` flag and never `loginWithPasskey`. A mobile client needs two files served from the RP id domain: [Production][ref-doc-production-variables].
+A passkey also logs a user in without a password when `loginWithPasskey` is on: [Login methods][ref-doc-concept-authentication-login]. Registration reads the `mfa` flag and never `loginWithPasskey`. A mobile client needs two files served from the RP id domain: [Variables set by hand][ref-doc-production-variables].
 
 ## Challenge at login
 
@@ -202,4 +202,4 @@ An admin resets the MFA of a user who lost the factors.
 [ref-doc-reference-configuration-mfa]: ../reference/configuration.md#mfa
 [ref-doc-reference-configuration-triggers]: ../reference/configuration.md#integration-triggers
 [ref-doc-production-variables]: ../production.md#variables-set-by-hand
-[ref-doc-reference-status-codes-mfa]: ../reference/status-codes.md#mfa
+[ref-doc-reference-status-codes]: ../reference/status-codes.md

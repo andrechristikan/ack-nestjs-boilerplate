@@ -26,8 +26,8 @@ Your reads and writes reach MongoDB through Prisma. Come here before you write a
 - [Queue][ref-doc-concept-queue]: the outbox row that joins a transaction
 - [Dependencies][ref-doc-dependencies]: how a MongoDB outage answers
 - [Error Handling][ref-doc-concept-error-handling]: how the filter chain renders the database exceptions
-- [Commands Reference][ref-doc-reference-commands]: the `db:*` scripts
-- [Configuration Reference][ref-doc-reference-configuration-database]: the `database` keys
+- [Database and seeds][ref-doc-reference-commands]: the `db:*` scripts
+- [Configuration Reference: database][ref-doc-reference-configuration-database]: the `database` keys
 
 ## Overview
 
@@ -82,7 +82,7 @@ The unavailable extension wraps every operation, on `client` and on a `tx` alike
 
 - An error that `DatabaseUtil.isUnavailableError` accepts, a Prisma `P2010` whose message holds `Server selection timeout`, becomes `DatabaseUnavailableException` (HTTP 503). Any other error passes through unchanged.
 - `withTransaction` converts a `$transaction` that cannot start with the same detection and the same exception.
-- The filter chain renders the exception as 503: [Dependencies][ref-doc-dependencies-required].
+- The filter chain renders the exception as 503 ([Required: MongoDB and Redis][ref-doc-dependencies-required]).
 
 ## Transactions
 
@@ -177,7 +177,7 @@ The extension adds `softDelete` and `restore` to every model at runtime. Their t
 
 - A soft delete of a `UserMobileNumber` rewrites its `number` to `user.deletedMobileNumberPattern` (`deleted-{id}`) the same way, so the unique `[userId, countryId, phoneCode, number]` frees the old number for a new row.
 - A soft-deleted `ApiKey` keeps its `key` and `hash`, which stay unique.
-- Every relation declares `onUpdate: Restrict` and an `onDelete`, and Prisma emulates both in the client on MongoDB. The action of each relation is in [Database Reference][ref-doc-reference-database-relations].
+- Every relation declares `onUpdate: Restrict` and an `onDelete`, and Prisma emulates both in the client on MongoDB. The action of each relation is in [Relations and referential actions][ref-doc-reference-database-relations].
 - A read is never filtered. The extension writes audit fields and never rewrites a `where`, so every read of a soft-deletable model filters `deletedAt: null` itself, and `PaginationService` counts with the same `where` as the page.
 
 ## Generated unique values

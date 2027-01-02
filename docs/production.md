@@ -137,7 +137,7 @@ The script leaves these for you to set. The list holds the variables every deplo
 - `APP_HTTP_PORT`: `3000`. The image exposes 3000 and its health check calls it.
 - `APP_HTTP_TRUSTED_PROXIES`: required when `APP_ENV` is `production`. It lists the proxy networks whose forwarding headers Express trusts: the presets `loopback`, `linklocal`, and `uniquelocal`, IP addresses, and CIDRs, never a hop count or `true`.
     - Outside production an empty value trusts no proxy, so `req.ip` is the socket peer and a client cannot forge it through `X-Forwarded-For`.
-    - A proxy on the same host reaches the container from the Docker network's gateway, a private address, so `uniquelocal` covers it: [TLS Guide][ref-doc-guide-tls-proxy].
+    - A proxy on the same host reaches the container from the Docker network's gateway, a private address, so `uniquelocal` covers it: [TLS Guide: Steps][ref-doc-guide-tls-proxy].
     - Behind a CDN that connects from public addresses, a value without the provider's CIDRs puts every client in one rate-limit bucket.
 - `REQUEST_CORS_ALLOWED_ORIGINS`: the allowed origins. A `*` entry is refused in production.
 - `DATABASE_DEBUG_ENABLED`: `false`. `true` is refused in production.
@@ -222,7 +222,7 @@ Facts about the image:
       sh -c 'npm install -g --prefix /tmp corepack && corepack enable --install-directory /tmp/bin && pnpm install --frozen-lockfile --ignore-scripts && pnpm generate && pnpm migration:build && pnpm migration:seed'
     ```
 
-- The order is the schema push, then `pnpm migration:build`, then `pnpm migration:seed`, each its own command. `pnpm migration:fresh` wipes the database with `prisma db push --force-reset`, then runs the seeds, as one command, and it fails in a container whose watcher rebuilds `dist/` (the `apis` container of the root `docker-compose.yml`): [Seed Guide][ref-doc-guide-seed-reset].
+- The order is the schema push, then `pnpm migration:build`, then `pnpm migration:seed`, each its own command. `pnpm migration:fresh` wipes the database with `prisma db push --force-reset`, then runs the seeds, as one command, and it fails in a container whose watcher rebuilds `dist/` (the `apis` container of the root `docker-compose.yml`): [Reset a local database][ref-doc-guide-seed-reset].
 - A seed that throws ends `pnpm migration:seed` with exit code 1 and skips the seeds after it.
 - Seed data depends on `APP_ENV`:
     - The `apiKey` seed writes keys for `local` only, and `MigrationApiKeyData` (`src/migration/data/migration.api-key.data.ts`) holds an empty list for every other environment. Every public route but the liveness route needs `x-api-key`, so add the keys for your environment there before seeding. The data shape is in [Add a seed][ref-doc-guide-seed-add].

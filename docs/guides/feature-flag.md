@@ -24,8 +24,8 @@ Put a route or a sub-feature behind a flag, or add a flag of your own. The steps
 - [Feature Flag][ref-doc-concept-feature-flag]: how a flag is evaluated, targeted, rolled out, and cached
 - [Feature Flag Reference][ref-doc-reference-feature-flag]: every seeded flag, its sub-keys, and the update rules
 - [Route Protection Guide][ref-doc-guide-route-protection]: where the flag decorator sits in the stack
-- [Seed Guide][ref-doc-guide-seed]: the seed command the Add a flag steps run
-- [Status Codes Reference][ref-doc-reference-status-codes-feature-flag]: the status codes of the exceptions this guide names, such as `FeatureFlagNotConfiguredException` and `FeatureFlagDisabledException`
+- [Run one seed][ref-doc-guide-seed]: the command the Add a flag steps use
+- [Status Codes Reference: `feature-flag`][ref-doc-reference-status-codes-feature-flag]: the status codes of the exceptions this guide names, such as `FeatureFlagNotConfiguredException` and `FeatureFlagDisabledException`
 
 ## Prerequisites
 
@@ -36,7 +36,7 @@ Put a route or a sub-feature behind a flag, or add a flag of your own. The steps
 
 ### Gate a route
 
-1. Add `@FeatureFlagProtected(EnumFeatureFlagKey.<member>)` below `@UserProtected()` and above `@RequestThrottleProtected` and `@AuthJwtAccessProtected()`. Decorators run bottom-up: the API key guard runs first, then the JWT guard, which writes the actor id the flag guard reads, so the flag guard sees the logged-in user, and a disabled feature answers before the user guard loads the user. The full order is in the [Decorators and Guards Reference][ref-doc-reference-decorators-and-guards-order]. Import `FeatureFlagProtected` from `@modules/feature-flag/decorators/feature-flag.decorator` and `EnumFeatureFlagKey` from `@modules/feature-flag/enums/feature-flag.enum`. This is the workspace list in `src/modules/workspace/controllers/workspace.user.controller.ts`:
+1. Add `@FeatureFlagProtected(EnumFeatureFlagKey.<member>)` below `@UserProtected()` and above `@RequestThrottleProtected` and `@AuthJwtAccessProtected()`. Decorators run bottom-up: the API key guard runs first, then the JWT guard, which writes the actor id the flag guard reads, so the flag guard sees the logged-in user, and a disabled feature answers before the user guard loads the user. Every slot is listed in [Decorator order][ref-doc-reference-decorators-and-guards-order]. Import `FeatureFlagProtected` from `@modules/feature-flag/decorators/feature-flag.decorator` and `EnumFeatureFlagKey` from `@modules/feature-flag/enums/feature-flag.enum`. This is the workspace list in `src/modules/workspace/controllers/workspace.user.controller.ts`:
 
     ```typescript
     @TermPolicyAcceptanceProtected()
@@ -48,7 +48,7 @@ Put a route or a sub-feature behind a flag, or add a flag of your own. The steps
     @Get('/list')
     ```
 
-2. On a public route, which has no JWT, keep `@FeatureFlagProtected` directly above `@RequestThrottleProtected({ route })` and `@ApiKeyProtected()`, as the sign-up route does. The guard treats the caller as anonymous. Below a rollout of 100 the client sends an `x-anonymous-id` header of ASCII letters, digits, `-`, and `_`, at most `featureFlag.anonymous.idMaxLength` characters ([Configuration Reference][ref-doc-reference-configuration-feature-flag]), and the same value always lands in the same bucket.
+2. On a public route, which has no JWT, keep `@FeatureFlagProtected` directly above `@RequestThrottleProtected({ route })` and `@ApiKeyProtected()`, as the sign-up route does. The guard treats the caller as anonymous. Below a rollout of 100 the client sends an `x-anonymous-id` header of ASCII letters, digits, `-`, and `_`, at most `featureFlag.anonymous.idMaxLength` characters ([Configuration Reference: featureFlag][ref-doc-reference-configuration-feature-flag]), and the same value always lands in the same bucket.
 3. Pass one `EnumFeatureFlagKey` member. An enum value that is empty or holds a dot fails the boot (`FeatureFlagKeyEmptyException`, `FeatureFlagKeyNestedException`).
 
 ### Read a sub-key
@@ -242,7 +242,7 @@ Put a route or a sub-feature behind a flag, or add a flag of your own. The steps
 ## Related tasks
 
 - [Route Protection Guide][ref-doc-guide-route-protection]: stack the rest of the decorators
-- [Seed Guide][ref-doc-guide-seed]: run and reset seeds
+- [Seed Guide][ref-doc-guide-seed-page]: run and reset seeds
 
 <!-- REFERENCES -->
 
@@ -252,5 +252,6 @@ Put a route or a sub-feature behind a flag, or add a flag of your own. The steps
 [ref-doc-reference-decorators-and-guards-order]: ../reference/decorators-and-guards.md#decorator-order
 [ref-doc-guide-route-protection]: route-protection.md
 [ref-doc-guide-seed]: seed.md#run-one-seed
+[ref-doc-guide-seed-page]: seed.md
 [ref-doc-reference-status-codes-feature-flag]: ../reference/status-codes.md#feature-flag
 [ref-doc-reference-database-api-key]: ../reference/database.md#apikey

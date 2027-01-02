@@ -24,13 +24,13 @@ A file reaches storage through a presigned upload, CSV imports and exports work 
 - [File Upload Guide][ref-doc-guide-file-upload]: the steps that add a presigned upload, a CSV import, a CSV export, and the removal of a stored object
 - [File Upload Reference][ref-doc-reference-file-upload]: the extensions, limits, link lifetimes, kit methods, wire shapes, and errors this page names
 - [Request Validation][ref-doc-concept-request-validation]: the issue-to-message mapping that a CSV import reuses for each row
-- [Response][ref-doc-concept-response]: the `@ResponseFile` response a route uses to return a CSV inline
+- [Pagination and file responses][ref-doc-concept-response]: the `@ResponseFile` response a route uses to return a CSV inline
 - [Notification][ref-doc-concept-notification]: the `processResult` kind that reports the import result and carries the export link to the admin
 - [User][ref-doc-concept-user]: the profile and self-deletion flows that store and remove the profile photo
-- [Workspace][ref-doc-concept-workspace-personal]: the personal workspace each imported user gets
+- [Personal workspace][ref-doc-concept-workspace-personal]: the one each imported user gets
 - [Queue][ref-doc-concept-queue]: the outbox row that deletes a replaced, refused, or removed object after the commit
-- [Dependencies][ref-doc-dependencies-storage]: the required buckets and the 503 an unreachable bucket answers
-- [Production][ref-doc-production-s3]: the bucket policy, CORS, and the lifecycle rule that expires the temporary path
+- [Required: object storage][ref-doc-dependencies-storage]: the buckets and the 503 an unreachable bucket answers
+- [S3 buckets][ref-doc-production-s3]: the bucket policy, CORS, and the lifecycle rule that expires the temporary path
 
 ## Overview
 
@@ -55,7 +55,7 @@ flowchart TB
 
 - The storage kit (`src/common/storage/`) owns every bucket call. `StorageObjectService` signs, reads, writes, and deletes objects, and a feature never builds a bucket client of its own.
 - The file kit (`src/common/file/`) holds `FileService`, which reads and writes CSV text, validates import rows, and checks an object's bytes against its extension. Both kits are `@Global()`, so you inject them in a feature with no import.
-- Storage is two required buckets on AWS S3, Cloudflare R2, or another S3-compatible provider: the disks `public` and `private` (`EnumStorageDisk`). A bucket the application cannot reach answers 503 with `StorageUnavailableException` ([Dependencies][ref-doc-dependencies-storage]).
+- Storage is two required buckets on AWS S3, Cloudflare R2, or another S3-compatible provider: the disks `public` and `private` (`EnumStorageDisk`). A bucket the application cannot reach answers 503 with `StorageUnavailableException` ([Required: object storage][ref-doc-dependencies-storage]).
 - Presign is the only upload path. The API signs a `PUT`, the client sends the bytes to the bucket, and a second request names the object by its key. No upload route takes a multipart body, so the bytes go straight to the bucket and an upload takes no request time or memory of an application instance. The import route reads the CSV from the bucket, and a `@ResponseFile` route returns a file.
 - A CSV import is a presigned upload followed by a route that reads the object. A CSV export is a job the route queues.
 
@@ -208,9 +208,9 @@ The user export is a job, so the request never carries the file.
 1. `UserExportByAdminUseCase` resolves the status filter, counts the matching users with `UserImportService.assertExportByAdminWithinCap`, and throws `FileExceedMaxDataExportException` (422) over `user.maxDataExport`. It then adds the export effect (`UserQueue.exportByAdminEffect`) in a transaction and answers the `outboxId`.
 2. The job's use case (`UserProcessExportByAdminUseCase`) reads at most `user.maxDataExport` users and throws nothing for a count. It builds the CSV with `FileService.writeCsv`, which uses the `;` delimiter and escapes formula cells, so a cell that starts like a spreadsheet formula is written as text. A user's photo cell holds its public URL.
 3. It writes the CSV to the private bucket with `StorageObjectService.write` under `user.export.pathPattern` (`{temporaryPath}/exports/users/{outboxId}.csv`), then signs a download with `StorageObjectService.signedDownload` for `user.export.signedDownloadExpiresInMs`. The download is named by `user.export.filename`.
-4. In one transaction it adds a `processResult` notification that carries the link and its expiry, adds the `adminUserExported` activity entry with the exported count, and records the count in the job's own payload, so a retry of the job returns at once and writes no second file ([Queue][ref-doc-concept-queue-outbox]). The link is a secret field of the kind, sealed in the job payload, and it reaches the admin who asked by email ([Notification][ref-doc-concept-notification]).
+4. In one transaction it adds a `processResult` notification that carries the link and its expiry, adds the `adminUserExported` activity entry with the exported count, and records the count in the job's own payload, so a retry of the job returns at once and writes no second file ([Outbox row in the transaction][ref-doc-concept-queue-outbox]). The link is a secret field of the kind, sealed in the job payload, and it reaches the admin who asked by email ([Notification][ref-doc-concept-notification]).
 
-A route that returns a small CSV in its own response carries `@ResponseFile`. `ResponseFileInterceptor` rejects a CSV over `file.maxDataExport` rows, or the key the route passes as `maxDataExportConfigKey`, and a response over `file.maxSizeExportInBytes` bytes ([Response][ref-doc-concept-response]).
+A route that returns a small CSV in its own response carries `@ResponseFile`. `ResponseFileInterceptor` rejects a CSV over `file.maxDataExport` rows, or the key the route passes as `maxDataExportConfigKey`, and a response over `file.maxSizeExportInBytes` bytes ([Pagination and file responses][ref-doc-concept-response]).
 
 ## Profile photo removal
 
@@ -223,14 +223,14 @@ A logged-in user removes their profile photo through a route that takes no body 
 
 ## Object cleanup
 
-Deleting a stored object is a side effect, so it is an outbox row of the module that owns the object ([Queue][ref-doc-concept-queue-outbox]).
+Deleting a stored object is a side effect, so it is an outbox row of the module that owns the object ([Outbox row in the transaction][ref-doc-concept-queue-outbox]).
 
 - The bucket sits outside the database transaction, so the object goes only once the write that frees it commits: the row is written in that transaction, and the queue class enqueues it after the commit. A rolled-back removal keeps both the photo field and the object.
 - The row joins the transaction of the database write that replaces or deletes the object. When no other write happens, as for an object refused after its key check, the use case opens a transaction for the delete row alone.
 - `UserQueue.deletePhotoEffect`, `UserQueue.deleteImportEffect`, and `TermPolicyQueue.deleteContentEffect` build the rows, and the jobs they queue call `StorageObjectService.delete`.
 - A profile photo is deleted this way when a new photo replaces it, when the user removes it, and when the self-deletion job deletes the account ([Self-deletion and purge][ref-doc-concept-user-self-deletion]). A replaced, removed, or refused term-policy content object is deleted the same way, as are the content objects of a deleted draft policy and the private originals of a published one. So is an import CSV, as soon as its import is accepted (the delete row joins the transaction that queues the import job) or refused (a refusal after the key and missing-object checks).
 - `UserProfileService.deleteOwnedPhotoInTx` adds the photo delete for a replaced, removed, or self-deleted photo, and only for a key under the user's own photo prefix (`UserProfileService.isPhotoProfileKeyOwned`), so a delete never reaches an object outside that prefix. It adds nothing for a null photo. A refused upload adds its row through `UserProfileService.deleteRejectedPhotoInTx`, which checks no prefix because the key passed the ownership check first.
-- An export file needs no delete row. It sits under the `storage.temporaryPath` prefix in the private bucket, and the deployment's lifecycle rule expires everything under that prefix ([Production][ref-doc-production-s3]). The same rule expires an import CSV that was presigned and never submitted, because its key sits under that prefix too.
+- An export file needs no delete row. It sits under the `storage.temporaryPath` prefix in the private bucket, and the deployment's lifecycle rule expires everything under that prefix ([S3 buckets][ref-doc-production-s3]). The same rule expires an import CSV that was presigned and never submitted, because its key sits under that prefix too.
 
 <!-- REFERENCES -->
 

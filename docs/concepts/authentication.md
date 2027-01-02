@@ -30,8 +30,8 @@ The application identifies every logged-in caller by a token it issued at login.
 - [Passkeys Guide][ref-doc-guide-passkeys]: register and use a passkey
 - [Decorators and Guards Reference][ref-doc-reference-decorators-and-guards]: the JWT guards and the contexts they write
 - [Token providers][ref-doc-dependencies-token-providers]: how an unreachable JWKS endpoint or provider answers
-- [Configuration Reference][ref-doc-reference-configuration-auth]: the `auth` and `session` keys
-- [Status Codes Reference][ref-doc-reference-status-codes-auth]: the code and message of each exception named here
+- [Configuration Reference][ref-doc-reference-configuration]: the `auth` and `session` keys
+- [Status Codes Reference][ref-doc-reference-status-codes]: the code and message of each exception named here
 
 ## Overview
 
@@ -127,7 +127,7 @@ A password enters the system at sign-up, a change, and a reset. `AuthPasswordSer
 - `assertAllowed` rejects a password that contains a context word with `AuthPasswordContextWordException` (400, `50807`). The context words are the application name, the part of the email before `@`, the username, and the name, each split on every run of non-alphanumeric characters. A word counts when it has at least `auth.password.contextWordMinLength` characters, and the match ignores case.
 - It then rejects a password found in the `CommonPassword` collection with `AuthPasswordCommonException` (400, `50808`). The lookup lowercases the password, and the collection is seeded ([Seeded rows][ref-doc-reference-database-seeded]).
 - An admin-generated password skips both checks.
-- Hashing is Argon2id (`HelperHashService.argon2Hash`). The hash is the only stored form. The history, the temporary password, and the reset flows are in [User][ref-doc-concept-user-password].
+- Hashing is Argon2id (`HelperHashService.argon2Hash`). The hash is the only stored form. The history, the temporary password, and the reset flows are in [Password, reset, and history][ref-doc-concept-user-password].
 
 ## Tokens and JWKS
 
@@ -138,7 +138,7 @@ A password enters the system at sign-up, a change, and a reset. `AuthPasswordSer
 - The boot fails on an unset or empty private key at the environment validation (`AppEnvSchema`). `AuthJwtService` then builds its keys: a blank key throws `AuthJwtConfigMissingException`, and a value that is not a base64 PKCS#8 DER key throws `AuthJwtConfigInvalidException`. Neither has a status code of its own.
 - `jti` is a random 32-character string drawn for every issue. The session row and the login entry hold only its SHA-256 digest ([Cryptography used][ref-doc-concept-security-crypto]).
 
-`pnpm generate:secret` writes `keys/access-jwks.json` and `keys/refresh-jwks.json`, and the Compose JWKS server (`ci/jwks-server/`) serves them ([Installation][ref-doc-installation-keys]).
+`pnpm generate:secret` writes `keys/access-jwks.json` and `keys/refresh-jwks.json`, and the Compose JWKS server (`ci/jwks-server/`) serves them ([3. Generate keys and .env][ref-doc-installation-keys]).
 
 The Passport strategies verify a signature against the JWKS endpoint of the token kind (`auth.jwt.accessToken.jwksUri`, `auth.jwt.refreshToken.jwksUri`), and they enforce the audience, the issuer, the expiry, and `nbf`:
 
@@ -267,6 +267,6 @@ The flow then joins the shared login path: an MFA challenge when the user has a 
 [ref-doc-reference-decorators-and-guards]: ../reference/decorators-and-guards.md
 [ref-doc-reference-decorators-store]: ../reference/decorators-and-guards.md#request-store
 [ref-doc-dependencies-token-providers]: dependencies.md#token-providers
-[ref-doc-reference-configuration-auth]: ../reference/configuration.md#auth
-[ref-doc-reference-status-codes-auth]: ../reference/status-codes.md#auth
+[ref-doc-reference-configuration]: ../reference/configuration.md
+[ref-doc-reference-status-codes]: ../reference/status-codes.md
 [ref-doc-reference-database-seeded]: ../reference/database.md#seeded-rows
